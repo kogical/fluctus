@@ -146,6 +146,9 @@
         <entry name="showWindowPreviews" type="Bool">
             <default>true</default>
         </entry>
+        <entry name="highlightWindows" type="Bool">
+            <default>true</default>
+        </entry>
         <entry name="indicateAudioStreams" type="Bool">
             <default>true</default>
         </entry>

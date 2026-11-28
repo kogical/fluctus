@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents3
+import org.kde.plasma.plasmoid
 import org.kde.pipewire as PipeWire
 import org.kde.taskmanager as TaskManager
 import org.kde.plasma.private.mpris as Mpris
@@ -24,12 +25,50 @@ Item {
     property var winIdList: []
     property string appId: ""
     property bool showPreview: true
+    property bool highlightWindows: true
+    property string highlightedWinId: ""
 
     readonly property string primaryWinId: (winIdList && winIdList.length > 0) ? String(winIdList[0]) : ""
     readonly property bool isGroup: isGroupParent && childCount > 1
     readonly property bool canShowSingleThumbnail: showPreview && isWindow && !isGroup && primaryWinId.length > 0
     readonly property bool canShowGroupCards: isGroup && Boolean(tasksModelRef) && taskIndex >= 0
     readonly property bool showGroupCards: canShowGroupCards && showPreview && childCount <= 4
+
+    function highlightWindow(winId) {
+        if (!highlightWindows || !Plasmoid || typeof Plasmoid.highlightWindows !== "function") {
+            return;
+        }
+        const idStr = String(winId || "");
+        if (!idStr) {
+            return;
+        }
+        highlightedWinId = idStr;
+        Plasmoid.highlightWindows([idStr]);
+    }
+
+    function clearWindowHighlight(onlyForWinId) {
+        if (onlyForWinId !== undefined && highlightedWinId !== String(onlyForWinId || "")) {
+            return;
+        }
+        if (highlightedWinId.length === 0) {
+            return;
+        }
+        highlightedWinId = "";
+        if (Plasmoid && typeof Plasmoid.highlightWindows === "function") {
+            Plasmoid.highlightWindows([]);
+        }
+    }
+
+    Connections {
+        target: toolTipRoot.Window.window
+        function onVisibleChanged() {
+            if (!toolTipRoot.Window.window || !toolTipRoot.Window.window.visible) {
+                toolTipRoot.clearWindowHighlight();
+            }
+        }
+    }
+
+    Component.onDestruction: clearWindowHighlight()
 
     function cleanWindowTitle(rawTitle) {
         const title = String(rawTitle || "").trim();
@@ -166,37 +205,46 @@ Item {
                         : ""
                     readonly property bool isActiveWin: Boolean(model.IsActive)
                     readonly property bool isMinWin: Boolean(model.IsMinimized)
+                    readonly property bool cardHovered: groupCardMouseArea.containsMouse || groupCardClose.hovered
+
+                    onCardHoveredChanged: {
+                        if (cardHovered) {
+                            toolTipRoot.highlightWindow(winUuid);
+                        } else {
+                            toolTipRoot.clearWindowHighlight(winUuid);
+                        }
+                    }
 
                     Layout.preferredWidth: 200
                     Layout.preferredHeight: 146
                     radius: Kirigami.Units.cornerRadius
-                    color: groupCardHover.hovered
+                    color: cardHovered
                         ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.16)
                         : (isActiveWin
                             ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
                             : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.03))
-                    border.width: isActiveWin || groupCardHover.hovered ? 1 : 0
+                    border.width: isActiveWin || cardHovered ? 1 : 0
                     border.color: isActiveWin
                         ? Kirigami.Theme.highlightColor
                         : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.25)
 
-                    HoverHandler {
-                        id: groupCardHover
-                    }
-
-                    TapHandler {
-                        acceptedButtons: Qt.LeftButton
-                        onTapped: {
+                    MouseArea {
+                        id: groupCardMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: function(mouse) {
+                            if (!toolTipRoot.tasksModelRef) {
+                                return;
+                            }
+                            toolTipRoot.clearWindowHighlight();
                             const idx = groupChildModel.modelIndex(groupCard.index);
-                            toolTipRoot.tasksModelRef.requestActivate(idx);
-                        }
-                    }
-
-                    TapHandler {
-                        acceptedButtons: Qt.MiddleButton
-                        onTapped: {
-                            const idx = groupChildModel.modelIndex(groupCard.index);
-                            toolTipRoot.tasksModelRef.requestClose(idx);
+                            if (mouse.button === Qt.MiddleButton) {
+                                toolTipRoot.tasksModelRef.requestClose(idx);
+                            } else {
+                                toolTipRoot.tasksModelRef.requestActivate(idx);
+                            }
                         }
                     }
 
@@ -226,9 +274,13 @@ Item {
                                 flat: true
                                 implicitWidth: 20
                                 implicitHeight: 20
-                                opacity: (groupCardHover.hovered || groupCardClose.hovered) ? 1.0 : 0.45
+                                opacity: groupCard.cardHovered ? 1.0 : 0.45
                                 Behavior on opacity { NumberAnimation { duration: 100 } }
                                 onClicked: {
+                                    if (!toolTipRoot.tasksModelRef) {
+                                        return;
+                                    }
+                                    toolTipRoot.clearWindowHighlight();
                                     const idx = groupChildModel.modelIndex(groupCard.index);
                                     toolTipRoot.tasksModelRef.requestClose(idx);
                                 }
@@ -287,6 +339,17 @@ Item {
                     id: groupRow
                     required property int index
                     readonly property var model: groupChildModel.windows[index] || ({})
+                    readonly property string winUuid: (model.WinIdList && model.WinIdList.length > 0)
+                        ? String(model.WinIdList[0])
+                        : ""
+
+                    onHoveredChanged: {
+                        if (hovered) {
+                            toolTipRoot.highlightWindow(winUuid);
+                        } else {
+                            toolTipRoot.clearWindowHighlight(winUuid);
+                        }
+                    }
 
                     Layout.fillWidth: true
                     highlighted: Boolean(model.IsActive)
@@ -307,12 +370,14 @@ Item {
                             implicitWidth: 20
                             implicitHeight: 20
                             onClicked: {
+                                toolTipRoot.clearWindowHighlight();
                                 const idx = groupChildModel.modelIndex(groupRow.index);
                                 toolTipRoot.tasksModelRef.requestClose(idx);
                             }
                         }
                     }
                     onClicked: {
+                        toolTipRoot.clearWindowHighlight();
                         const idx = groupChildModel.modelIndex(groupRow.index);
                         toolTipRoot.tasksModelRef.requestActivate(idx);
                     }
@@ -359,8 +424,17 @@ Item {
 
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: {
+                    if (containsMouse) {
+                        toolTipRoot.highlightWindow(toolTipRoot.primaryWinId);
+                    } else {
+                        toolTipRoot.clearWindowHighlight(toolTipRoot.primaryWinId);
+                    }
+                }
                 onClicked: {
+                    toolTipRoot.clearWindowHighlight();
                     if (toolTipRoot.tasksModelRef && toolTipRoot.modelIndex) {
                         toolTipRoot.tasksModelRef.requestActivate(toolTipRoot.modelIndex);
                     }
