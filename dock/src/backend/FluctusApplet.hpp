@@ -2,7 +2,6 @@
 
 #include <Plasma/Applet>
 #include <Plasma/Containment>
-#include <QPoint>
 #include <QPointer>
 #include <KConfigWatcher>
 #include <QRect>
@@ -52,6 +51,12 @@ class FluctusApplet final : public Plasma::Applet {
     Q_PROPERTY(QString distroFamily READ distroFamily CONSTANT)
     /// True while the pointer is inside the registered popup window (tracked via QEvent::Enter/Leave).
     Q_PROPERTY(bool popupWindowHovered READ popupWindowHovered NOTIFY popupWindowHoveredChanged)
+    /// KDE system-wide AnimationDurationFactor from kdeglobals ([KDE], default 1.0; 0 = reduced motion).
+    Q_PROPERTY(qreal systemAnimationDurationFactor READ systemAnimationDurationFactor NOTIFY systemAnimationSettingsChanged)
+    /// True when system-wide animations are disabled (AnimationDurationFactor == 0).
+    Q_PROPERTY(bool systemReducedMotion READ systemReducedMotion NOTIFY systemAnimationSettingsChanged)
+    /// System-wide animation speed multiplier (1 / AnimationDurationFactor, or 0 when reduced motion).
+    Q_PROPERTY(qreal systemAnimationSpeed READ systemAnimationSpeed NOTIFY systemAnimationSettingsChanged)
 
 public:
     FluctusApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
@@ -93,11 +98,14 @@ public:
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     /// Asks KWin's HighlightWindow effect to preview the given window UUIDs (empty list clears).
     Q_INVOKABLE void highlightWindows(const QStringList &windowIds) const;
-    /// Current cursor position in global screen coordinates (updates over plasmashell surfaces on Wayland).
-    Q_INVOKABLE QPoint cursorPos() const;
     /// Registers a popup QWindow to track pointer Enter/Leave reliably on Wayland & X11.
     Q_INVOKABLE void setPopupWindow(QObject *window);
+    /// Configures KWin's Sliding Popups animation on the registered popup window.
+    Q_INVOKABLE void setPopupSlideAnimation(int dockEdge, bool animated);
     [[nodiscard]] bool popupWindowHovered() const noexcept { return m_popupWindowHovered; }
+    [[nodiscard]] qreal systemAnimationDurationFactor() const noexcept { return m_systemAnimationDurationFactor; }
+    [[nodiscard]] bool systemReducedMotion() const noexcept { return m_systemAnimationDurationFactor <= 0.001; }
+    [[nodiscard]] qreal systemAnimationSpeed() const noexcept;
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
@@ -124,17 +132,24 @@ Q_SIGNALS:
     void systemBlurStrengthChanged();
     void glassEffectStateChanged();
     void popupWindowHoveredChanged();
+    void systemAnimationSettingsChanged();
 
 private:
     void syncPanelBackground();
     void attachContainment();
     void restorePanelBackground();
+    void refreshSystemAnimationSettings();
+    void applyPopupSlideAnimation();
 
     QRect m_screenGeometry;
     QPointer<Plasma::Containment> m_panelContainment;
     QPointer<QObject> m_panelWindow;
     QPointer<QObject> m_popupWindow;
     bool m_popupWindowHovered{false};
+    int m_popupSlideEdge{0};
+    bool m_popupSlideAnimated{true};
+    KConfigWatcher::Ptr m_kdeGlobalsWatcher;
+    qreal m_systemAnimationDurationFactor{1.0};
     QMetaObject::Connection m_thicknessConnection;
     qreal m_dockCrossExtent{0.0};
     void applyGlassState(int state, const QString &provider);

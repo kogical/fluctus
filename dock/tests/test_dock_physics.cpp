@@ -393,6 +393,56 @@ private Q_SLOTS:
             }
         }
     }
+    void testReducedMotionAndAnimationSpeed() {
+        const double W = 500.0;
+        const double H = 120.0;
+
+        // 1. Reduced motion disables magnification, bouncing, and slot animations immediately.
+        DockPhysicsEngine reduced{};
+        DockConfig rcfg{};
+        rcfg.baseIconSize = 48.0;
+        rcfg.maxScale = 1.8;
+        rcfg.magnificationEnabled = true;
+        rcfg.bounceEnabled = true;
+        rcfg.reducedMotion = true;
+        reduced.setConfig(rcfg);
+
+        for (std::size_t i = 0; i < 4; ++i) {
+            reduced.insertSlot(i, true);
+        }
+        reduced.setSlotBouncing(0, true);
+        reduced.updatePointer(Vec2{W * 0.5, H - 20.0}, W, H);
+        reduced.step(1.0 / 60.0, W, H);
+        QVERIFY(reduced.isSettled());
+
+        const DockFrame rframe = reduced.computeFrame(W, H);
+        QCOMPARE(rframe.hoverAlpha, 0.0);
+        for (const auto &slot : rframe.items) {
+            QCOMPARE(slot.scale, 1.0);
+            QCOMPARE(slot.bounceOffset, 0.0);
+            QCOMPARE(slot.weight, 1.0);
+        }
+
+        // 2. Higher animationSpeed advances hover spring faster than slower speed.
+        DockPhysicsEngine slow{};
+        DockPhysicsEngine fast{};
+        DockConfig slowCfg{};
+        slowCfg.animationSpeed = 0.5;
+        DockConfig fastCfg{};
+        fastCfg.animationSpeed = 2.0;
+        slow.setConfig(slowCfg);
+        fast.setConfig(fastCfg);
+
+        for (std::size_t i = 0; i < 3; ++i) {
+            slow.insertSlot(i, false);
+            fast.insertSlot(i, false);
+        }
+        slow.updatePointer(Vec2{W * 0.5, H - 20.0}, W, H);
+        fast.updatePointer(Vec2{W * 0.5, H - 20.0}, W, H);
+        slow.step(1.0 / 60.0, W, H);
+        fast.step(1.0 / 60.0, W, H);
+        QVERIFY(fast.computeFrame(W, H).hoverAlpha > slow.computeFrame(W, H).hoverAlpha);
+    }
 };
 
 QTEST_MAIN(DockPhysicsTest)

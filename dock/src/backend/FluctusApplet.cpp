@@ -11,9 +11,9 @@
 #include <KConfigGroup>
 #include <KModifierKeyInfo>
 #include <KSharedConfig>
+#include <KWindowEffects>
 #include <QClipboard>
 #include <QCoreApplication>
-#include <QCursor>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -25,8 +25,10 @@
 #include <QEvent>
 #include <QFile>
 #include <QGuiApplication>
+#include <QPlatformSurfaceEvent>
 #include <QProcess>
 #include <QTimer>
+#include <QWindow>
 
 #include <algorithm>
 #include <array>
@@ -146,6 +148,18 @@ void FluctusApplet::init() {
                 refreshGlassEffectState();
             }
         });
+
+    // Watch KDE's global animation speed / reduced motion (kdeglobals [KDE] AnimationDurationFactor).
+    m_kdeGlobalsWatcher = KConfigWatcher::create(
+        KSharedConfig::openConfig(QStringLiteral("kdeglobals"))
+    );
+    connect(m_kdeGlobalsWatcher.data(), &KConfigWatcher::configChanged, this,
+        [this](const KConfigGroup &group) {
+            if (group.name() == QLatin1String("KDE")) {
+                refreshSystemAnimationSettings();
+            }
+        });
+    refreshSystemAnimationSettings();
     // Our effect owns a D-Bus name while loaded: react to it instantly.
     m_fluctusGlassWatcher = std::make_unique<QDBusServiceWatcher>(
         QString(fluctus::glass::protocol::kService),
@@ -440,8 +454,22 @@ void FluctusApplet::highlightWindows(const QStringList &windowIds) const {
     QDBusConnection::sessionBus().asyncCall(message);
 }
 
-QPoint FluctusApplet::cursorPos() const {
-    return QCursor::pos();
+qreal FluctusApplet::systemAnimationSpeed() const noexcept {
+    if (m_systemAnimationDurationFactor <= 0.001) {
+        return 0.0;
+    }
+    return std::clamp(1.0 / m_systemAnimationDurationFactor, 0.1, 10.0);
+}
+
+void FluctusApplet::refreshSystemAnimationSettings() {
+    auto cfg = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+    cfg->reparseConfiguration();
+    const KConfigGroup kde(cfg, QStringLiteral("KDE"));
+    const qreal factor = std::max(0.0, kde.readEntry(QStringLiteral("AnimationDurationFactor"), 1.0));
+    if (!qFuzzyCompare(1.0 + m_systemAnimationDurationFactor, 1.0 + factor)) {
+        m_systemAnimationDurationFactor = factor;
+        Q_EMIT systemAnimationSettingsChanged();
+    }
 }
 
 void FluctusApplet::setPopupWindow(QObject *window) {
@@ -461,9 +489,54 @@ void FluctusApplet::setPopupWindow(QObject *window) {
     }
 }
 
+void FluctusApplet::setPopupSlideAnimation(int dockEdge, bool animated) {
+    m_popupSlideEdge = dockEdge;
+    m_popupSlideAnimated = animated;
+    applyPopupSlideAnimation();
+}
+
+void FluctusApplet::applyPopupSlideAnimation() {
+    auto *win = qobject_cast<QWindow *>(m_popupWindow.data());
+    if (!win || !win->handle()) {
+        return;
+    }
+    KWindowEffects::SlideFromLocation loc = KWindowEffects::NoEdge;
+    if (m_popupSlideAnimated) {
+        switch (m_popupSlideEdge) {
+        case 1:
+            loc = KWindowEffects::TopEdge;
+            break;
+        case 2:
+            loc = KWindowEffects::LeftEdge;
+            break;
+        case 3:
+            loc = KWindowEffects::RightEdge;
+            break;
+        case 0:
+        default:
+            loc = KWindowEffects::BottomEdge;
+            break;
+        }
+    }
+    KWindowEffects::slideWindow(win, loc);
+}
+
 bool FluctusApplet::eventFilter(QObject *watched, QEvent *event) {
     if (watched && watched == m_popupWindow) {
         switch (event->type()) {
+        case QEvent::PlatformSurface: {
+            const auto *pse = static_cast<const QPlatformSurfaceEvent *>(event);
+            if (pse->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
+                applyPopupSlideAnimation();
+            }
+            break;
+        }
+        case QEvent::Expose: {
+            if (auto *win = qobject_cast<QWindow *>(m_popupWindow.data()); win && win->isExposed()) {
+                applyPopupSlideAnimation();
+            }
+            break;
+        }
         case QEvent::Enter:
             if (!m_popupWindowHovered) {
                 m_popupWindowHovered = true;

@@ -138,6 +138,21 @@
         <entry name="bounceRatio" type="Double">
             <default>0.55</default>
         </entry>
+        <entry name="useSystemAnimationSettings" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="reducedMotion" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="animationSpeed" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="groupPopupShowDelayMs" type="Int">
+            <default>250</default>
+        </entry>
+        <entry name="groupPopupHideDelayMs" type="Int">
+            <default>280</default>
+        </entry>
 
         <!-- Behavior & Tooltips -->
         <entry name="showTooltips" type="Bool">

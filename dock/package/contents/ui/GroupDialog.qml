@@ -17,22 +17,15 @@ import org.kde.taskmanager as TaskManager
 PlasmaCore.Dialog {
     id: groupDialog
 
-    // ── Tunable timing & dismissal constants ─────────────────────────────────
+    // ── Tunable timing constants (driven from main.qml via Preferences → Animations) ──
     /// Delay (ms) before opening when hovering a grouped dock icon.
-    readonly property int hoverOpenDelayMs: 250
-    /// Grace delay (ms) before closing in hover mode after pointer leaves icon & popup.
-    readonly property int hoverLeaveDismissMs: 450
-    /// Generous grace delay (ms) before closing in click-pinned mode after pointer leaves.
-    readonly property int pinnedLeaveDismissMs: 2200
-    /// Polling interval (ms) for far-away cursor checks while pinned and unhovered (0% when idle).
-    readonly property int distancePollIntervalMs: 100
-    /// Fraction of screen height beyond which a pinned popup dismisses immediately.
-    readonly property real farAwayScreenFraction: 0.35
-    /// Minimum logical pixel distance for instant far-away dismissal.
-    readonly property real farAwayMinDistancePx: 300
+    property int hoverOpenDelayMs: 250
+    /// Grace delay (ms) before closing after pointer leaves both icon and popup.
+    property int leaveDismissMs: 280
 
     property var rootRef
     property var tasksModelRef
+    property real durationFactor: 1.0
     property var ownerDelegate: null
     property var pendingHoverDelegate: null
     property string groupTitle: ""
@@ -45,21 +38,25 @@ PlasmaCore.Dialog {
     property bool suppressDeactivateClose: false
     property bool ownerHovered: false
     readonly property bool popupHovered: Boolean(Plasmoid && Plasmoid.popupWindowHovered)
-    property point anchorCursorPos: Qt.point(0, 0)
-    property bool hasAnchorCursorPos: false
 
     Component.onCompleted: {
         if (Plasmoid && typeof Plasmoid.setPopupWindow === "function") {
             Plasmoid.setPopupWindow(groupDialog);
         }
+        syncSlideAnimation();
     }
 
-    onPopupHoveredChanged: {
-        if (!popupHovered) {
-            recordCursorAnchor();
+    function syncSlideAnimation() {
+        if (Plasmoid && typeof Plasmoid.setPopupSlideAnimation === "function") {
+            const edge = rootRef ? rootRef.dockEdge : 0;
+            Plasmoid.setPopupSlideAnimation(edge, durationFactor > 0);
         }
-        updateDismissState();
     }
+
+    onDurationFactorChanged: syncSlideAnimation()
+    onLocationChanged: syncSlideAnimation()
+
+    onPopupHoveredChanged: updateDismissState()
 
     readonly property int childWindowCount: windowGroup.count
     readonly property bool usePreviewCards: Plasmoid.configuration.showWindowPreviews
@@ -73,7 +70,19 @@ PlasmaCore.Dialog {
     hideOnWindowDeactivate: pinned && !suppressDeactivateClose
 
     onVisibleChanged: {
-        if (!visible) {
+        if (visible) {
+            syncSlideAnimation();
+            if (durationFactor > 0) {
+                openAnim.restart();
+            } else {
+                openAnim.stop();
+                mainColumn.scale = 1.0;
+                mainColumn.opacity = 1.0;
+                slideTranslate.x = 0;
+                slideTranslate.y = 0;
+            }
+        } else {
+            openAnim.stop();
             clearWindowHighlight();
             dismissTimer.stop();
             deactivateSuppressTimer.stop();
@@ -85,7 +94,6 @@ PlasmaCore.Dialog {
             ownerDelegate = null;
             ownerHovered = false;
             pinned = false;
-            hasAnchorCursorPos = false;
             parentRow = -1;
         }
     }
@@ -104,13 +112,6 @@ PlasmaCore.Dialog {
 
     Component.onDestruction: clearWindowHighlight()
 
-    function recordCursorAnchor() {
-        if (Plasmoid && typeof Plasmoid.cursorPos === "function") {
-            anchorCursorPos = Plasmoid.cursorPos();
-            hasAnchorCursorPos = true;
-        }
-    }
-
     function updateDismissState() {
         if (!visible) {
             dismissTimer.stop();
@@ -120,39 +121,7 @@ PlasmaCore.Dialog {
             dismissTimer.stop();
             return;
         }
-        dismissTimer.interval = pinned ? pinnedLeaveDismissMs : hoverLeaveDismissMs;
         dismissTimer.restart();
-    }
-
-    function distanceToPopupRect(pt) {
-        const dx = pt.x < x ? (x - pt.x) : (pt.x > x + width ? (pt.x - (x + width)) : 0);
-        const dy = pt.y < y ? (y - pt.y) : (pt.y > y + height ? (pt.y - (y + height)) : 0);
-        return Math.hypot(dx, dy);
-    }
-
-    function checkFarAwayDismiss() {
-        if (!visible || !pinned || popupHovered || ownerHovered || !hasAnchorCursorPos) {
-            return;
-        }
-        if (!Plasmoid || typeof Plasmoid.cursorPos !== "function") {
-            return;
-        }
-        const curr = Plasmoid.cursorPos();
-        const screenH = (Plasmoid.screenGeometry && Plasmoid.screenGeometry.height > 0)
-            ? Plasmoid.screenGeometry.height
-            : 1080;
-        const threshold = Math.max(farAwayMinDistancePx, screenH * farAwayScreenFraction);
-
-        // Prefer distance to the popup's screen rect when coordinates share the same space
-        // (verified by anchorCursorPos being near the popup); otherwise use delta from anchor.
-        const hasValidRect = width > 0 && height > 0 && (x !== 0 || y !== 0);
-        const dist = (hasValidRect && distanceToPopupRect(anchorCursorPos) < 160)
-            ? distanceToPopupRect(curr)
-            : Math.hypot(curr.x - anchorCursorPos.x, curr.y - anchorCursorPos.y);
-
-        if (dist >= threshold) {
-            closePopup();
-        }
     }
 
     function highlightWindow(winId) {
@@ -194,7 +163,7 @@ PlasmaCore.Dialog {
             return;
         }
         pendingHoverDelegate = delegateItem;
-        if (visible) {
+        if (visible || hoverOpenDelayMs <= 0) {
             openForDelegate(delegateItem, false);
         } else {
             hoverOpenTimer.restart();
@@ -212,7 +181,6 @@ PlasmaCore.Dialog {
         cancelHoverOpen(delegateItem);
         if (visible && ownerDelegate === delegateItem) {
             ownerHovered = false;
-            recordCursorAnchor();
             updateDismissState();
         }
     }
@@ -222,7 +190,6 @@ PlasmaCore.Dialog {
         pendingHoverDelegate = null;
         if (visible && ownerHovered) {
             ownerHovered = false;
-            recordCursorAnchor();
             updateDismissState();
         }
     }
@@ -250,14 +217,12 @@ PlasmaCore.Dialog {
                 if (rootRef && typeof rootRef.activateTaskAtIndex === "function") {
                     rootRef.activateTaskAtIndex(delegateItem.taskIndex);
                 }
-                recordCursorAnchor();
                 updateDismissState();
                 return;
             }
             // Already open from hover: promote in-place to pinned mode (zero flash / geometry jump).
             pinned = true;
             dismissTimer.stop();
-            recordCursorAnchor();
             requestActivate();
             contentRoot.forceActiveFocus();
             updateDismissState();
@@ -288,8 +253,8 @@ PlasmaCore.Dialog {
         // Enable windowGroup before showing so implicitWidth/implicitHeight are already final
         // when Dialog computes its initial geometry and Wayland popup position.
         parentRow = delegateItem.taskIndex;
+        syncSlideAnimation();
         visible = true;
-        recordCursorAnchor();
 
         if (rootRef && typeof rootRef.beginInteractiveTooltip === "function") {
             rootRef.beginInteractiveTooltip(delegateItem, contentRoot.implicitWidth, contentRoot.implicitHeight);
@@ -361,7 +326,7 @@ PlasmaCore.Dialog {
 
         Timer {
             id: dismissTimer
-            interval: groupDialog.pinned ? groupDialog.pinnedLeaveDismissMs : groupDialog.hoverLeaveDismissMs
+            interval: groupDialog.leaveDismissMs
             repeat: false
             onTriggered: {
                 if (!groupDialog.popupHovered && !groupDialog.ownerHovered) {
@@ -371,18 +336,52 @@ PlasmaCore.Dialog {
         }
 
         Timer {
-            id: distancePollTimer
-            interval: groupDialog.distancePollIntervalMs
-            repeat: true
-            running: groupDialog.visible && groupDialog.pinned && !groupDialog.popupHovered && !groupDialog.ownerHovered
-            onTriggered: groupDialog.checkFarAwayDismiss()
-        }
-
-        Timer {
             id: deactivateSuppressTimer
             interval: 250
             repeat: false
             onTriggered: groupDialog.suppressDeactivateClose = false
+        }
+
+        ParallelAnimation {
+            id: openAnim
+            NumberAnimation {
+                target: slideTranslate
+                property: "x"
+                from: {
+                    const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
+                    return edge === 2 ? -14 : (edge === 3 ? 14 : 0);
+                }
+                to: 0
+                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: slideTranslate
+                property: "y"
+                from: {
+                    const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
+                    return edge === 1 ? -14 : (edge === 0 ? 14 : 0);
+                }
+                to: 0
+                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: mainColumn
+                property: "scale"
+                from: 0.94
+                to: 1.0
+                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: mainColumn
+                property: "opacity"
+                from: 0.0
+                to: 1.0
+                duration: Math.max(1, Math.round(140 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
         }
 
         ColumnLayout {
@@ -390,6 +389,16 @@ PlasmaCore.Dialog {
             anchors.fill: parent
             anchors.margins: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
+            transform: Translate { id: slideTranslate }
+            transformOrigin: {
+                const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
+                switch (edge) {
+                case 1: return Item.Top;
+                case 2: return Item.Left;
+                case 3: return Item.Right;
+                default: return Item.Bottom;
+                }
+            }
 
             // Header: app icon + app name + open window count
             RowLayout {
@@ -512,7 +521,7 @@ PlasmaCore.Dialog {
                                     implicitWidth: 22
                                     implicitHeight: 22
                                     opacity: cardDelegate.cardHovered ? 1.0 : 0.45
-                                    Behavior on opacity { NumberAnimation { duration: 100 } }
+                                    Behavior on opacity { enabled: groupDialog.durationFactor > 0; NumberAnimation { duration: Math.round(100 * groupDialog.durationFactor) } }
                                     onClicked: {
                                         if (!groupDialog.tasksModelRef) {
                                             return;
@@ -648,7 +657,7 @@ PlasmaCore.Dialog {
                                 implicitWidth: Kirigami.Units.iconSizes.smallMedium + 6
                                 implicitHeight: Kirigami.Units.iconSizes.smallMedium + 6
                                 opacity: rowDelegate.rowHovered ? 1.0 : 0.45
-                                Behavior on opacity { NumberAnimation { duration: 100 } }
+                                Behavior on opacity { enabled: groupDialog.durationFactor > 0; NumberAnimation { duration: Math.round(100 * groupDialog.durationFactor) } }
                                 onClicked: {
                                     if (!groupDialog.tasksModelRef) {
                                         return;

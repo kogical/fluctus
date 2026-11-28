@@ -264,6 +264,29 @@ void DockLayoutItem::setBounceRatio(qreal ratio) {
     Q_EMIT configChanged();
 }
 
+void DockLayoutItem::setAnimationSpeed(qreal speed) {
+    const double clamped = std::clamp<double>(speed, 0.0, 10.0);
+    if (qFuzzyCompare(1.0 + m_config.animationSpeed, 1.0 + clamped)) {
+        return;
+    }
+    m_config.animationSpeed = clamped;
+    m_engine.setConfig(m_config);
+    m_driver->ensureRunning();
+    polish();
+    Q_EMIT configChanged();
+}
+
+void DockLayoutItem::setReducedMotion(bool reduced) {
+    if (m_config.reducedMotion == reduced) {
+        return;
+    }
+    m_config.reducedMotion = reduced;
+    m_engine.setConfig(m_config);
+    m_driver->ensureRunning();
+    polish();
+    Q_EMIT configChanged();
+}
+
 void DockLayoutItem::setMagnificationEnabled(bool enabled) {
     if (m_config.magnificationEnabled == enabled) {
         return;

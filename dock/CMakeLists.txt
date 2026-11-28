@@ -82,6 +82,7 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/TaskGroupWindows.qml
     package/contents/ui/ConfigAppearance.qml
     package/contents/ui/ConfigPhysics.qml
+    package/contents/ui/ConfigAnimations.qml
     package/contents/ui/ConfigBehavior.qml
     package/contents/ui/ConfigPresets.qml
     package/contents/ui/ConfigSize.qml

@@ -22,6 +22,8 @@ struct DockConfig {
     double slotSpringOmega{24.0};
     double slotSpringZeta{1.0};
     double bounceRatio{0.55};
+    double animationSpeed{1.0};
+    bool reducedMotion{false};
     double edgePadding{6.0};
     double pillPaddingPrimary{10.0};
     double pillPaddingCross{6.0};
@@ -46,7 +48,7 @@ struct DockConfig {
     }
 
     [[nodiscard]] double effectiveMaxScale() const noexcept {
-        if (!magnificationEnabled || editModeFrozen || maxScale <= 1.0) {
+        if (!magnificationEnabled || editModeFrozen || reducedMotion || maxScale <= 1.0) {
             return 1.0;
         }
         return maxScale;
