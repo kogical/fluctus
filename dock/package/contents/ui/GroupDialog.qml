@@ -10,7 +10,7 @@ import org.kde.taskmanager as TaskManager
 // Popup window selector for grouped applications (childCount > 1).
 // Shows live PipeWire preview cards when window previews are enabled (<= 5 windows),
 // or a clean full-height vertical window list otherwise.
-PlasmaCore.Dialog {
+PlasmaCore.PopupPlasmaWindow {
     id: groupDialog
 
     property var tasksModelRef
@@ -19,25 +19,77 @@ PlasmaCore.Dialog {
     property int groupCount: 0
 
     property int parentRow: -1
+    property string highlightedWinId: ""
     readonly property int childWindowCount: windowGroup.count
     readonly property bool usePreviewCards: Plasmoid.configuration.showWindowPreviews
         && childWindowCount > 0
         && childWindowCount <= 5
 
-    type: PlasmaCore.Dialog.PopupMenu
-    flags: Qt.WindowStaysOnTopHint
+    width: contentRoot.implicitWidth + leftPadding + rightPadding
+    height: contentRoot.implicitHeight + topPadding + bottomPadding
+
+    animated: true
     hideOnWindowDeactivate: true
-    location: PlasmaCore.Types.Floating
+    removeBorderStrategy: PlasmaCore.PopupPlasmaWindow.Never
+    margin: Kirigami.Units.smallSpacing
+    popupDirection: switch (Plasmoid.location) {
+    case PlasmaCore.Types.TopEdge:
+        return Qt.BottomEdge;
+    case PlasmaCore.Types.LeftEdge:
+        return Qt.RightEdge;
+    case PlasmaCore.Types.RightEdge:
+        return Qt.LeftEdge;
+    default:
+        return Qt.TopEdge;
+    }
+
+    onVisibleChanged: {
+        if (!visible) {
+            clearWindowHighlight();
+            parentRow = -1;
+        }
+    }
+
+    Component.onDestruction: clearWindowHighlight()
+
+    function highlightWindow(winId) {
+        if (!Plasmoid.configuration.highlightWindows
+            || !Plasmoid
+            || typeof Plasmoid.highlightWindows !== "function") {
+            return;
+        }
+        const idStr = String(winId || "");
+        if (!idStr) {
+            return;
+        }
+        highlightedWinId = idStr;
+        Plasmoid.highlightWindows([idStr]);
+    }
+
+    function clearWindowHighlight(onlyForWinId) {
+        if (onlyForWinId !== undefined && highlightedWinId !== String(onlyForWinId || "")) {
+            return;
+        }
+        if (highlightedWinId.length === 0) {
+            return;
+        }
+        highlightedWinId = "";
+        if (Plasmoid && typeof Plasmoid.highlightWindows === "function") {
+            Plasmoid.highlightWindows([]);
+        }
+    }
 
     function openForDelegate(delegateItem) {
         if (!delegateItem || !tasksModelRef) {
             return;
         }
         visualParent = delegateItem;
-        parentRow = delegateItem.taskIndex;
         groupTitle = delegateItem.appName || delegateItem.displayTitle;
         groupIcon = delegateItem.decorationIcon;
         groupCount = delegateItem.childCount || 0;
+        // Enable windowGroup before showing so implicitWidth/implicitHeight are already final
+        // when PopupPlasmaWindow computes its initial geometry and Wayland popup position.
+        parentRow = delegateItem.taskIndex;
         visible = true;
         requestActivate();
         contentRoot.forceActiveFocus();
@@ -61,7 +113,7 @@ PlasmaCore.Dialog {
         id: windowGroup
         tasksModel: groupDialog.tasksModelRef
         row: groupDialog.parentRow
-        enabled: groupDialog.visible
+        enabled: groupDialog.parentRow >= 0
 
         onCountChanged: {
             if (groupDialog.visible && count <= 1) {
@@ -133,38 +185,47 @@ PlasmaCore.Dialog {
                             : ""
                         readonly property bool isActiveWin: Boolean(model.IsActive)
                         readonly property bool isMinWin: Boolean(model.IsMinimized)
+                        readonly property bool cardHovered: cardMouseArea.containsMouse || cardCloseBtn.hovered
+
+                        onCardHoveredChanged: {
+                            if (cardHovered) {
+                                groupDialog.highlightWindow(winUuid);
+                            } else {
+                                groupDialog.clearWindowHighlight(winUuid);
+                            }
+                        }
 
                         Layout.preferredWidth: 210
                         Layout.preferredHeight: 158
                         radius: Kirigami.Units.cornerRadius
-                        color: cardHover.hovered
+                        color: cardHovered
                             ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.16)
                             : (isActiveWin
                                 ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
                                 : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.03))
-                        border.width: isActiveWin || cardHover.hovered ? 1 : 0
+                        border.width: isActiveWin || cardHovered ? 1 : 0
                         border.color: isActiveWin
                             ? Kirigami.Theme.highlightColor
                             : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.25)
 
-                        HoverHandler {
-                            id: cardHover
-                        }
-
-                        TapHandler {
-                            acceptedButtons: Qt.LeftButton
-                            onTapped: {
+                        MouseArea {
+                            id: cardMouseArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: function(mouse) {
+                                if (!groupDialog.tasksModelRef) {
+                                    return;
+                                }
+                                groupDialog.clearWindowHighlight();
                                 const idx = windowGroup.modelIndex(cardDelegate.index);
-                                groupDialog.tasksModelRef.requestActivate(idx);
-                                groupDialog.visible = false;
-                            }
-                        }
-
-                        TapHandler {
-                            acceptedButtons: Qt.MiddleButton
-                            onTapped: {
-                                const idx = windowGroup.modelIndex(cardDelegate.index);
-                                groupDialog.tasksModelRef.requestClose(idx);
+                                if (mouse.button === Qt.MiddleButton) {
+                                    groupDialog.tasksModelRef.requestClose(idx);
+                                } else {
+                                    groupDialog.tasksModelRef.requestActivate(idx);
+                                    groupDialog.visible = false;
+                                }
                             }
                         }
 
@@ -194,9 +255,13 @@ PlasmaCore.Dialog {
                                     flat: true
                                     implicitWidth: 22
                                     implicitHeight: 22
-                                    opacity: (cardHover.hovered || cardCloseBtn.hovered) ? 1.0 : 0.45
+                                    opacity: cardDelegate.cardHovered ? 1.0 : 0.45
                                     Behavior on opacity { NumberAnimation { duration: 100 } }
                                     onClicked: {
+                                        if (!groupDialog.tasksModelRef) {
+                                            return;
+                                        }
+                                        groupDialog.clearWindowHighlight();
                                         const idx = windowGroup.modelIndex(cardDelegate.index);
                                         groupDialog.tasksModelRef.requestClose(idx);
                                     }
@@ -255,6 +320,18 @@ PlasmaCore.Dialog {
                         id: rowDelegate
                         required property int index
                         readonly property var model: windowGroup.windows[index] || ({})
+                        readonly property string winUuid: (model.WinIdList && model.WinIdList.length > 0)
+                            ? String(model.WinIdList[0])
+                            : ""
+                        readonly property bool rowHovered: hovered || closeBtn.hovered
+
+                        onRowHoveredChanged: {
+                            if (rowHovered) {
+                                groupDialog.highlightWindow(winUuid);
+                            } else {
+                                groupDialog.clearWindowHighlight(winUuid);
+                            }
+                        }
 
                         Layout.fillWidth: true
                         implicitHeight: Math.max(36, rowLayout.implicitHeight + Kirigami.Units.smallSpacing * 2)
@@ -314,9 +391,13 @@ PlasmaCore.Dialog {
                                 flat: true
                                 implicitWidth: Kirigami.Units.iconSizes.smallMedium + 6
                                 implicitHeight: Kirigami.Units.iconSizes.smallMedium + 6
-                                opacity: (rowDelegate.hovered || closeBtn.hovered) ? 1.0 : 0.45
+                                opacity: rowDelegate.rowHovered ? 1.0 : 0.45
                                 Behavior on opacity { NumberAnimation { duration: 100 } }
                                 onClicked: {
+                                    if (!groupDialog.tasksModelRef) {
+                                        return;
+                                    }
+                                    groupDialog.clearWindowHighlight();
                                     const idx = windowGroup.modelIndex(rowDelegate.index);
                                     groupDialog.tasksModelRef.requestClose(idx);
                                 }
@@ -326,12 +407,20 @@ PlasmaCore.Dialog {
                         TapHandler {
                             acceptedButtons: Qt.MiddleButton
                             onTapped: {
+                                if (!groupDialog.tasksModelRef) {
+                                    return;
+                                }
+                                groupDialog.clearWindowHighlight();
                                 const idx = windowGroup.modelIndex(rowDelegate.index);
                                 groupDialog.tasksModelRef.requestClose(idx);
                             }
                         }
 
                         onClicked: {
+                            if (!groupDialog.tasksModelRef) {
+                                return;
+                            }
+                            groupDialog.clearWindowHighlight();
                             const idx = windowGroup.modelIndex(rowDelegate.index);
                             groupDialog.tasksModelRef.requestActivate(idx);
                             groupDialog.visible = false;

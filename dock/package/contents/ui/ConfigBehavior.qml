@@ -12,6 +12,7 @@ KCM.SimpleKCM {
     property alias cfg_minimizeActiveTaskOnClick: minimizeActiveCheck.checked
     property alias cfg_showTooltips: showTooltipsCheck.checked
     property alias cfg_showWindowPreviews: showPreviewsCheck.checked
+    property alias cfg_highlightWindows: highlightWindowsCheck.checked
     property alias cfg_indicateAudioStreams: indicateAudioCheck.checked
     property alias cfg_showShortcutBadgesOnMeta: shortcutBadgesCheck.checked
     property alias cfg_dragOffToUnpin: dragOffUnpinCheck.checked
@@ -104,6 +105,11 @@ KCM.SimpleKCM {
             id: showPreviewsCheck
             enabled: showTooltipsCheck.checked
             text: i18n("Include live window previews")
+        }
+
+        QQC2.CheckBox {
+            id: highlightWindowsCheck
+            text: i18n("Highlight window when hovering over its preview")
         }
 
         // ---------------------------------------------------------------------
