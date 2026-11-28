@@ -189,18 +189,37 @@ Item {
         }
     }
 
+    readonly property bool isGroupedTask: isGroupParent && childCount > 1
+    readonly property bool containsPointer: mouseArea.containsMouse
+
     readonly property bool tooltipBlockedByDiagonalMove: Boolean(delegateRoot.rootRef
         && delegateRoot.rootRef.tooltipSwitchLocked
         && delegateRoot.rootRef.activeInteractiveTooltipOwner
         && delegateRoot.rootRef.activeInteractiveTooltipOwner !== delegateRoot)
 
     onTooltipBlockedByDiagonalMoveChanged: {
-        if (!tooltipBlockedByDiagonalMove && mouseArea.containsMouse && toolTipArea.active) {
-            toolTipArea.showToolTip();
+        if (!tooltipBlockedByDiagonalMove && mouseArea.containsMouse) {
+            if (delegateRoot.isGroupedTask && delegateRoot.groupDialogRef) {
+                if (delegateRoot.showTooltips && !mouseArea.isDragging) {
+                    delegateRoot.groupDialogRef.scheduleHoverOpen(delegateRoot);
+                }
+            } else {
+                if (delegateRoot.groupDialogRef
+                        && delegateRoot.groupDialogRef.visible
+                        && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
+                    delegateRoot.groupDialogRef.closePopup();
+                }
+                if (toolTipArea.active) {
+                    toolTipArea.showToolTip();
+                }
+            }
         }
     }
 
     Component.onDestruction: {
+        if (delegateRoot.groupDialogRef) {
+            delegateRoot.groupDialogRef.notifyOwnerDestroyed(delegateRoot);
+        }
         if (delegateRoot.rootRef && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
             delegateRoot.rootRef.activeInteractiveTooltipOwner = null;
             delegateRoot.rootRef.clearTooltipSwitchLock();
@@ -208,10 +227,15 @@ Item {
     }
 
     // Native Plasma tooltip with PipeWire live window preview + MPRIS controls
+    // Grouped tasks (childCount > 1) use GroupDialog directly for both hover and click so
+    // there is never a window swap/flash between hover and click.
     PlasmaCore.ToolTipArea {
         id: toolTipArea
         anchors.fill: parent
-        active: delegateRoot.showTooltips && !mouseArea.isDragging && !delegateRoot.tooltipBlockedByDiagonalMove
+        active: delegateRoot.showTooltips
+            && !delegateRoot.isGroupedTask
+            && !mouseArea.isDragging
+            && !delegateRoot.tooltipBlockedByDiagonalMove
         interactive: delegateRoot.isWindow || delegateRoot.isGroupParent
         location: Plasmoid.location
         onToolTipVisibleChanged: function(toolTipVisible) {
@@ -296,6 +320,25 @@ Item {
                 }
             }
 
+            onContainsMouseChanged: {
+                if (containsMouse) {
+                    if (delegateRoot.isGroupedTask && delegateRoot.groupDialogRef) {
+                        const alreadyOwner = delegateRoot.groupDialogRef.visible
+                            && delegateRoot.groupDialogRef.ownerDelegate === delegateRoot;
+                        if (alreadyOwner || (delegateRoot.showTooltips && !isDragging && !delegateRoot.tooltipBlockedByDiagonalMove)) {
+                            delegateRoot.groupDialogRef.scheduleHoverOpen(delegateRoot);
+                        }
+                    } else if (!delegateRoot.tooltipBlockedByDiagonalMove
+                            && delegateRoot.groupDialogRef
+                            && delegateRoot.groupDialogRef.visible
+                            && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
+                        delegateRoot.groupDialogRef.closePopup();
+                    }
+                } else if (delegateRoot.groupDialogRef) {
+                    delegateRoot.groupDialogRef.notifyOwnerExited(delegateRoot);
+                }
+            }
+
             onPressed: function(mouse) {
                 if (mouse.button === Qt.LeftButton) {
                     pressPos = Qt.point(mouse.x, mouse.y);
@@ -305,6 +348,9 @@ Item {
                     suppressNextClick = false;
                 } else if (mouse.button === Qt.RightButton) {
                     mouse.accepted = true;
+                    if (delegateRoot.groupDialogRef) {
+                        delegateRoot.groupDialogRef.closePopup();
+                    }
                     if (delegateRoot.contextMenuRef) {
                         delegateRoot.contextMenuRef.openForDelegate(delegateRoot);
                     }
@@ -320,6 +366,9 @@ Item {
                 if (!isDragging && Math.hypot(dx, dy) >= Qt.styleHints.startDragDistance) {
                     isDragging = true;
                     toolTipArea.hideToolTip();
+                    if (delegateRoot.groupDialogRef && delegateRoot.groupDialogRef.ownerDelegate === delegateRoot) {
+                        delegateRoot.groupDialogRef.closePopup();
+                    }
                 }
                 if (isDragging) {
                     const pt = delegateRoot.mapToItem(delegateRoot.dockLayoutRef, mouse.x, mouse.y);
@@ -394,9 +443,8 @@ Item {
                     delegateRoot.tasksModelRef.requestNewInstance(idx);
                     return;
                 }
-                if (delegateRoot.isGroupParent && delegateRoot.childCount > 1 && delegateRoot.groupDialogRef) {
-                    toolTipArea.hideToolTip();
-                    delegateRoot.groupDialogRef.openForDelegate(delegateRoot);
+                if (delegateRoot.isGroupedTask && delegateRoot.groupDialogRef) {
+                    delegateRoot.groupDialogRef.handleIconClick(delegateRoot);
                     return;
                 }
                 if (delegateRoot.isLauncher) {

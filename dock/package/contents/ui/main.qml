@@ -56,6 +56,7 @@ PlasmoidItem {
     property real activeTooltipWidth: 0
     property real activeTooltipHeight: 0
     property bool tooltipSwitchLocked: false
+    property point lastPointer: Qt.point(0, 0)
     property bool hasSafeTriangleApex: false
     property point safeTriangleApex: Qt.point(0, 0)
 
@@ -69,7 +70,7 @@ PlasmoidItem {
         activeInteractiveTooltipOwner = owner;
         activeTooltipWidth = tipWidth;
         activeTooltipHeight = tipHeight;
-        safeTriangleApex = container.lastPointer;
+        safeTriangleApex = root.lastPointer;
         hasSafeTriangleApex = true;
         tooltipSwitchLocked = false;
         tooltipIdleTimer.stop();
@@ -202,6 +203,7 @@ PlasmoidItem {
 
     GroupDialog {
         id: groupDialog
+        rootRef: root
         tasksModelRef: tasksModel
     }
 
@@ -442,13 +444,18 @@ PlasmoidItem {
                     }
                     dockLayout.updatePointer(curr.x, curr.y);
                     container.lastPointer = curr;
+                    root.lastPointer = curr;
                 }
             }
             onHoveredChanged: {
                 if (!hovered) {
                     dockLayout.clearPointer();
+                    if (groupDialog.visible) {
+                        groupDialog.notifyDockExited();
+                    }
                 } else {
                     container.lastPointer = point.position;
+                    root.lastPointer = point.position;
                     dockLayout.updatePointer(point.position.x, point.position.y);
                 }
             }
