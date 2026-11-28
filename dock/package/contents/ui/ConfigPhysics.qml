@@ -12,8 +12,6 @@ KCM.SimpleKCM {
     property alias cfg_maxZoomPanelRatio: zoomSlider.value
     property alias cfg_influenceRadiusIcons: reachSlider.value
     property alias cfg_magnificationCurve: curveCombo.currentIndex
-    property alias cfg_bounceEnabled: bounceCheck.checked
-    property alias cfg_bounceRatio: bounceSlider.value
 
     // Size context (edited on the Size & Spacing page).
     readonly property real iconRatio: Math.max(0.25, Plasmoid.configuration.panelIconRatio || 0.65)
@@ -84,31 +82,6 @@ KCM.SimpleKCM {
 
         ConfigHint {
             text: page.curveDescriptions[Math.max(0, curveCombo.currentIndex)]
-        }
-
-        // ---------------------------------------------------------------------
-        Kirigami.Separator {
-            Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: i18n("Bounce")
-        }
-
-        QQC2.CheckBox {
-            id: bounceCheck
-            Kirigami.FormData.label: i18n("Bounce:")
-            text: i18n("Bounce icons while apps open or need attention")
-        }
-
-        ConfigSlider {
-            id: bounceSlider
-            enabled: bounceCheck.checked
-            Kirigami.FormData.label: i18n("Bounce height:")
-            from: 0.2
-            to: 0.9
-            stepSize: 0.05
-        }
-
-        ConfigHint {
-            text: i18n("Measured as a share of the icon size. If the panel is too short, bounces are lowered automatically instead of being cut off. Size & Spacing shows a panel height with room for the full bounce.")
         }
     }
 }

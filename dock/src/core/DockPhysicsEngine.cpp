@@ -19,9 +19,20 @@ namespace {
 
 void DockPhysicsEngine::setConfig(const DockConfig &config) noexcept {
     m_config = config;
-    if (m_config.editModeFrozen || !m_config.magnificationEnabled) {
+    if (m_config.editModeFrozen || !m_config.magnificationEnabled || m_config.reducedMotion) {
         m_hoverSpring.target = 0.0;
         m_pointerEngaged = false;
+    }
+    if (m_config.reducedMotion) {
+        m_hoverSpring.snap(0.0);
+        for (auto &slot : m_slots) {
+            slot.weightSpring.snap(std::clamp(slot.weightSpring.target, 0.0, 1.0));
+            slot.reorderOffsetSpring.snap(0.0);
+            slot.bounce.reset();
+        }
+        std::erase_if(m_slots, [](const InternalSlot &slot) {
+            return slot.ghost && slot.weightSpring.target <= 0.0;
+        });
     }
     m_dirty = true;
 }
@@ -30,7 +41,7 @@ std::uint64_t DockPhysicsEngine::insertSlot(std::size_t activeIndex, bool animat
     InternalSlot slot{};
     slot.id = m_nextId++;
     slot.ghost = false;
-    if (animate) {
+    if (animate && !m_config.reducedMotion) {
         slot.weightSpring.value = 0.0;
         slot.weightSpring.velocity = 0.0;
         slot.weightSpring.target = 1.0;
@@ -62,7 +73,7 @@ void DockPhysicsEngine::removeSlot(std::size_t activeIndex, bool animate) {
         return;
     }
 
-    if (!animate) {
+    if (!animate || m_config.reducedMotion) {
         m_slots.erase(m_slots.begin() + static_cast<std::ptrdiff_t>(idx));
     } else {
         m_slots[idx].ghost = true;
@@ -81,7 +92,7 @@ bool DockPhysicsEngine::removeSlotById(std::uint64_t slotId, bool animate) {
     if (it == m_slots.end()) {
         return false;
     }
-    if (!animate) {
+    if (!animate || m_config.reducedMotion) {
         m_slots.erase(it);
     } else {
         it->ghost = true;
@@ -481,7 +492,7 @@ void DockPhysicsEngine::updatePointer(
     double containerWidth,
     double containerHeight
 ) {
-    if (m_config.editModeFrozen || !m_config.magnificationEnabled || m_slots.empty()) {
+    if (m_config.editModeFrozen || !m_config.magnificationEnabled || m_config.reducedMotion || m_slots.empty()) {
         clearPointer();
         return;
     }
@@ -684,21 +695,33 @@ bool DockPhysicsEngine::step(double dt, double containerWidth, double containerH
     const double weightPosEps = 0.25 / (std::max(1.0, metrics.baseIconSize) * dpr);
     const double weightVelEps = weightPosEps * 4.0;
 
+    const bool instant = m_config.reducedMotion || m_config.animationSpeed <= 0.0;
+    const double speed = instant ? 1.0 : std::clamp(m_config.animationSpeed, 0.1, 4.0);
+
     // 1. Step hover engagement spring (strictly clamped to [0, 1] to prevent negative-scale overshoot).
-    m_hoverSpring.step(dt, m_config.hoverSpringOmega, std::max(1.0, m_config.hoverSpringZeta));
-    m_hoverSpring.value = std::clamp(m_hoverSpring.value, 0.0, 1.0);
-    m_hoverSpring.settleIfClose(alphaPosEps, alphaVelEps);
+    if (instant) {
+        m_hoverSpring.snap(std::clamp(m_hoverSpring.target, 0.0, 1.0));
+    } else {
+        m_hoverSpring.step(dt, m_config.hoverSpringOmega * speed, std::max(1.0, m_config.hoverSpringZeta));
+        m_hoverSpring.value = std::clamp(m_hoverSpring.value, 0.0, 1.0);
+        m_hoverSpring.settleIfClose(alphaPosEps, alphaVelEps);
+    }
 
     // 2. Step slot weight & reorder springs and prune finished ghost slots.
     const double reorderPosEps = 0.25 / dpr;
     const double reorderVelEps = reorderPosEps * 4.0;
     for (auto &slot : m_slots) {
-        slot.weightSpring.step(dt, m_config.slotSpringOmega, std::max(1.0, m_config.slotSpringZeta));
-        slot.weightSpring.value = std::clamp(slot.weightSpring.value, 0.0, 1.0);
-        slot.weightSpring.settleIfClose(weightPosEps, weightVelEps);
+        if (instant) {
+            slot.weightSpring.snap(std::clamp(slot.weightSpring.target, 0.0, 1.0));
+            slot.reorderOffsetSpring.snap(0.0);
+        } else {
+            slot.weightSpring.step(dt, m_config.slotSpringOmega * speed, std::max(1.0, m_config.slotSpringZeta));
+            slot.weightSpring.value = std::clamp(slot.weightSpring.value, 0.0, 1.0);
+            slot.weightSpring.settleIfClose(weightPosEps, weightVelEps);
 
-        slot.reorderOffsetSpring.step(dt, 28.0, 1.0);
-        slot.reorderOffsetSpring.settleIfClose(reorderPosEps, reorderVelEps);
+            slot.reorderOffsetSpring.step(dt, 28.0 * speed, 1.0);
+            slot.reorderOffsetSpring.settleIfClose(reorderPosEps, reorderVelEps);
+        }
     }
 
     std::erase_if(m_slots, [](const InternalSlot &slot) {
@@ -724,10 +747,20 @@ bool DockPhysicsEngine::step(double dt, double containerWidth, double containerH
             const double xb = mapCanonicalCoordinateWith(b, pointer, alpha, metrics);
             slotScale = std::max(1.0, (xb - xa) / (metrics.baseIconSize * w));
         }
-        const double desiredHop = m_config.bounceEnabled
-            ? (m_config.bounceRatio * metrics.baseIconSize * slotScale)
-            : 0.0;
-        slot.bounce.step(dt, desiredHop, headroom);
+        if (instant) {
+            slot.bounce.reset();
+        } else {
+            const double desiredHop = m_config.bounceEnabled
+                ? (m_config.bounceRatio * metrics.baseIconSize * slotScale)
+                : 0.0;
+            slot.bounce.step(
+                dt,
+                desiredHop,
+                headroom,
+                BounceState::kDefaultHopDuration / speed,
+                BounceState::kDefaultPauseDuration / speed
+            );
+        }
         cursor = b + metrics.iconSpacing * w;
     }
 

@@ -68,6 +68,8 @@ Item {
     // Logical px of free space between the resting icon and the dock's outer edge
     property real indicatorOutset: 0
     property int smartLauncherRevision: 0
+    property real durationFactor: 1.0
+    property int popupShowDelayMs: 250
 
     readonly property bool isHorizontalDock: dockEdge === 0 || dockEdge === 1
     readonly property int iconMargin: delegateRoot.delegateLogicalSize >= 48 ? 2 : 1
@@ -135,7 +137,7 @@ Item {
         anchors.margins: delegateRoot.iconMargin
         opacity: mouseArea.draggedOutsideToUnpin ? 0.32 : (mouseArea.isDragging ? 0.72 : 1.0)
 
-        Behavior on opacity { NumberAnimation { duration: 110 } }
+        Behavior on opacity { enabled: delegateRoot.durationFactor > 0; NumberAnimation { duration: Math.round(110 * delegateRoot.durationFactor) } }
 
         // Crisp 1:1 resting icon: Lanczos-3 downsampled from high-resolution QIcon/SVG artwork
         // directly to the exact physical resting size, counter-scaling delegateRoot's restingScale
@@ -197,6 +199,45 @@ Item {
         && delegateRoot.rootRef.activeInteractiveTooltipOwner
         && delegateRoot.rootRef.activeInteractiveTooltipOwner !== delegateRoot)
 
+    Timer {
+        id: tooltipShowTimer
+        interval: Math.max(0, delegateRoot.popupShowDelayMs)
+        repeat: false
+        onTriggered: {
+            if (mouseArea.containsMouse
+                    && delegateRoot.showTooltips
+                    && !delegateRoot.isGroupedTask
+                    && !mouseArea.isDragging
+                    && !delegateRoot.tooltipBlockedByDiagonalMove
+                    && !delegateRoot.dockToolTipShown()) {
+                toolTipArea.showToolTip();
+            }
+        }
+    }
+
+    function dockToolTipShown() {
+        return Boolean(delegateRoot.rootRef && delegateRoot.rootRef.dockToolTipShown);
+    }
+
+    // Plasma's ToolTipArea owns showing and the icon-to-icon hand-off: while the shared tooltip
+    // is open, entering another icon moves and resizes that same window (the morph animation).
+    // So `active` must never be gated on our own delay; this timer only shows the first tooltip
+    // sooner than Plasma's global delay (plasmarc [PlasmaToolTips] Delay, 700 ms by default).
+    function scheduleToolTipShow() {
+        if (!delegateRoot.showTooltips || delegateRoot.isGroupedTask
+                || mouseArea.isDragging || delegateRoot.tooltipBlockedByDiagonalMove
+                || delegateRoot.dockToolTipShown()) {
+            tooltipShowTimer.stop();
+            return;
+        }
+        if (delegateRoot.popupShowDelayMs <= 0) {
+            tooltipShowTimer.stop();
+            toolTipArea.showToolTip();
+        } else {
+            tooltipShowTimer.restart();
+        }
+    }
+
     onTooltipBlockedByDiagonalMoveChanged: {
         if (!tooltipBlockedByDiagonalMove && mouseArea.containsMouse) {
             if (delegateRoot.isGroupedTask && delegateRoot.groupDialogRef) {
@@ -209,14 +250,13 @@ Item {
                         && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
                     delegateRoot.groupDialogRef.closePopup();
                 }
-                if (toolTipArea.active) {
-                    toolTipArea.showToolTip();
-                }
+                scheduleToolTipShow();
             }
         }
     }
 
     Component.onDestruction: {
+        tooltipShowTimer.stop();
         if (delegateRoot.groupDialogRef) {
             delegateRoot.groupDialogRef.notifyOwnerDestroyed(delegateRoot);
         }
@@ -242,6 +282,8 @@ Item {
             if (!delegateRoot.rootRef) {
                 return;
             }
+            // Every area that has shown the shared tooltip reports its visibility.
+            delegateRoot.rootRef.dockToolTipShown = Boolean(toolTipVisible);
             if (toolTipVisible && toolTipArea.interactive) {
                 delegateRoot.rootRef.beginInteractiveTooltip(
                     delegateRoot,
@@ -328,14 +370,20 @@ Item {
                         if (alreadyOwner || (delegateRoot.showTooltips && !isDragging && !delegateRoot.tooltipBlockedByDiagonalMove)) {
                             delegateRoot.groupDialogRef.scheduleHoverOpen(delegateRoot);
                         }
-                    } else if (!delegateRoot.tooltipBlockedByDiagonalMove
-                            && delegateRoot.groupDialogRef
-                            && delegateRoot.groupDialogRef.visible
-                            && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
-                        delegateRoot.groupDialogRef.closePopup();
+                    } else {
+                        if (!delegateRoot.tooltipBlockedByDiagonalMove
+                                && delegateRoot.groupDialogRef
+                                && delegateRoot.groupDialogRef.visible
+                                && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
+                            delegateRoot.groupDialogRef.closePopup();
+                        }
+                        delegateRoot.scheduleToolTipShow();
                     }
-                } else if (delegateRoot.groupDialogRef) {
-                    delegateRoot.groupDialogRef.notifyOwnerExited(delegateRoot);
+                } else {
+                    tooltipShowTimer.stop();
+                    if (delegateRoot.groupDialogRef) {
+                        delegateRoot.groupDialogRef.notifyOwnerExited(delegateRoot);
+                    }
                 }
             }
 
@@ -365,6 +413,7 @@ Item {
                 const dy = mouse.y - pressPos.y;
                 if (!isDragging && Math.hypot(dx, dy) >= Qt.styleHints.startDragDistance) {
                     isDragging = true;
+                    tooltipShowTimer.stop();
                     toolTipArea.hideToolTip();
                     if (delegateRoot.groupDialogRef && delegateRoot.groupDialogRef.ownerDelegate === delegateRoot) {
                         delegateRoot.groupDialogRef.closePopup();
@@ -667,8 +716,8 @@ Item {
             border.width: overlay.px(1)
             border.color: Qt.rgba(1, 1, 1, 0.22)
 
-            Behavior on opacity { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Behavior on opacity { enabled: delegateRoot.durationFactor > 0; NumberAnimation { duration: Math.round(90 * delegateRoot.durationFactor); easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: delegateRoot.durationFactor > 0; NumberAnimation { duration: Math.round(90 * delegateRoot.durationFactor); easing.type: Easing.OutCubic } }
 
             Text {
                 x: overlay.px(Math.round((indexBadge.sizePx - implicitWidth * overlay.dpr) / 2))
@@ -701,7 +750,7 @@ Item {
                     ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.90)
                     : Qt.rgba(0, 0, 0, 0.55))
 
-            Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on color { enabled: delegateRoot.durationFactor > 0; ColorAnimation { duration: Math.round(100 * delegateRoot.durationFactor) } }
 
             // 16×16 design grid (Breeze-style speaker), uniformly scaled into the badge.
             Shape {
