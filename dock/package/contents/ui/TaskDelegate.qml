@@ -58,6 +58,7 @@ Item {
     property bool showReflection: false
     property bool showTooltips: true
     property bool showWindowPreviews: true
+    property bool highlightWindows: true
     property bool indicateAudioStreams: true
     property bool dragOffToUnpin: true
     property int indicatorStyle: 0
@@ -188,14 +189,58 @@ Item {
         }
     }
 
+    readonly property bool tooltipBlockedByDiagonalMove: Boolean(delegateRoot.rootRef
+        && delegateRoot.rootRef.tooltipSwitchLocked
+        && delegateRoot.rootRef.activeInteractiveTooltipOwner
+        && delegateRoot.rootRef.activeInteractiveTooltipOwner !== delegateRoot)
+
+    onTooltipBlockedByDiagonalMoveChanged: {
+        if (!tooltipBlockedByDiagonalMove && mouseArea.containsMouse && toolTipArea.active) {
+            toolTipArea.showToolTip();
+        }
+    }
+
+    Component.onDestruction: {
+        if (delegateRoot.rootRef && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
+            delegateRoot.rootRef.activeInteractiveTooltipOwner = null;
+            delegateRoot.rootRef.clearTooltipSwitchLock();
+        }
+    }
+
     // Native Plasma tooltip with PipeWire live window preview + MPRIS controls
     PlasmaCore.ToolTipArea {
         id: toolTipArea
         anchors.fill: parent
-        active: delegateRoot.showTooltips && !mouseArea.isDragging
+        active: delegateRoot.showTooltips && !mouseArea.isDragging && !delegateRoot.tooltipBlockedByDiagonalMove
         interactive: delegateRoot.isWindow || delegateRoot.isGroupParent
         location: Plasmoid.location
+        onToolTipVisibleChanged: function(toolTipVisible) {
+            if (!delegateRoot.rootRef) {
+                return;
+            }
+            if (toolTipVisible && toolTipArea.interactive) {
+                delegateRoot.rootRef.beginInteractiveTooltip(
+                    delegateRoot,
+                    toolTipContent.implicitWidth,
+                    toolTipContent.implicitHeight
+                );
+            } else if (!toolTipVisible && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
+                delegateRoot.rootRef.activeInteractiveTooltipOwner = null;
+                delegateRoot.rootRef.clearTooltipSwitchLock();
+            }
+        }
         mainItem: ToolTipDelegate {
+            id: toolTipContent
+            onImplicitWidthChanged: {
+                if (delegateRoot.rootRef && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
+                    delegateRoot.rootRef.activeTooltipWidth = implicitWidth;
+                }
+            }
+            onImplicitHeightChanged: {
+                if (delegateRoot.rootRef && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
+                    delegateRoot.rootRef.activeTooltipHeight = implicitHeight;
+                }
+            }
             tasksModelRef: delegateRoot.tasksModelRef
             modelIndex: delegateRoot.modelIndex
             taskIndex: delegateRoot.taskIndex
@@ -208,6 +253,7 @@ Item {
             winIdList: delegateRoot.winIdList
             appId: delegateRoot.appId
             showPreview: delegateRoot.showWindowPreviews
+            highlightWindows: delegateRoot.highlightWindows
         }
 
         MouseArea {
@@ -349,6 +395,7 @@ Item {
                     return;
                 }
                 if (delegateRoot.isGroupParent && delegateRoot.childCount > 1 && delegateRoot.groupDialogRef) {
+                    toolTipArea.hideToolTip();
                     delegateRoot.groupDialogRef.openForDelegate(delegateRoot);
                     return;
                 }

@@ -427,6 +427,17 @@ QVariantMap FluctusApplet::smartLauncherState(const QString &appId, const QUrl &
     return SmartLauncherBackend::instance().stateForApp(appId, launcherUrl.toString());
 }
 
+void FluctusApplet::highlightWindows(const QStringList &windowIds) const {
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.KWin"),
+        QStringLiteral("/org/kde/KWin/HighlightWindow"),
+        QStringLiteral("org.kde.KWin.HighlightWindow"),
+        QStringLiteral("highlightWindows")
+    );
+    message << windowIds;
+    QDBusConnection::sessionBus().asyncCall(message);
+}
+
 QVariantList FluctusApplet::jumpListActions(const QUrl &launcherUrl) const {
     return TaskBackend::jumpListActions(launcherUrl);
 }

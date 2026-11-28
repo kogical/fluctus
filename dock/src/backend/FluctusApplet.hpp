@@ -88,6 +88,8 @@ public:
     /// Opens System Settings on the Desktop Effects page.
     Q_INVOKABLE void openDesktopEffectsSettings() const;
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
+    /// Asks KWin's HighlightWindow effect to preview the given window UUIDs (empty list clears).
+    Q_INVOKABLE void highlightWindows(const QStringList &windowIds) const;
 
     Q_INVOKABLE void setNeedsAttention(bool needsAttention);
     Q_INVOKABLE int recommendedPanelThickness(
