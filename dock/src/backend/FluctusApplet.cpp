@@ -13,6 +13,7 @@
 #include <KSharedConfig>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QCursor>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -21,6 +22,7 @@
 #include <QDBusReply>
 #include <QDBusServiceWatcher>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QGuiApplication>
 #include <QProcess>
@@ -436,6 +438,50 @@ void FluctusApplet::highlightWindows(const QStringList &windowIds) const {
     );
     message << windowIds;
     QDBusConnection::sessionBus().asyncCall(message);
+}
+
+QPoint FluctusApplet::cursorPos() const {
+    return QCursor::pos();
+}
+
+void FluctusApplet::setPopupWindow(QObject *window) {
+    if (m_popupWindow == window) {
+        return;
+    }
+    if (m_popupWindow) {
+        m_popupWindow->removeEventFilter(this);
+    }
+    m_popupWindow = window;
+    if (m_popupWindow) {
+        m_popupWindow->installEventFilter(this);
+    }
+    if (m_popupWindowHovered) {
+        m_popupWindowHovered = false;
+        Q_EMIT popupWindowHoveredChanged();
+    }
+}
+
+bool FluctusApplet::eventFilter(QObject *watched, QEvent *event) {
+    if (watched && watched == m_popupWindow) {
+        switch (event->type()) {
+        case QEvent::Enter:
+            if (!m_popupWindowHovered) {
+                m_popupWindowHovered = true;
+                Q_EMIT popupWindowHoveredChanged();
+            }
+            break;
+        case QEvent::Leave:
+        case QEvent::Hide:
+            if (m_popupWindowHovered) {
+                m_popupWindowHovered = false;
+                Q_EMIT popupWindowHoveredChanged();
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    return Plasma::Applet::eventFilter(watched, event);
 }
 
 QVariantList FluctusApplet::jumpListActions(const QUrl &launcherUrl) const {

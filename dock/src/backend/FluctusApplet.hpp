@@ -2,6 +2,7 @@
 
 #include <Plasma/Applet>
 #include <Plasma/Containment>
+#include <QPoint>
 #include <QPointer>
 #include <KConfigWatcher>
 #include <QRect>
@@ -49,6 +50,8 @@ class FluctusApplet final : public Plasma::Applet {
     /// Linux distribution family from /etc/os-release ("arch", "gentoo" or "other"),
     /// used to show the right install instructions.
     Q_PROPERTY(QString distroFamily READ distroFamily CONSTANT)
+    /// True while the pointer is inside the registered popup window (tracked via QEvent::Enter/Leave).
+    Q_PROPERTY(bool popupWindowHovered READ popupWindowHovered NOTIFY popupWindowHoveredChanged)
 
 public:
     FluctusApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
@@ -90,6 +93,13 @@ public:
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     /// Asks KWin's HighlightWindow effect to preview the given window UUIDs (empty list clears).
     Q_INVOKABLE void highlightWindows(const QStringList &windowIds) const;
+    /// Current cursor position in global screen coordinates (updates over plasmashell surfaces on Wayland).
+    Q_INVOKABLE QPoint cursorPos() const;
+    /// Registers a popup QWindow to track pointer Enter/Leave reliably on Wayland & X11.
+    Q_INVOKABLE void setPopupWindow(QObject *window);
+    [[nodiscard]] bool popupWindowHovered() const noexcept { return m_popupWindowHovered; }
+
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
     Q_INVOKABLE void setNeedsAttention(bool needsAttention);
     Q_INVOKABLE int recommendedPanelThickness(
@@ -113,6 +123,7 @@ Q_SIGNALS:
     void panelGeometryChanged();
     void systemBlurStrengthChanged();
     void glassEffectStateChanged();
+    void popupWindowHoveredChanged();
 
 private:
     void syncPanelBackground();
@@ -122,6 +133,8 @@ private:
     QRect m_screenGeometry;
     QPointer<Plasma::Containment> m_panelContainment;
     QPointer<QObject> m_panelWindow;
+    QPointer<QObject> m_popupWindow;
+    bool m_popupWindowHovered{false};
     QMetaObject::Connection m_thicknessConnection;
     qreal m_dockCrossExtent{0.0};
     void applyGlassState(int state, const QString &provider);
