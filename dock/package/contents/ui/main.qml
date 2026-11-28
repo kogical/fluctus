@@ -49,6 +49,92 @@ PlasmoidItem {
     property int smartLauncherRevision: 0
     property int activeDropIndex: -1
     property int externalHoverIndex: -1
+    // Safe-triangle grace zone (Linear-style) for interactive preview tooltips:
+    // while the pointer traverses the triangle from its exit point on the owner icon
+    // to the two near corners of the tooltip popup, neighbor icons cannot hijack it.
+    property var activeInteractiveTooltipOwner: null
+    property real activeTooltipWidth: 0
+    property real activeTooltipHeight: 0
+    property bool tooltipSwitchLocked: false
+    property bool hasSafeTriangleApex: false
+    property point safeTriangleApex: Qt.point(0, 0)
+
+    function clearTooltipSwitchLock() {
+        tooltipSwitchLocked = false;
+        hasSafeTriangleApex = false;
+        tooltipIdleTimer.stop();
+    }
+
+    function beginInteractiveTooltip(owner, tipWidth, tipHeight) {
+        activeInteractiveTooltipOwner = owner;
+        activeTooltipWidth = tipWidth;
+        activeTooltipHeight = tipHeight;
+        safeTriangleApex = container.lastPointer;
+        hasSafeTriangleApex = true;
+        tooltipSwitchLocked = false;
+        tooltipIdleTimer.stop();
+    }
+
+    function _triSign(p1, p2, p3) {
+        return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+    }
+
+    function _pointInTriangle(pt, a, b, c) {
+        const d1 = _triSign(pt, a, b);
+        const d2 = _triSign(pt, b, c);
+        const d3 = _triSign(pt, c, a);
+        const hasNeg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+        const hasPos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+        return !(hasNeg && hasPos);
+    }
+
+    function _pointInTooltipSafeTriangle(pt, containerItem) {
+        const owner = activeInteractiveTooltipOwner;
+        if (!owner || !hasSafeTriangleApex || !containerItem) {
+            return false;
+        }
+        const center = owner.mapToItem(containerItem, owner.width * 0.5, owner.height * 0.5);
+        // Include Plasma's dialog frame margins (~16px) around ToolTipDelegate.
+        const halfW = Math.max(owner.width * 0.5, (activeTooltipWidth + 16) * 0.5);
+        const halfH = Math.max(owner.height * 0.5, (activeTooltipHeight + 16) * 0.5);
+        const pad = 4;
+        let a = safeTriangleApex;
+        let b;
+        let c;
+        switch (dockEdge) {
+        case 1: // Top edge -> popup is below container
+            a = Qt.point(a.x, a.y - pad);
+            b = Qt.point(center.x - halfW, containerItem.height);
+            c = Qt.point(center.x + halfW, containerItem.height);
+            break;
+        case 2: // Left edge -> popup is to the right of container
+            a = Qt.point(a.x - pad, a.y);
+            b = Qt.point(containerItem.width, center.y - halfH);
+            c = Qt.point(containerItem.width, center.y + halfH);
+            break;
+        case 3: // Right edge -> popup is to the left of container
+            a = Qt.point(a.x + pad, a.y);
+            b = Qt.point(0, center.y - halfH);
+            c = Qt.point(0, center.y + halfH);
+            break;
+        case 0: // Bottom edge -> popup is above container
+        default:
+            a = Qt.point(a.x, a.y + pad);
+            b = Qt.point(center.x - halfW, 0);
+            c = Qt.point(center.x + halfW, 0);
+            break;
+        }
+        return _pointInTriangle(pt, a, b, c);
+    }
+
+    // If the pointer stops moving inside the safe triangle (e.g. intentionally resting on a
+    // neighbor icon), release the lock after a brief idle pause.
+    Timer {
+        id: tooltipIdleTimer
+        interval: 300
+        repeat: false
+        onTriggered: root.clearTooltipSwitchLock()
+    }
 
     // Hover-to-raise window / open group when dragging external files over a dock icon
     Timer {
@@ -294,6 +380,7 @@ PlasmoidItem {
                 showReflection: Plasmoid.configuration.showReflection
                 showTooltips: Plasmoid.configuration.showTooltips
                 showWindowPreviews: Plasmoid.configuration.showWindowPreviews
+                highlightWindows: Plasmoid.configuration.highlightWindows
                 indicateAudioStreams: Plasmoid.configuration.indicateAudioStreams
                 dragOffToUnpin: Plasmoid.configuration.dragOffToUnpin
                 indicatorStyle: Plasmoid.configuration.indicatorStyle
@@ -335,14 +422,33 @@ PlasmoidItem {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
             onPointChanged: {
                 if (hovered) {
-                    dockLayout.updatePointer(point.position.x, point.position.y);
-                    container.lastPointer = point.position;
+                    const curr = point.position;
+                    const owner = root.activeInteractiveTooltipOwner;
+                    if (owner) {
+                        const local = container.mapToItem(owner, curr.x, curr.y);
+                        const insideOwner = local.x >= 0 && local.x <= owner.width
+                            && local.y >= 0 && local.y <= owner.height;
+                        if (insideOwner) {
+                            root.safeTriangleApex = curr;
+                            root.hasSafeTriangleApex = true;
+                            root.tooltipSwitchLocked = false;
+                            tooltipIdleTimer.stop();
+                        } else if (root._pointInTooltipSafeTriangle(curr, container)) {
+                            root.tooltipSwitchLocked = true;
+                            tooltipIdleTimer.restart();
+                        } else if (root.tooltipSwitchLocked) {
+                            root.clearTooltipSwitchLock();
+                        }
+                    }
+                    dockLayout.updatePointer(curr.x, curr.y);
+                    container.lastPointer = curr;
                 }
             }
             onHoveredChanged: {
                 if (!hovered) {
                     dockLayout.clearPointer();
                 } else {
+                    container.lastPointer = point.position;
                     dockLayout.updatePointer(point.position.x, point.position.y);
                 }
             }
