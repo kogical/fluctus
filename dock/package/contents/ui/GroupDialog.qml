@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Fluctus Contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -7,50 +10,119 @@ import org.kde.plasma.plasmoid
 import org.kde.pipewire as PipeWire
 import org.kde.taskmanager as TaskManager
 
-// Popup window selector for grouped applications (childCount > 1).
-// Shows live PipeWire preview cards when window previews are enabled (<= 5 windows),
-// or a clean full-height vertical window list otherwise.
-PlasmaCore.PopupPlasmaWindow {
+// Unified hover + click window selector for grouped applications (childCount > 1).
+// Uses PlasmaCore.Dialog with WindowType.Tooltip so KWin's HighlightWindow effect keeps
+// the popup visible while hovering preview cards, and promotes hover -> click-pinned in-place
+// without flashing or changing geometry.
+PlasmaCore.Dialog {
     id: groupDialog
 
+    // ── Tunable timing constants (driven from main.qml via Preferences → Animations) ──
+    /// Delay (ms) before opening when hovering a grouped dock icon.
+    property int hoverOpenDelayMs: 250
+    /// Grace delay (ms) before closing after pointer leaves both icon and popup.
+    property int leaveDismissMs: 280
+
+    property var rootRef
     property var tasksModelRef
+    property real durationFactor: 1.0
+    property var ownerDelegate: null
+    property var pendingHoverDelegate: null
     property string groupTitle: ""
     property var groupIcon
     property int groupCount: 0
 
     property int parentRow: -1
     property string highlightedWinId: ""
+    property bool pinned: false
+    property bool suppressDeactivateClose: false
+    property bool ownerHovered: false
+    readonly property bool popupHovered: Boolean(Plasmoid && Plasmoid.popupWindowHovered)
+
+    Component.onCompleted: {
+        if (Plasmoid && typeof Plasmoid.setPopupWindow === "function") {
+            Plasmoid.setPopupWindow(groupDialog);
+        }
+        syncSlideAnimation();
+    }
+
+    function syncSlideAnimation() {
+        if (Plasmoid && typeof Plasmoid.setPopupSlideAnimation === "function") {
+            const edge = rootRef ? rootRef.dockEdge : 0;
+            Plasmoid.setPopupSlideAnimation(edge, durationFactor > 0);
+        }
+    }
+
+    onDurationFactorChanged: syncSlideAnimation()
+    onLocationChanged: syncSlideAnimation()
+
+    onPopupHoveredChanged: updateDismissState()
+
     readonly property int childWindowCount: windowGroup.count
     readonly property bool usePreviewCards: Plasmoid.configuration.showWindowPreviews
         && childWindowCount > 0
         && childWindowCount <= 5
 
-    width: contentRoot.implicitWidth + leftPadding + rightPadding
-    height: contentRoot.implicitHeight + topPadding + bottomPadding
-
-    animated: true
-    hideOnWindowDeactivate: true
-    removeBorderStrategy: PlasmaCore.PopupPlasmaWindow.Never
-    margin: Kirigami.Units.smallSpacing
-    popupDirection: switch (Plasmoid.location) {
-    case PlasmaCore.Types.TopEdge:
-        return Qt.BottomEdge;
-    case PlasmaCore.Types.LeftEdge:
-        return Qt.RightEdge;
-    case PlasmaCore.Types.RightEdge:
-        return Qt.LeftEdge;
-    default:
-        return Qt.TopEdge;
-    }
+    // Tooltip window role ensures KWin's HighlightWindow effect does not fade out this popup.
+    type: PlasmaCore.Dialog.Tooltip
+    location: Plasmoid.location
+    floating: Kirigami.Units.smallSpacing
+    hideOnWindowDeactivate: pinned && !suppressDeactivateClose
 
     onVisibleChanged: {
-        if (!visible) {
+        if (visible) {
+            syncSlideAnimation();
+            if (durationFactor > 0) {
+                openAnim.restart();
+            } else {
+                openAnim.stop();
+                mainColumn.scale = 1.0;
+                mainColumn.opacity = 1.0;
+                slideTranslate.x = 0;
+                slideTranslate.y = 0;
+            }
+        } else {
+            openAnim.stop();
             clearWindowHighlight();
+            dismissTimer.stop();
+            deactivateSuppressTimer.stop();
+            suppressDeactivateClose = false;
+            if (rootRef && rootRef.activeInteractiveTooltipOwner === ownerDelegate) {
+                rootRef.activeInteractiveTooltipOwner = null;
+                rootRef.clearTooltipSwitchLock();
+            }
+            ownerDelegate = null;
+            ownerHovered = false;
+            pinned = false;
             parentRow = -1;
         }
     }
 
+    onWidthChanged: {
+        if (visible && rootRef && rootRef.activeInteractiveTooltipOwner === ownerDelegate) {
+            rootRef.activeTooltipWidth = width;
+        }
+    }
+
+    onHeightChanged: {
+        if (visible && rootRef && rootRef.activeInteractiveTooltipOwner === ownerDelegate) {
+            rootRef.activeTooltipHeight = height;
+        }
+    }
+
     Component.onDestruction: clearWindowHighlight()
+
+    function updateDismissState() {
+        if (!visible) {
+            dismissTimer.stop();
+            return;
+        }
+        if (popupHovered || ownerHovered) {
+            dismissTimer.stop();
+            return;
+        }
+        dismissTimer.restart();
+    }
 
     function highlightWindow(winId) {
         if (!Plasmoid.configuration.highlightWindows
@@ -79,20 +151,126 @@ PlasmaCore.PopupPlasmaWindow {
         }
     }
 
-    function openForDelegate(delegateItem) {
+    function scheduleHoverOpen(delegateItem) {
+        if (!delegateItem || !delegateItem.isGroupedTask) {
+            return;
+        }
+        if (visible && ownerDelegate === delegateItem) {
+            ownerHovered = true;
+            hoverOpenTimer.stop();
+            pendingHoverDelegate = null;
+            updateDismissState();
+            return;
+        }
+        pendingHoverDelegate = delegateItem;
+        if (visible || hoverOpenDelayMs <= 0) {
+            openForDelegate(delegateItem, false);
+        } else {
+            hoverOpenTimer.restart();
+        }
+    }
+
+    function cancelHoverOpen(delegateItem) {
+        if (pendingHoverDelegate === delegateItem) {
+            pendingHoverDelegate = null;
+            hoverOpenTimer.stop();
+        }
+    }
+
+    function notifyOwnerExited(delegateItem) {
+        cancelHoverOpen(delegateItem);
+        if (visible && ownerDelegate === delegateItem) {
+            ownerHovered = false;
+            updateDismissState();
+        }
+    }
+
+    function notifyDockExited() {
+        hoverOpenTimer.stop();
+        pendingHoverDelegate = null;
+        if (visible && ownerHovered) {
+            ownerHovered = false;
+            updateDismissState();
+        }
+    }
+
+    function notifyOwnerDestroyed(delegateItem) {
+        cancelHoverOpen(delegateItem);
+        if (ownerDelegate === delegateItem) {
+            closePopup();
+        }
+    }
+
+    function handleIconClick(delegateItem) {
         if (!delegateItem || !tasksModelRef) {
             return;
         }
+        hoverOpenTimer.stop();
+        pendingHoverDelegate = null;
+
+        if (visible && ownerDelegate === delegateItem) {
+            if (pinned) {
+                // Already pinned for this icon: cycle windows using the regular cycling logic
+                // while keeping the popup open so the user can see/continue cycling.
+                suppressDeactivateClose = true;
+                deactivateSuppressTimer.restart();
+                if (rootRef && typeof rootRef.activateTaskAtIndex === "function") {
+                    rootRef.activateTaskAtIndex(delegateItem.taskIndex);
+                }
+                updateDismissState();
+                return;
+            }
+            // Already open from hover: promote in-place to pinned mode (zero flash / geometry jump).
+            pinned = true;
+            dismissTimer.stop();
+            requestActivate();
+            contentRoot.forceActiveFocus();
+            updateDismissState();
+            return;
+        }
+
+        openForDelegate(delegateItem, true);
+    }
+
+    function openForDelegate(delegateItem, asPinned) {
+        if (!delegateItem || !tasksModelRef) {
+            return;
+        }
+        const shouldPin = (asPinned === undefined) ? true : Boolean(asPinned);
+        hoverOpenTimer.stop();
+        pendingHoverDelegate = null;
+        dismissTimer.stop();
+        suppressDeactivateClose = false;
+
+        ownerDelegate = delegateItem;
         visualParent = delegateItem;
         groupTitle = delegateItem.appName || delegateItem.displayTitle;
         groupIcon = delegateItem.decorationIcon;
         groupCount = delegateItem.childCount || 0;
+        pinned = shouldPin;
+        ownerHovered = Boolean(delegateItem.containsPointer);
+
         // Enable windowGroup before showing so implicitWidth/implicitHeight are already final
-        // when PopupPlasmaWindow computes its initial geometry and Wayland popup position.
+        // when Dialog computes its initial geometry and Wayland popup position.
         parentRow = delegateItem.taskIndex;
+        syncSlideAnimation();
         visible = true;
-        requestActivate();
-        contentRoot.forceActiveFocus();
+
+        if (rootRef && typeof rootRef.beginInteractiveTooltip === "function") {
+            rootRef.beginInteractiveTooltip(delegateItem, contentRoot.implicitWidth, contentRoot.implicitHeight);
+        }
+        if (pinned) {
+            requestActivate();
+            contentRoot.forceActiveFocus();
+        }
+        updateDismissState();
+    }
+
+    function closePopup() {
+        hoverOpenTimer.stop();
+        pendingHoverDelegate = null;
+        dismissTimer.stop();
+        visible = false;
     }
 
     function cleanWindowTitle(rawTitle) {
@@ -117,7 +295,7 @@ PlasmaCore.PopupPlasmaWindow {
 
         onCountChanged: {
             if (groupDialog.visible && count <= 1) {
-                groupDialog.visible = false;
+                groupDialog.closePopup();
             }
         }
     }
@@ -126,14 +304,101 @@ PlasmaCore.PopupPlasmaWindow {
         id: contentRoot
         implicitWidth: Math.max(280, mainColumn.implicitWidth + Kirigami.Units.largeSpacing * 2)
         implicitHeight: mainColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
+        Layout.minimumWidth: implicitWidth
+        Layout.maximumWidth: implicitWidth
+        Layout.minimumHeight: implicitHeight
+        Layout.maximumHeight: implicitHeight
 
-        Keys.onEscapePressed: groupDialog.visible = false
+        Keys.onEscapePressed: groupDialog.closePopup()
+
+        Timer {
+            id: hoverOpenTimer
+            interval: groupDialog.hoverOpenDelayMs
+            repeat: false
+            onTriggered: {
+                const target = groupDialog.pendingHoverDelegate;
+                groupDialog.pendingHoverDelegate = null;
+                if (target && target.isGroupedTask && target.containsPointer && !target.tooltipBlockedByDiagonalMove) {
+                    groupDialog.openForDelegate(target, false);
+                }
+            }
+        }
+
+        Timer {
+            id: dismissTimer
+            interval: groupDialog.leaveDismissMs
+            repeat: false
+            onTriggered: {
+                if (!groupDialog.popupHovered && !groupDialog.ownerHovered) {
+                    groupDialog.closePopup();
+                }
+            }
+        }
+
+        Timer {
+            id: deactivateSuppressTimer
+            interval: 250
+            repeat: false
+            onTriggered: groupDialog.suppressDeactivateClose = false
+        }
+
+        ParallelAnimation {
+            id: openAnim
+            NumberAnimation {
+                target: slideTranslate
+                property: "x"
+                from: {
+                    const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
+                    return edge === 2 ? -14 : (edge === 3 ? 14 : 0);
+                }
+                to: 0
+                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: slideTranslate
+                property: "y"
+                from: {
+                    const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
+                    return edge === 1 ? -14 : (edge === 0 ? 14 : 0);
+                }
+                to: 0
+                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: mainColumn
+                property: "scale"
+                from: 0.94
+                to: 1.0
+                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: mainColumn
+                property: "opacity"
+                from: 0.0
+                to: 1.0
+                duration: Math.max(1, Math.round(140 * groupDialog.durationFactor))
+                easing.type: Easing.OutCubic
+            }
+        }
 
         ColumnLayout {
             id: mainColumn
             anchors.fill: parent
             anchors.margins: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
+            transform: Translate { id: slideTranslate }
+            transformOrigin: {
+                const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
+                switch (edge) {
+                case 1: return Item.Top;
+                case 2: return Item.Left;
+                case 3: return Item.Right;
+                default: return Item.Bottom;
+                }
+            }
 
             // Header: app icon + app name + open window count
             RowLayout {
@@ -224,7 +489,7 @@ PlasmaCore.PopupPlasmaWindow {
                                     groupDialog.tasksModelRef.requestClose(idx);
                                 } else {
                                     groupDialog.tasksModelRef.requestActivate(idx);
-                                    groupDialog.visible = false;
+                                    groupDialog.closePopup();
                                 }
                             }
                         }
@@ -256,7 +521,7 @@ PlasmaCore.PopupPlasmaWindow {
                                     implicitWidth: 22
                                     implicitHeight: 22
                                     opacity: cardDelegate.cardHovered ? 1.0 : 0.45
-                                    Behavior on opacity { NumberAnimation { duration: 100 } }
+                                    Behavior on opacity { enabled: groupDialog.durationFactor > 0; NumberAnimation { duration: Math.round(100 * groupDialog.durationFactor) } }
                                     onClicked: {
                                         if (!groupDialog.tasksModelRef) {
                                             return;
@@ -392,7 +657,7 @@ PlasmaCore.PopupPlasmaWindow {
                                 implicitWidth: Kirigami.Units.iconSizes.smallMedium + 6
                                 implicitHeight: Kirigami.Units.iconSizes.smallMedium + 6
                                 opacity: rowDelegate.rowHovered ? 1.0 : 0.45
-                                Behavior on opacity { NumberAnimation { duration: 100 } }
+                                Behavior on opacity { enabled: groupDialog.durationFactor > 0; NumberAnimation { duration: Math.round(100 * groupDialog.durationFactor) } }
                                 onClicked: {
                                     if (!groupDialog.tasksModelRef) {
                                         return;
@@ -423,7 +688,7 @@ PlasmaCore.PopupPlasmaWindow {
                             groupDialog.clearWindowHighlight();
                             const idx = windowGroup.modelIndex(rowDelegate.index);
                             groupDialog.tasksModelRef.requestActivate(idx);
-                            groupDialog.visible = false;
+                            groupDialog.closePopup();
                         }
                     }
                 }

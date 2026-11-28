@@ -41,6 +41,8 @@ class DockLayoutItem : public QQuickItem {
     Q_PROPERTY(int magnificationCurve READ magnificationCurve WRITE setMagnificationCurve NOTIFY configChanged)
     Q_PROPERTY(bool bounceEnabled READ bounceEnabled WRITE setBounceEnabled NOTIFY configChanged)
     Q_PROPERTY(qreal bounceRatio READ bounceRatio WRITE setBounceRatio NOTIFY configChanged)
+    Q_PROPERTY(qreal animationSpeed READ animationSpeed WRITE setAnimationSpeed NOTIFY configChanged)
+    Q_PROPERTY(bool reducedMotion READ reducedMotion WRITE setReducedMotion NOTIFY configChanged)
     Q_PROPERTY(bool magnificationEnabled READ magnificationEnabled WRITE setMagnificationEnabled NOTIFY configChanged)
     Q_PROPERTY(bool editModeFrozen READ editModeFrozen WRITE setEditModeFrozen NOTIFY configChanged)
     Q_PROPERTY(bool autoScaleToPanel READ autoScaleToPanel WRITE setAutoScaleToPanel NOTIFY configChanged)
@@ -114,6 +116,12 @@ public:
 
     [[nodiscard]] qreal bounceRatio() const noexcept { return m_config.bounceRatio; }
     void setBounceRatio(qreal ratio);
+
+    [[nodiscard]] qreal animationSpeed() const noexcept { return m_config.animationSpeed; }
+    void setAnimationSpeed(qreal speed);
+
+    [[nodiscard]] bool reducedMotion() const noexcept { return m_config.reducedMotion; }
+    void setReducedMotion(bool reduced);
 
     [[nodiscard]] bool magnificationEnabled() const noexcept { return m_config.magnificationEnabled; }
     void setMagnificationEnabled(bool enabled);

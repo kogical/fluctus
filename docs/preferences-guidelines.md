@@ -21,7 +21,8 @@ component's settings follow. When a page and this document disagree, fix one of 
 ## Organization
 
 - **Pages** are `ConfigCategory` entries in `config/config.qml`, named with one short noun or noun
-  pair and a Breeze icon: *Presets*, *Appearance*, *Size & Spacing*, *Magnification*, *Behavior*.
+  pair and a Breeze icon: *Presets*, *Appearance*, *Size & Spacing*, *Magnification*, *Animations*,
+  *Behavior*.
   Order: presets first, then how it looks, then how it moves or sizes, then how it behaves.
 - **Sections** inside a page are `Kirigami.Separator { Kirigami.FormData.isSection: true }` with a
   Title Case label (*Dock Background*, *Shape and Edges*, *Running Apps*). Three to six sections a

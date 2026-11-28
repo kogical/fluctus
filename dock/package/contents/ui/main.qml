@@ -45,6 +45,17 @@ PlasmoidItem {
     readonly property bool liquidGlassAvailable: Plasmoid.glassEffectState === 2
     readonly property bool fluctusGlass: liquidGlassAvailable && Plasmoid.glassProvider === "fluctusglass"
     readonly property int effectiveMaterial: (blurStyle === 1 || blurStyle === 5) && !liquidGlassAvailable ? 0 : blurStyle
+    readonly property bool effectiveReducedMotion: Plasmoid.configuration.useSystemAnimationSettings
+        ? Boolean(Plasmoid.systemReducedMotion)
+        : Plasmoid.configuration.reducedMotion
+    readonly property real effectiveAnimationSpeed: effectiveReducedMotion
+        ? 0.0
+        : (Plasmoid.configuration.useSystemAnimationSettings
+            ? Math.max(0.1, Plasmoid.systemAnimationSpeed || 1.0)
+            : Math.max(0.1, Plasmoid.configuration.animationSpeed || 1.0))
+    readonly property real effectiveDurationFactor: effectiveReducedMotion
+        ? 0.0
+        : (1.0 / effectiveAnimationSpeed)
 
     property int smartLauncherRevision: 0
     property int activeDropIndex: -1
@@ -56,6 +67,9 @@ PlasmoidItem {
     property real activeTooltipWidth: 0
     property real activeTooltipHeight: 0
     property bool tooltipSwitchLocked: false
+    // Shared Plasma tooltip window is open (reported by TaskDelegate's ToolTipArea).
+    property bool dockToolTipShown: false
+    property point lastPointer: Qt.point(0, 0)
     property bool hasSafeTriangleApex: false
     property point safeTriangleApex: Qt.point(0, 0)
 
@@ -69,7 +83,7 @@ PlasmoidItem {
         activeInteractiveTooltipOwner = owner;
         activeTooltipWidth = tipWidth;
         activeTooltipHeight = tipHeight;
-        safeTriangleApex = container.lastPointer;
+        safeTriangleApex = root.lastPointer;
         hasSafeTriangleApex = true;
         tooltipSwitchLocked = false;
         tooltipIdleTimer.stop();
@@ -202,7 +216,11 @@ PlasmoidItem {
 
     GroupDialog {
         id: groupDialog
+        rootRef: root
         tasksModelRef: tasksModel
+        durationFactor: root.effectiveDurationFactor
+        hoverOpenDelayMs: Math.max(0, Number(Plasmoid.configuration.groupPopupShowDelayMs ?? 250))
+        leaveDismissMs: Math.max(50, Number(Plasmoid.configuration.groupPopupHideDelayMs ?? 280))
     }
 
     function activateTaskAtIndex(index) {
@@ -320,7 +338,7 @@ PlasmoidItem {
             compositorGlass: dockLayout.glassActive
             vertical: root.isVertical
             dockEdge: root.dockEdge
-            interactive: Plasmoid.configuration.glassInteractive
+            interactive: Plasmoid.configuration.glassInteractive && !root.effectiveReducedMotion
             pointer: container.lastPointer
             // The physics engine's hover engagement: springs in/out and settles at rest.
             pointerStrength: dockLayout.hoverAlpha
@@ -342,6 +360,8 @@ PlasmoidItem {
             magnificationEnabled: Plasmoid.configuration.magnificationEnabled
             bounceEnabled: Plasmoid.configuration.bounceEnabled
             bounceRatio: Plasmoid.configuration.bounceRatio
+            animationSpeed: root.effectiveAnimationSpeed
+            reducedMotion: root.effectiveReducedMotion
             // Never override KWindowEffects::enableBlurBehind in Default (Panel Colorizer) or Transparent modes!
             blurEnabled: (root.isCustomGlassPill || root.isPlasmaThemePill)
                 && dockSurface.wantsBlur && Plasmoid.configuration.blurEnabled && !root.inEditMode
@@ -390,6 +410,8 @@ PlasmoidItem {
                     ? Plasmoid.configuration.pillPaddingCross
                     : Plasmoid.configuration.edgePadding
                 smartLauncherRevision: root.smartLauncherRevision
+                durationFactor: root.effectiveDurationFactor
+                popupShowDelayMs: Math.max(0, Number(Plasmoid.configuration.groupPopupShowDelayMs ?? 250))
             }
         }
 
@@ -409,8 +431,8 @@ PlasmoidItem {
             opacity: 0.9
             z: 50
 
-            Behavior on x { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-            Behavior on y { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Behavior on x { enabled: root.effectiveDurationFactor > 0; NumberAnimation { duration: Math.round(90 * root.effectiveDurationFactor); easing.type: Easing.OutCubic } }
+            Behavior on y { enabled: root.effectiveDurationFactor > 0; NumberAnimation { duration: Math.round(90 * root.effectiveDurationFactor); easing.type: Easing.OutCubic } }
         }
 
         /// Last pointer position over the dock (kept after leaving so effects fade out in place).
@@ -442,13 +464,18 @@ PlasmoidItem {
                     }
                     dockLayout.updatePointer(curr.x, curr.y);
                     container.lastPointer = curr;
+                    root.lastPointer = curr;
                 }
             }
             onHoveredChanged: {
                 if (!hovered) {
                     dockLayout.clearPointer();
+                    if (groupDialog.visible) {
+                        groupDialog.notifyDockExited();
+                    }
                 } else {
                     container.lastPointer = point.position;
+                    root.lastPointer = point.position;
                     dockLayout.updatePointer(point.position.x, point.position.y);
                 }
             }
