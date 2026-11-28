@@ -23,6 +23,11 @@ ConfigModel {
         source: "ConfigPhysics.qml"
     }
     ConfigCategory {
+        name: i18n("Animations")
+        icon: "preferences-desktop-effects"
+        source: "ConfigAnimations.qml"
+    }
+    ConfigCategory {
         name: i18n("Behavior")
         icon: "preferences-system-windows"
         source: "ConfigBehavior.qml"
