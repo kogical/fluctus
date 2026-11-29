@@ -26,6 +26,8 @@ Item {
     property bool fitHeight: true
     property real fontSize: Kirigami.Theme.defaultFont.pixelSize
 
+    signal pinRequested(string deviceId)
+    signal hideRequested(string deviceId)
     signal settingsRequested()
 
     readonly property int deviceCount: view.model ? view.model.count : 0
@@ -50,6 +52,7 @@ Item {
 
             delegate: Column {
                 id: cell
+                required property string deviceId
                 required property string name
                 required property string categoryIcon
                 required property bool powerAvailable
@@ -59,6 +62,7 @@ Item {
                 required property bool isCharging
                 required property string severity
                 required property string unavailableLabel
+                required property bool isPrimary
                 required property bool needsPermission
 
                 spacing: 0
@@ -75,14 +79,38 @@ Item {
                     iconName: cell.categoryIcon
                     dimmed: !cell.powerAvailable
                     attention: cell.needsPermission
+                    animateAppear: view.interactive
 
                     HoverHandler {
                         id: hover
                         enabled: view.interactive
                     }
                     TapHandler {
-                        enabled: view.interactive && cell.needsPermission
-                        onTapped: view.settingsRequested()
+                        enabled: view.interactive
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onTapped: function(eventPoint, button) {
+                            if (button === Qt.RightButton) {
+                                ringMenu.popup();
+                            } else if (cell.needsPermission) {
+                                view.settingsRequested();
+                            }
+                        }
+                        onLongPressed: ringMenu.popup()
+                    }
+                    QQC2.Menu {
+                        id: ringMenu
+                        QQC2.MenuItem {
+                            visible: cell.powerAvailable
+                            text: cell.isPrimary ? i18n("Shown in Panel") : i18n("Show in Panel")
+                            icon.name: "pin"
+                            enabled: !cell.isPrimary
+                            onTriggered: view.pinRequested(cell.deviceId)
+                        }
+                        QQC2.MenuItem {
+                            text: i18n("Hide Device")
+                            icon.name: "view-hidden"
+                            onTriggered: view.hideRequested(cell.deviceId)
+                        }
                     }
                     QQC2.ToolTip.visible: hover.hovered
                     QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay

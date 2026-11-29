@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <utility>
 
 namespace fluctus::battery::backend {
@@ -358,16 +359,103 @@ void BatteryDeviceModel::rebuildFiltered() {
         m_filterOptions.preferredDeviceId
     );
 
+    // Build the full candidate list (ignoring hiddenDeviceIds) so the Devices settings page
+    // can show checkboxes for every discovered device, including currently hidden ones.
+    core::FilterOptions allOpts = m_filterOptions;
+    allOpts.hiddenDeviceIds.clear();
+    const auto allCandidates = core::sortAndFilterDevices(m_rawDevices, allOpts);
+
+    QVariantList allList;
+    allList.reserve(static_cast<qsizetype>(allCandidates.size()));
+    for (const auto &dev : allCandidates) {
+        const auto pct = core::primaryPercentage(dev);
+        const auto coarse = core::primaryCoarseLevel(dev);
+        const auto iconSv = core::categoryIconName(dev.category);
+        QVariantMap entry;
+        entry.insert(QStringLiteral("deviceId"), QString::fromStdString(dev.id));
+        entry.insert(QStringLiteral("name"), QString::fromStdString(dev.name));
+        entry.insert(
+            QStringLiteral("categoryIcon"),
+            QString::fromUtf8(iconSv.data(), static_cast<qsizetype>(iconSv.size()))
+        );
+        entry.insert(QStringLiteral("transportLabel"), transportLabel(dev.transport));
+        entry.insert(QStringLiteral("powerAvailable"), dev.powerAvailable);
+        entry.insert(
+            QStringLiteral("percentageText"),
+            QString::fromStdString(core::formatPercentage(pct, coarse))
+        );
+        entry.insert(QStringLiteral("unavailableLabel"), unavailableLabel(dev.unavailableReason));
+        entry.insert(
+            QStringLiteral("needsPermission"),
+            !dev.powerAvailable && dev.unavailableReason == core::UnavailableReason::PermissionDenied
+        );
+        allList.push_back(std::move(entry));
+    }
+
     QStringList needing;
-    for (const auto &name : core::devicesNeedingPermission(m_rawDevices)) {
+    for (const auto &name : core::devicesNeedingPermission(m_rawDevices, m_filterOptions.hiddenDeviceIds)) {
         needing.push_back(QString::fromStdString(name));
     }
 
-    beginResetModel();
-    m_filtered = std::move(next);
-    m_summary = std::move(nextSummary);
-    m_permissionNeeded = std::move(needing);
-    endResetModel();
+    // Prefer incremental model updates (dataChanged / removeRows / insertRows) over a full
+    // beginResetModel() so existing QML delegates stay alive and do not re-animate on periodic
+    // polls or when another device connects/disconnects.
+    auto findId = [](const std::vector<core::BatteryDevice> &list, const std::string &id) {
+        return std::ranges::find_if(list, [&id](const core::BatteryDevice &d) { return d.id == id; });
+    };
+
+    // Check whether all surviving devices keep the same relative order in `next`.
+    bool survivingOrderPreserved = true;
+    std::size_t lastNextPos = 0;
+    for (const auto &oldDev : m_filtered) {
+        const auto it = findId(next, oldDev.id);
+        if (it == next.end()) {
+            continue;
+        }
+        const auto pos = static_cast<std::size_t>(std::distance(next.cbegin(), it));
+        if (pos < lastNextPos) {
+            survivingOrderPreserved = false;
+            break;
+        }
+        lastNextPos = pos;
+    }
+
+    if (survivingOrderPreserved) {
+        m_summary = std::move(nextSummary);
+        m_permissionNeeded = std::move(needing);
+        m_allDevices = std::move(allList);
+
+        // 1. Remove devices that are no longer present (back-to-front so indices stay valid).
+        for (int i = static_cast<int>(m_filtered.size()) - 1; i >= 0; --i) {
+            const auto idx = static_cast<std::size_t>(i);
+            if (findId(next, m_filtered[idx].id) == next.end()) {
+                beginRemoveRows(QModelIndex(), i, i);
+                m_filtered.erase(m_filtered.begin() + i);
+                endRemoveRows();
+            }
+        }
+
+        // 2. Update surviving devices in-place and insert newly connected devices at their sorted slot.
+        for (std::size_t i = 0; i < next.size(); ++i) {
+            const int row = static_cast<int>(i);
+            if (i < m_filtered.size() && m_filtered[i].id == next[i].id) {
+                m_filtered[i] = next[i];
+                const QModelIndex modelIdx = index(row, 0);
+                Q_EMIT dataChanged(modelIdx, modelIdx);
+            } else {
+                beginInsertRows(QModelIndex(), row, row);
+                m_filtered.insert(m_filtered.begin() + row, next[i]);
+                endInsertRows();
+            }
+        }
+    } else {
+        beginResetModel();
+        m_filtered = std::move(next);
+        m_summary = std::move(nextSummary);
+        m_permissionNeeded = std::move(needing);
+        m_allDevices = std::move(allList);
+        endResetModel();
+    }
     Q_EMIT summaryChanged();
 }
 
