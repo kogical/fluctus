@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Devices page: which devices appear, their order, the one shown in the panel, and access for
-// receivers that need a udev rule before they report a battery.
+// Devices page: which devices appear (including per-device exclusion checkboxes), their order,
+// the one shown in the panel, and access for receivers that need a udev rule before they report
+// a battery.
 import QtQuick
-import QtQml.Models
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -18,8 +18,10 @@ KCM.SimpleKCM {
     property bool cfg_hideLinePower
     property alias cfg_sortOrder: sortCombo.currentIndex
     property string cfg_preferredDeviceId
+    property var cfg_hiddenDeviceIds: []
 
     readonly property var devicesModel: Plasmoid.devicesModel
+    readonly property var allDevices: devicesModel ? devicesModel.allDevices : []
     readonly property var needingAccess: devicesModel ? devicesModel.permissionNeededNames : []
     readonly property var sortDescriptions: [
         i18n("Computers and phones first, then whatever is running lowest."),
@@ -27,33 +29,180 @@ KCM.SimpleKCM {
         i18n("In alphabetical order.")
     ]
 
-    // Connected devices with a readable battery, for the panel choice.
-    Instantiator {
-        id: connected
-        model: page.devicesModel
-        delegate: QtObject {
-            required property string deviceId
-            required property string name
-            required property bool powerAvailable
+    function hiddenList() {
+        if (!cfg_hiddenDeviceIds) {
+            return [];
         }
+        const out = [];
+        for (let i = 0; i < cfg_hiddenDeviceIds.length; ++i) {
+            out.push(String(cfg_hiddenDeviceIds[i]));
+        }
+        return out;
     }
+
+    function isHidden(deviceId) {
+        return hiddenList().indexOf(deviceId) !== -1;
+    }
+
+    function setDeviceVisible(deviceId, visible) {
+        const list = hiddenList().filter(id => id !== deviceId);
+        if (!visible) {
+            list.push(deviceId);
+        }
+        cfg_hiddenDeviceIds = list;
+    }
+
+    function showAllDevices() {
+        cfg_hiddenDeviceIds = [];
+    }
+
+    // Disconnected devices that are still in cfg_hiddenDeviceIds so the user can unhide them.
+    readonly property var disconnectedHiddenIds: {
+        const connectedIds = {};
+        for (let i = 0; i < allDevices.length; ++i) {
+            connectedIds[allDevices[i].deviceId] = true;
+        }
+        const out = [];
+        const hidden = hiddenList();
+        for (let i = 0; i < hidden.length; ++i) {
+            if (!connectedIds[hidden[i]]) {
+                out.push(hidden[i]);
+            }
+        }
+        return out;
+    }
+
+    // Visible connected devices with a readable battery, for the single-device panel choice.
     readonly property var panelChoices: {
         const choices = [{ id: "", name: i18n("Automatic") }];
         let found = cfg_preferredDeviceId.length === 0;
-        for (let i = 0; i < connected.count; ++i) {
-            const d = connected.objectAt(i);
-            if (d && d.powerAvailable) {
+        for (let i = 0; i < allDevices.length; ++i) {
+            const d = allDevices[i];
+            if (d && d.powerAvailable && !isHidden(d.deviceId)) {
                 choices.push({ id: d.deviceId, name: d.name });
                 found = found || d.deviceId === cfg_preferredDeviceId;
             }
         }
         if (!found) {
-            choices.push({ id: cfg_preferredDeviceId, name: i18n("A device that isn't connected") });
+            choices.push({ id: cfg_preferredDeviceId, name: i18n("A device that isn't connected or is hidden") });
         }
         return choices;
     }
 
     Kirigami.FormLayout {
+        // ---------------------------------------------------------------------
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Visible Devices")
+        }
+
+        ColumnLayout {
+            Kirigami.FormData.label: i18n("Include:")
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Label {
+                visible: page.allDevices.length === 0 && page.disconnectedHiddenIds.length === 0
+                text: i18n("No battery devices detected right now.")
+                color: Kirigami.Theme.disabledTextColor
+            }
+
+            Repeater {
+                model: page.allDevices
+
+                delegate: RowLayout {
+                    id: deviceCheckRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    QQC2.CheckBox {
+                        id: devCheck
+                        checked: !page.isHidden(deviceCheckRow.modelData.deviceId)
+                        onToggled: page.setDeviceVisible(deviceCheckRow.modelData.deviceId, checked)
+                    }
+
+                    Kirigami.Icon {
+                        source: deviceCheckRow.modelData.categoryIcon
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        isMask: true
+                        color: Kirigami.Theme.textColor
+                        opacity: devCheck.checked ? 0.9 : 0.45
+                    }
+
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: deviceCheckRow.modelData.name
+                        elide: Text.ElideRight
+                        opacity: devCheck.checked ? 1.0 : 0.55
+
+                        TapHandler {
+                            onTapped: page.setDeviceVisible(deviceCheckRow.modelData.deviceId, !devCheck.checked)
+                        }
+                    }
+
+                    QQC2.Label {
+                        text: deviceCheckRow.modelData.powerAvailable
+                            ? deviceCheckRow.modelData.percentageText
+                            : deviceCheckRow.modelData.unavailableLabel
+                        font: Kirigami.Theme.smallFont
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                }
+            }
+
+            Repeater {
+                model: page.disconnectedHiddenIds
+
+                delegate: RowLayout {
+                    id: disconnectedRow
+                    required property string modelData
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    QQC2.CheckBox {
+                        checked: false
+                        onToggled: page.setDeviceVisible(disconnectedRow.modelData, checked)
+                    }
+
+                    Kirigami.Icon {
+                        source: "battery-missing-symbolic"
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        isMask: true
+                        color: Kirigami.Theme.textColor
+                        opacity: 0.45
+                    }
+
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: disconnectedRow.modelData
+                        elide: Text.ElideMiddle
+                        opacity: 0.55
+                    }
+
+                    QQC2.Label {
+                        text: i18n("Disconnected")
+                        font: Kirigami.Theme.smallFont
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                }
+            }
+
+            QQC2.Button {
+                visible: page.hiddenList().length > 0
+                text: i18n("Show all hidden devices")
+                icon.name: "view-visible"
+                onClicked: page.showAllDevices()
+            }
+        }
+
+        ConfigHint {
+            text: i18n("Uncheck a device to hide it from the widget and the panel. You can also right-click a device in the widget to hide it.")
+        }
+
         // ---------------------------------------------------------------------
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
@@ -73,7 +222,7 @@ KCM.SimpleKCM {
         }
 
         ConfigHint {
-            text: i18n("Devices that are asleep, or that need access below, always appear, so you know they are there.")
+            text: i18n("Devices that are asleep, or that need access below, always appear unless unchecked above.")
         }
 
         // ---------------------------------------------------------------------
@@ -99,7 +248,7 @@ KCM.SimpleKCM {
         }
 
         QQC2.ComboBox {
-            Kirigami.FormData.label: i18n("Shown in the panel:")
+            Kirigami.FormData.label: i18n("Primary device:")
             model: page.panelChoices
             textRole: "name"
             currentIndex: Math.max(0, page.panelChoices.findIndex(c => c.id === page.cfg_preferredDeviceId))
@@ -107,7 +256,7 @@ KCM.SimpleKCM {
         }
 
         ConfigHint {
-            text: i18n("Automatic shows the first device in the order above. You can also right-click a device in the widget and choose Show in Panel.")
+            text: i18n("Automatic picks the first device in the order above. Shown first in the panel, and on its own when multiple devices are off.")
         }
 
         // ---------------------------------------------------------------------

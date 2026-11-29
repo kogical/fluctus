@@ -26,6 +26,7 @@ Item {
 
     signal refreshRequested()
     signal pinRequested(string deviceId)
+    signal hideRequested(string deviceId)
     signal settingsRequested()
 
     readonly property bool dark: Style.isDark(Kirigami.Theme.textColor)
@@ -85,6 +86,7 @@ Item {
             fontSize: view.fontSize
             showSeparator: index < (view.maxRows < 0 ? ListView.view.count : Math.min(view.maxRows, ListView.view.count)) - 1
             onPinRequested: function(id) { view.pinRequested(id); }
+            onHideRequested: function(id) { view.hideRequested(id); }
             onSettingsRequested: view.settingsRequested()
         }
     }

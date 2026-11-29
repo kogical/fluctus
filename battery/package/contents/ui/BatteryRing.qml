@@ -25,15 +25,23 @@ Item {
     property bool attention: false
     property bool dark: Style.isDark(Kirigami.Theme.textColor)
     property real strokeRatio: 0.095
+    /// 0 = health colors, 1 = theme with alerts, 2 = monochrome
+    property int colorStyle: 0
+    property bool showChargingBolt: true
 
-    readonly property real strokeWidth: Math.max(2.5, Math.round(Math.min(width, height) * strokeRatio))
-    readonly property color levelColor: Style.levelColor(severity, dark)
-    readonly property color trackColor: Style.alpha(Kirigami.Theme.textColor, dark ? 0.16 : 0.12)
+    readonly property real strokeWidth: Math.max(2.0, Math.round(Math.min(width, height) * strokeRatio * 2) / 2)
+    readonly property color levelColor: Style.panelColor(severity, colorStyle, Kirigami.Theme.textColor, dark)
+    readonly property color trackColor: Style.alpha(Kirigami.Theme.textColor, dark ? 0.18 : 0.14)
     readonly property real clampedPct: hasPercentage ? Math.max(0, Math.min(100, percentage)) : 0
     // Gap at 12 o'clock for the bolt, in degrees on each side.
-    readonly property real gapHalf: charging ? 14 : 0
+    readonly property real gapHalf: (charging && showChargingBolt) ? 16 : 0
 
-    property real shownPct: clampedPct
+    /// Animate the arc sweeping in from 0% when a ring first appears (e.g. a device connects).
+    property bool animateAppear: true
+    property bool _ready: false
+    Component.onCompleted: _ready = true
+
+    property real shownPct: (animateAppear && !_ready) ? 0 : clampedPct
     Behavior on shownPct {
         NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
     }
@@ -85,7 +93,7 @@ Item {
 
     // Lightning bolt in the gap at the top of the ring.
     Shape {
-        visible: ring.charging
+        visible: ring.charging && ring.showChargingBolt
         width: ring.strokeWidth * 1.15
         height: ring.strokeWidth * 1.7
         x: (ring.width - width) / 2

@@ -42,6 +42,7 @@ Item {
     readonly property real platterSize: Math.round(fontSize * 2.4)
 
     signal pinRequested(string deviceId)
+    signal hideRequested(string deviceId)
     signal settingsRequested()
 
     readonly property string caption: {
@@ -63,6 +64,9 @@ Item {
         }
         return "";
     }
+
+    property bool _ready: false
+    Component.onCompleted: _ready = true
 
     implicitHeight: content.implicitHeight + Kirigami.Units.largeSpacing * 1.5
 
@@ -89,22 +93,28 @@ Item {
         enabled: row.interactive
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onTapped: function(eventPoint, button) {
-            if (button === Qt.RightButton && row.powerAvailable) {
+            if (button === Qt.RightButton) {
                 menu.popup();
             } else if (row.needsPermission) {
                 row.settingsRequested();
             }
         }
-        onLongPressed: if (row.powerAvailable) menu.popup()
+        onLongPressed: menu.popup()
     }
 
     QQC2.Menu {
         id: menu
         QQC2.MenuItem {
+            visible: row.powerAvailable
             text: row.isPrimary ? i18n("Shown in Panel") : i18n("Show in Panel")
             icon.name: "pin"
             enabled: !row.isPrimary
             onTriggered: row.pinRequested(row.deviceId)
+        }
+        QQC2.MenuItem {
+            text: i18n("Hide Device")
+            icon.name: "view-hidden"
+            onTriggered: row.hideRequested(row.deviceId)
         }
     }
 
@@ -180,6 +190,7 @@ Item {
                     width: Math.max(height, parent.width * Math.max(0, Math.min(100, row.percentage)) / 100)
                     color: row.levelColor
                     Behavior on width {
+                        enabled: row._ready
                         NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
                     }
                 }

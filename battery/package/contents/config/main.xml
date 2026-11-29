@@ -23,14 +23,42 @@
         <entry name="cornerRadius" type="Int">
             <default>22</default>
         </entry>
+        <!-- 0 = match widget layout (capsule for list, ring for rings), 1 = battery capsule,
+             2 = charge ring, 3 = device icon, 4 = percentage only -->
+        <entry name="panelIndicatorStyle" type="Int">
+            <default>0</default>
+        </entry>
+        <!-- 0 = health colors (green/yellow/red), 1 = theme with alerts, 2 = monochrome -->
+        <entry name="panelColorStyle" type="Int">
+            <default>0</default>
+        </entry>
+        <!-- 0 = none (hover highlight only), 1 = subtle pill, 2 = frosted pill -->
+        <entry name="panelBackgroundStyle" type="Int">
+            <default>0</default>
+        </entry>
         <entry name="showPercentageInPanel" type="Bool">
             <default>true</default>
         </entry>
-        <entry name="showDeviceIconInPanel" type="Bool">
-            <default>false</default>
+        <entry name="showChargingIconInPanel" type="Bool">
+            <default>true</default>
+        </entry>
+        <!-- 0 = automatic (tall panels only), 1 = always, 2 = never -->
+        <entry name="panelDeviceNameMode" type="Int">
+            <default>0</default>
         </entry>
         <entry name="showAllBatteriesInPanel" type="Bool">
-            <default>false</default>
+            <default>true</default>
+        </entry>
+        <entry name="panelMaxDevices" type="Int">
+            <default>4</default>
+        </entry>
+        <!-- Percentage scale (75..130) for panel icons and text -->
+        <entry name="panelScale" type="Int">
+            <default>100</default>
+        </entry>
+        <!-- Percentage scale (50..180) for spacing in the panel -->
+        <entry name="panelSpacing" type="Int">
+            <default>100</default>
         </entry>
     </group>
 
@@ -45,6 +73,9 @@
             <default>0</default>
         </entry>
         <entry name="preferredDeviceId" type="String">
+            <default></default>
+        </entry>
+        <entry name="hiddenDeviceIds" type="StringList">
             <default></default>
         </entry>
         <entry name="lowThreshold" type="Int">

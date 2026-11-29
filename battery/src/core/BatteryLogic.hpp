@@ -153,8 +153,17 @@ namespace fluctus::battery::core {
 [[nodiscard]] bool hasBatteryButUnreadable(const BatteryDevice &device) noexcept;
 
 /// Names of devices whose battery driver was denied access to `/dev/hidraw*` (missing udev
-/// rule), deduplicated, in discovery order.
-[[nodiscard]] std::vector<std::string> devicesNeedingPermission(std::span<const BatteryDevice> devices);
+/// rule), deduplicated, in discovery order. Excludes devices in `hiddenDeviceIds`.
+[[nodiscard]] std::vector<std::string> devicesNeedingPermission(
+    std::span<const BatteryDevice> devices,
+    std::span<const std::string> hiddenDeviceIds = {}
+);
+
+/// Returns true when `deviceId` is present in `hiddenDeviceIds`.
+[[nodiscard]] bool isDeviceHidden(
+    std::string_view deviceId,
+    std::span<const std::string> hiddenDeviceIds
+) noexcept;
 
 /// Filters and deterministically sorts discovered devices for UI presentation.
 [[nodiscard]] std::vector<BatteryDevice> sortAndFilterDevices(
