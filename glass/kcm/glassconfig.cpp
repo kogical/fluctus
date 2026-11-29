@@ -126,6 +126,8 @@ GlassEffectConfig::GlassEffectConfig(QObject *parent, const KPluginMetaData &dat
     layout->addWidget(shape);
 
     m_materialEditor = new GlassMaterialWidget(root);
+    m_materialEditor->setPresetsVisible(true);
+    m_materialEditor->setPresetGroupTitle(i18nc("@title:group", "Preset (global mode)"));
     m_materialEditor->setMaterialGroupTitle(i18nc("@title:group", "Material (global mode)"));
     m_materialEditor->setPointerGroupTitle(i18nc("@title:group", "Pointer"));
     connect(m_materialEditor, &GlassMaterialWidget::parametersChanged, this, [this]() {
