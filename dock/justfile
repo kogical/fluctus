@@ -32,10 +32,23 @@ install: build (install-component "dock")
 uninstall: (uninstall-component "dock") (remove-manifest legacy_manifest)
 
 # Reinstall, move panels off the legacy applet id, and restart plasmashell (restart=ask|yes|no)
-update restart="ask": install (remove-manifest legacy_manifest)
+update restart="ask": (validate-restart restart) install (finish-update restart)
+
+# Clean up the legacy manifest, migrate panels off the old applet id, and optionally restart plasmashell.
+[private]
+finish-update restart="ask": (remove-manifest legacy_manifest)
     #!/usr/bin/env bash
     set -euo pipefail
     rmdir "$(dirname "{{ legacy_manifest }}")" 2>/dev/null || true
+
+    mode="{{ restart }}"
+    mode="${mode#restart=}"
+    case "$mode" in
+        yes) restart=true ;;
+        no) restart=false ;;
+        ask) restart=ask ;;
+        *) echo "restart must be ask, yes or no (got '{{ restart }}')" >&2; exit 1 ;;
+    esac
 
     migrate=false
     if [ -f "{{ appletsrc }}" ] && grep -qx 'plugin={{ legacy_applet }}' "{{ appletsrc }}"; then
@@ -47,18 +60,15 @@ update restart="ask": install (remove-manifest legacy_manifest)
         echo "Moved your docks to {{ applet }} (backup: {{ appletsrc }}.fluctus-backup)."
     }
 
-    case "{{ restart }}" in
-        yes) restart=true ;;
-        no) restart=false ;;
-        ask) read -r -p "Restart plasmashell now? [y/N] " reply
-             [[ "$reply" =~ ^[Yy]$ ]] && restart=true || restart=false ;;
-        *) echo "restart must be ask, yes or no (got '{{ restart }}')" >&2; exit 1 ;;
-    esac
-
     if ! pgrep -u "$(id -u)" -x plasmashell >/dev/null; then
         # Nothing running that could overwrite the config: migrate right away.
         if $migrate; then migrate_panels; fi
         exit 0
+    fi
+    if [ "$restart" = "ask" ]; then
+        reply=""
+        read -r -p "Restart plasmashell now? [y/N] " reply || true
+        [[ "$reply" =~ ^[Yy]$ ]] && restart=true || restart=false
     fi
     if ! $restart; then
         if $migrate; then

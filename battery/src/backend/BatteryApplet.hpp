@@ -7,6 +7,7 @@
 
 #include <Plasma/Applet>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -56,7 +57,8 @@ public:
         int sortOrder,
         const QString &preferredDeviceId,
         int lowThreshold,
-        int criticalThreshold
+        int criticalThreshold,
+        const QStringList &hiddenDeviceIds = {}
     );
 
     /// Sets the background polling interval in seconds (clamped to 10..600s).

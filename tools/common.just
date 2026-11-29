@@ -75,3 +75,50 @@ remove-manifest manifest:
     done < "$manifest"
     rm -f "$manifest"
     echo "Removed the files listed in $manifest."
+
+# Validate a restart argument (accepts ask|yes|no or restart=ask|yes|no).
+[private]
+validate-restart restart:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{ restart }}" in
+        ask|yes|no|restart=ask|restart=yes|restart=no) ;;
+        *) echo "restart must be ask, yes or no (got '{{ restart }}')" >&2; exit 1 ;;
+    esac
+
+# Restart plasmashell according to restart=ask|yes|no.
+[private]
+restart-plasmashell restart="ask":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mode="{{ restart }}"
+    mode="${mode#restart=}"
+    case "$mode" in
+        yes) restart=true ;;
+        no) restart=false ;;
+        ask) restart=ask ;;
+        *) echo "restart must be ask, yes or no (got '{{ restart }}')" >&2; exit 1 ;;
+    esac
+
+    if ! pgrep -u "$(id -u)" -x plasmashell >/dev/null; then
+        exit 0
+    fi
+    if [ "$restart" = "ask" ]; then
+        reply=""
+        read -r -p "Restart plasmashell now? [y/N] " reply || true
+        [[ "$reply" =~ ^[Yy]$ ]] && restart=true || restart=false
+    fi
+    if ! $restart; then
+        exit 0
+    fi
+
+    systemd=false
+    systemctl --user is-active --quiet plasma-plasmashell.service 2>/dev/null && systemd=true
+    if $systemd; then
+        systemctl --user restart plasma-plasmashell.service
+    else
+        kquitapp6 plasmashell || true
+        for _ in $(seq 50); do pgrep -u "$(id -u)" -x plasmashell >/dev/null || break; sleep 0.2; done
+        kstart plasmashell >/dev/null 2>&1 &
+    fi
+    echo "Restarted plasmashell."
