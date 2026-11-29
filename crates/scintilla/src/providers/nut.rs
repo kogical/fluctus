@@ -14,8 +14,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
 use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, DeviceAddress, DeviceCategory,
-    PowerState, RawObservation, ReadSource, Transport, UnavailableReason,
+    BatteryCell, BatteryReport, CellRole, ChargingState, DeviceAddress, DeviceCategory, PowerState,
+    RawObservation, ReadSource, Transport, UnavailableReason,
 };
 
 /// Default NUT `upsd` TCP port (RFC 9271).

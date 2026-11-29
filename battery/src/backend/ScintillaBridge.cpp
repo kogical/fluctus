@@ -6,6 +6,7 @@
 #include <scintilla.h>
 
 #include <QMetaObject>
+#include <QtLogging>
 
 #include <memory>
 
@@ -36,6 +37,12 @@ ScintillaBridge::ScintillaBridge(QObject *parent)
 
 ScintillaBridge::~ScintillaBridge() {
     m_worker.request_stop();
+    {
+        std::scoped_lock lock(m_mutex);
+        if (m_client) {
+            scintilla_client_cancel(m_client);
+        }
+    }
     m_cv.notify_all();
 }
 
@@ -52,7 +59,15 @@ void ScintillaBridge::workerLoop(const std::stop_token &stopToken) {
     // in memory so toggling "Show connected stubs" in settings takes effect instantaneously.
     ScintillaClientPtr client(scintilla_client_new(true, true));
     if (!client) {
+        qWarning("Fluctus Battery: could not start the scintilla client; no devices will be listed");
         return;
+    }
+    {
+        std::scoped_lock lock(m_mutex);
+        if (stopToken.stop_requested()) {
+            return;
+        }
+        m_client = client.get();
     }
 
     while (!stopToken.stop_requested()) {
@@ -87,6 +102,10 @@ void ScintillaBridge::workerLoop(const std::stop_token &stopToken) {
             Qt::QueuedConnection
         );
     }
+
+    // Unpublish before `client` is freed, so the destructor never cancels a dangling pointer.
+    std::scoped_lock lock(m_mutex);
+    m_client = nullptr;
 }
 
 } // namespace fluctus::battery::backend

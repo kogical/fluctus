@@ -42,6 +42,8 @@ trait UPowerDevice {
     fn percentage(&self) -> zbus::Result<f64>;
     #[zbus(property)]
     fn is_present(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn power_supply(&self) -> zbus::Result<bool>;
 }
 
 /// Discovers battery-equipped devices via `org.freedesktop.UPower`.
@@ -127,7 +129,14 @@ async fn read_device(conn: &Connection, obj_path: &str) -> Option<RawObservation
         model,
         vendor_id: None,
         product_id: None,
-        category: map_upower_type(dev_type),
+        category: match map_upower_type(dev_type) {
+            // A `Battery` that does not power the system is a peripheral (UPower's own default
+            // for unknown HID batteries), not the laptop.
+            DeviceCategory::Laptop if !dev.power_supply().await.unwrap_or(true) => {
+                DeviceCategory::Unknown
+            }
+            other => other,
+        },
         transport,
         power: PowerState::Available(BatteryReport::single(
             percentage,
@@ -139,10 +148,12 @@ async fn read_device(conn: &Connection, obj_path: &str) -> Option<RawObservation
 
 fn map_upower_state(state: u32) -> ChargingState {
     match state {
-        1 | 5 => ChargingState::Charging,
-        2 | 6 => ChargingState::Discharging,
+        // UpDeviceState: 1 Charging, 2 Discharging, 3 Empty, 4 FullyCharged,
+        // 5 PendingCharge (plugged in, held by a charge threshold), 6 PendingDischarge.
+        1 => ChargingState::Charging,
+        2 | 3 | 6 => ChargingState::Discharging,
         4 => ChargingState::Full,
-        3 => ChargingState::NotCharging,
+        5 => ChargingState::NotCharging,
         _ => ChargingState::Unknown,
     }
 }
@@ -158,10 +169,11 @@ fn map_upower_type(dev_type: u32) -> DeviceCategory {
         10 => DeviceCategory::Tablet,
         12 => DeviceCategory::Controller,
         13 => DeviceCategory::Stylus,
-        17 => DeviceCategory::Headphones,
+        // UpDeviceKind (up-types.h): 17 Headset, 18 Speakers, 19 Headphones, 26 Wearable.
+        17 => DeviceCategory::Headset,
         18 => DeviceCategory::Speaker,
-        19 => DeviceCategory::Headset,
-        24 => DeviceCategory::Wearable,
+        19 => DeviceCategory::Headphones,
+        26 => DeviceCategory::Wearable,
         _ => DeviceCategory::Unknown,
     }
 }
@@ -184,4 +196,19 @@ fn extract_mac_from_upower_path(obj_path: &str, native_path: &str) -> Option<[u8
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_upower_kinds_and_states() {
+        assert_eq!(map_upower_type(17), DeviceCategory::Headset);
+        assert_eq!(map_upower_type(19), DeviceCategory::Headphones);
+        assert_eq!(map_upower_type(26), DeviceCategory::Wearable);
+        assert_eq!(map_upower_type(24), DeviceCategory::Unknown);
+        assert_eq!(map_upower_state(5), ChargingState::NotCharging);
+        assert_eq!(map_upower_state(4), ChargingState::Full);
+    }
 }

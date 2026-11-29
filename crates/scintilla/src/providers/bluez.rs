@@ -5,18 +5,22 @@
 //! direct BLE GATT Battery Service `0x180F`/`0x2A19`, and passive `ManufacturerData`).
 
 use std::collections::HashMap;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, proxy};
 
 use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, DeviceAddress, DeviceCategory,
-    PowerState, RawObservation, ReadSource, Transport, UnavailableReason,
+    BatteryCell, BatteryReport, CellRole, ChargingState, DeviceAddress, DeviceCategory, PowerState,
+    RawObservation, ReadSource, Transport, UnavailableReason,
 };
 
 /// Standard Bluetooth SIG Battery Level characteristic UUID (`0x2A19`).
 const GATT_BATTERY_LEVEL_UUID: &str = "00002a19-0000-1000-8000-00805f9b34fb";
+/// Characteristic User Description descriptor (`0x2901`).
+const GATT_USER_DESCRIPTION_UUID: &str = "00002901-0000-1000-8000-00805f9b34fb";
+/// Upper bound for an active GATT read; BlueZ's own D-Bus timeout is 25 s.
+const GATT_READ_TIMEOUT: Duration = Duration::from_secs(2);
 
 type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
 
@@ -37,11 +41,20 @@ trait GattCharacteristic {
     fn read_value(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<Vec<u8>>;
 }
 
+#[proxy(interface = "org.bluez.GattDescriptor1", default_service = "org.bluez")]
+trait GattDescriptor {
+    fn read_value(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<Vec<u8>>;
+}
+
 /// Snapshot of a connected BlueZ device, including optional manufacturer BLE data
 /// so vendor modules (e.g. Apple AirPods) can inspect it without a second D-Bus round-trip.
 #[derive(Debug, Clone)]
 pub struct BluezDeviceSnapshot {
+    /// BlueZ object path, e.g. `/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF`.
+    pub path: String,
     pub mac: [u8; 6],
+    /// `Modalias` (`bluetooth:v004Cp200Ed0100`), when the device reported one.
+    pub modalias: Option<String>,
     pub name: String,
     pub uuids: Vec<String>,
     pub manufacturer_data: HashMap<u16, Vec<u8>>,
@@ -57,8 +70,10 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<BluezDeviceSnapshot> {
         return Vec::new();
     };
 
-    // Index GATT 0x2A19 characteristics by parent device object path prefix.
-    let mut gatt_battery_chars: HashMap<String, Vec<String>> = HashMap::new();
+    // Index GATT 0x2A19 characteristics by parent device object path prefix. BlueZ hides
+    // them while its battery plugin claims the service (the default); then `Battery1` below
+    // is all there is.
+    let mut gatt_battery_chars: HashMap<String, Vec<GattBatteryChar>> = HashMap::new();
     for (path, ifaces) in &objects {
         if let Some(ch) = ifaces.get("org.bluez.GattCharacteristic1")
             && let Some(uuid) = get_string(ch, "UUID")
@@ -66,10 +81,22 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<BluezDeviceSnapshot> {
         {
             let p = path.as_str();
             if let Some(dev_prefix) = extract_device_prefix(p) {
+                let description = objects.iter().find_map(|(dpath, difaces)| {
+                    let desc = difaces.get("org.bluez.GattDescriptor1")?;
+                    let parent = dpath.as_str().rsplit_once('/')?.0;
+                    (parent == p
+                        && get_string(desc, "UUID")?
+                            .eq_ignore_ascii_case(GATT_USER_DESCRIPTION_UUID))
+                    .then(|| (dpath.as_str().to_string(), get_bytes(desc, "Value")))
+                });
                 gatt_battery_chars
                     .entry(dev_prefix)
                     .or_default()
-                    .push(p.to_string());
+                    .push(GattBatteryChar {
+                        path: p.to_string(),
+                        cached: get_bytes(ch, "Value").and_then(|v| v.first().copied()),
+                        description,
+                    });
             }
         }
     }
@@ -96,6 +123,7 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<BluezDeviceSnapshot> {
         let addr_type = get_string(dev, "AddressType").unwrap_or_default();
         let uuids = get_string_vec(dev, "UUIDs");
         let manufacturer_data = get_manufacturer_data(dev);
+        let modalias = get_string(dev, "Modalias");
 
         let transport = if addr_type.eq_ignore_ascii_case("random")
             || gatt_battery_chars.contains_key(path.as_str())
@@ -111,21 +139,29 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<BluezDeviceSnapshot> {
         let mut power = PowerState::Unavailable {
             reason: UnavailableReason::UnsupportedProtocol,
         };
-        if let Some(char_paths) = gatt_battery_chars.get(path.as_str()) {
-            let mut sorted_paths = char_paths.clone();
-            sorted_paths.sort();
+        if let Some(chars) = gatt_battery_chars.get(path.as_str()) {
+            let mut sorted = chars.clone();
+            sorted.sort_by(|a, b| a.path.cmp(&b.path));
             let mut cells = Vec::new();
-            for (idx, char_path) in sorted_paths.iter().enumerate() {
-                if let Some(pct) = read_gatt_battery_level(conn, char_path).await {
-                    let role = match (sorted_paths.len(), idx) {
-                        (1, _) => CellRole::Primary,
-                        (2, 0) => CellRole::Left,
-                        (2, 1) => CellRole::Right,
-                        (3, 0) => CellRole::Left,
-                        (3, 1) => CellRole::Right,
-                        (3, 2) => CellRole::Case,
-                        _ => CellRole::Primary,
+            for (idx, ch) in sorted.iter().enumerate() {
+                // Prefer the value BlueZ already cached (from notifications or an earlier read)
+                // so discovery does not wake the peripheral's radio every time.
+                let level = match ch.cached {
+                    Some(v) => Some(v),
+                    None => read_gatt_battery_level(conn, &ch.path).await,
+                };
+                if let Some(pct) = level {
+                    let description = match &ch.description {
+                        Some((_, Some(bytes))) => Some(String::from_utf8_lossy(bytes).into_owned()),
+                        Some((dpath, None)) => read_gatt_descriptor(conn, dpath)
+                            .await
+                            .map(|b| String::from_utf8_lossy(&b).into_owned()),
+                        None => None,
                     };
+                    let role = description
+                        .as_deref()
+                        .and_then(role_from_description)
+                        .unwrap_or_else(|| role_by_position(sorted.len(), idx));
                     cells.push(BatteryCell {
                         role,
                         percentage: Some(f32::from(pct.min(100))),
@@ -169,7 +205,9 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<BluezDeviceSnapshot> {
         };
 
         snapshots.push(BluezDeviceSnapshot {
+            path: path.as_str().to_string(),
             mac,
+            modalias,
             name,
             uuids,
             manufacturer_data,
@@ -180,6 +218,14 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<BluezDeviceSnapshot> {
     snapshots
 }
 
+#[derive(Debug, Clone)]
+struct GattBatteryChar {
+    path: String,
+    cached: Option<u8>,
+    /// `(descriptor path, cached value)` of the characteristic's User Description.
+    description: Option<(String, Option<Vec<u8>>)>,
+}
+
 async fn read_gatt_battery_level(conn: &Connection, char_path: &str) -> Option<u8> {
     let proxy = GattCharacteristicProxy::builder(conn)
         .path(char_path)
@@ -187,8 +233,56 @@ async fn read_gatt_battery_level(conn: &Connection, char_path: &str) -> Option<u
         .build()
         .await
         .ok()?;
-    let bytes = proxy.read_value(HashMap::new()).await.ok()?;
+    let bytes = tokio::time::timeout(GATT_READ_TIMEOUT, proxy.read_value(HashMap::new()))
+        .await
+        .ok()?
+        .ok()?;
     bytes.first().copied()
+}
+
+async fn read_gatt_descriptor(conn: &Connection, desc_path: &str) -> Option<Vec<u8>> {
+    let proxy = GattDescriptorProxy::builder(conn)
+        .path(desc_path)
+        .ok()?
+        .build()
+        .await
+        .ok()?;
+    tokio::time::timeout(GATT_READ_TIMEOUT, proxy.read_value(HashMap::new()))
+        .await
+        .ok()?
+        .ok()
+}
+
+/// Maps a Battery Level User Description (ZMK: "Central", "Peripheral 0", …) to a cell role.
+fn role_from_description(desc: &str) -> Option<CellRole> {
+    let lower = desc.to_ascii_lowercase();
+    if lower.contains("left") {
+        Some(CellRole::Left)
+    } else if lower.contains("right") {
+        Some(CellRole::Right)
+    } else if lower.contains("case") {
+        Some(CellRole::Case)
+    } else if lower.contains("dongle") || lower.contains("dock") {
+        Some(CellRole::Dock)
+    } else if lower.contains("central") || lower.contains("main") {
+        Some(CellRole::Primary)
+    } else if lower.contains("peripheral") {
+        Some(CellRole::Spare)
+    } else {
+        None
+    }
+}
+
+/// Fallback roles when characteristics carry no description: one cell is the device, two are a
+/// split pair (ZMK puts the central, usually the left half, first), more are central + parts.
+fn role_by_position(count: usize, idx: usize) -> CellRole {
+    match (count, idx) {
+        (1, _) => CellRole::Primary,
+        (2, 0) => CellRole::Left,
+        (2, _) => CellRole::Right,
+        (_, 0) => CellRole::Primary,
+        _ => CellRole::Spare,
+    }
 }
 
 fn extract_device_prefix(gatt_path: &str) -> Option<String> {
@@ -222,12 +316,17 @@ fn map_bluez_icon(icon: &str, name: &str) -> DeviceCategory {
 }
 
 fn get_string(map: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
-    map.get(key)
-        .and_then(|v| String::try_from(v.clone()).ok())
+    map.get(key).and_then(|v| String::try_from(v.clone()).ok())
 }
 
 fn get_bool(map: &HashMap<String, OwnedValue>, key: &str) -> Option<bool> {
     map.get(key).and_then(|v| bool::try_from(v.clone()).ok())
+}
+
+fn get_bytes(map: &HashMap<String, OwnedValue>, key: &str) -> Option<Vec<u8>> {
+    map.get(key)
+        .and_then(|v| Vec::<u8>::try_from(v.clone()).ok())
+        .filter(|v| !v.is_empty())
 }
 
 fn get_u8(map: &HashMap<String, OwnedValue>, key: &str) -> Option<u8> {
@@ -254,4 +353,23 @@ fn get_manufacturer_data(map: &HashMap<String, OwnedValue>) -> HashMap<u16, Vec<
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assigns_gatt_cell_roles() {
+        assert_eq!(role_from_description("Peripheral 0"), Some(CellRole::Spare));
+        assert_eq!(role_from_description("Left half"), Some(CellRole::Left));
+        assert_eq!(role_from_description("Central"), Some(CellRole::Primary));
+        assert_eq!(role_by_position(1, 0), CellRole::Primary);
+        assert_eq!(role_by_position(2, 1), CellRole::Right);
+        assert_eq!(
+            role_by_position(3, 2),
+            CellRole::Spare,
+            "a third ZMK part is not a case"
+        );
+    }
 }

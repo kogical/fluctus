@@ -16,36 +16,44 @@ use crate::model::{
 /// Correlates and deduplicates raw provider observations into canonical [`Device`] records.
 #[must_use]
 pub(crate) fn correlate(observations: Vec<RawObservation>) -> Vec<Device> {
-    let mut groups: Vec<RawObservation> = Vec::new();
-
-    for obs in observations {
-        if let Some(existing) = groups
-            .iter_mut()
-            .find(|g| share_identity(&g.addresses, &obs.addresses))
-        {
-            merge_into(existing, obs);
-        } else {
-            groups.push(obs);
+    // Union-find over observations: any shared strong address links two observations, and
+    // links are transitive (A~B by MAC, B~C by hidraw ⇒ one device), independent of order.
+    let n = observations.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
         }
+        i
     }
-
-    // Second pass: transitive merges (e.g. A linked to B via MAC, B linked to C via hidraw).
-    let mut i = 0;
-    while i < groups.len() {
-        let mut j = i + 1;
-        while j < groups.len() {
-            if share_identity(&groups[i].addresses, &groups[j].addresses) {
-                let merged = groups.remove(j);
-                merge_into(&mut groups[i], merged);
-            } else {
-                j += 1;
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if share_identity(&observations[i].addresses, &observations[j].addresses) {
+                let (ri, rj) = (find(&mut parent, i), find(&mut parent, j));
+                if ri != rj {
+                    // Keep the earliest observation as the root so its name stays preferred.
+                    parent[ri.max(rj)] = ri.min(rj);
+                }
             }
         }
-        i += 1;
     }
 
-    // Third pass: correlate KDE Connect / GSConnect phones & tablets with BlueZ entries
-    // sharing the same normalized device name so the same phone is not listed twice.
+    let mut groups: Vec<RawObservation> = Vec::new();
+    let mut root_slot: Vec<Option<usize>> = vec![None; n];
+    let roots: Vec<usize> = (0..n).map(|i| find(&mut parent, i)).collect();
+    for (obs, root) in observations.into_iter().zip(roots) {
+        match root_slot[root] {
+            Some(slot) => merge_into(&mut groups[slot], obs),
+            None => {
+                root_slot[root] = Some(groups.len());
+                groups.push(obs);
+            }
+        }
+    }
+
+    // Correlate KDE Connect / GSConnect phones & tablets with BlueZ entries sharing the same
+    // normalized device name so the same phone is not listed twice.
     let mut i = 0;
     while i < groups.len() {
         let mut j = i + 1;
@@ -81,8 +89,12 @@ fn has_bluetooth_address(addrs: &[DeviceAddress]) -> bool {
 }
 
 fn should_merge_connect_with_bluetooth(a: &RawObservation, b: &RawObservation) -> bool {
-    let connect_and_bt = (has_connect_address(&a.addresses) && has_bluetooth_address(&b.addresses) && !has_connect_address(&b.addresses))
-        || (has_connect_address(&b.addresses) && has_bluetooth_address(&a.addresses) && !has_connect_address(&a.addresses));
+    let connect_and_bt = (has_connect_address(&a.addresses)
+        && has_bluetooth_address(&b.addresses)
+        && !has_connect_address(&b.addresses))
+        || (has_connect_address(&b.addresses)
+            && has_bluetooth_address(&a.addresses)
+            && !has_connect_address(&a.addresses));
     if !connect_and_bt {
         return false;
     }
@@ -226,10 +238,9 @@ fn prefer_power(current: &PowerState, incoming: &PowerState) -> bool {
         }
         (PowerState::Unavailable { .. }, PowerState::Available(_)) => true,
         (PowerState::Available(_), PowerState::Unavailable { .. }) => false,
-        (
-            PowerState::Unavailable { reason: r_cur },
-            PowerState::Unavailable { reason: r_inc },
-        ) => unavailable_specificity(r_inc) > unavailable_specificity(r_cur),
+        (PowerState::Unavailable { reason: r_cur }, PowerState::Unavailable { reason: r_inc }) => {
+            unavailable_specificity(r_inc) > unavailable_specificity(r_cur)
+        }
     }
 }
 
@@ -333,7 +344,10 @@ mod tests {
         assert_eq!(result[0].name, "Keychron M6");
         assert_eq!(result[0].category, DeviceCategory::Mouse);
         assert_eq!(
-            result[0].power.report().and_then(|r| r.primary_percentage()),
+            result[0]
+                .power
+                .report()
+                .and_then(|r| r.primary_percentage()),
             Some(82.0)
         );
         assert_eq!(result[0].addresses.len(), 2);
@@ -467,5 +481,43 @@ mod tests {
         let report = devices[0].power.report().unwrap();
         assert_eq!(report.source, ReadSource::KdeConnect);
         assert_eq!(report.primary_percentage(), Some(81.0));
+    }
+
+    #[test]
+    fn merges_transitively_regardless_of_order() {
+        let mac = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
+        let base = RawObservation {
+            addresses: vec![],
+            name: None,
+            vendor: None,
+            model: None,
+            vendor_id: None,
+            product_id: None,
+            category: DeviceCategory::Unknown,
+            transport: Transport::Unknown,
+            power: PowerState::Unavailable {
+                reason: UnavailableReason::UnsupportedProtocol,
+            },
+        };
+        // A and C only link through B, which comes last.
+        let a = RawObservation {
+            addresses: vec![DeviceAddress::BluetoothMac(mac)],
+            name: Some("Mouse".into()),
+            ..base.clone()
+        };
+        let c = RawObservation {
+            addresses: vec![DeviceAddress::HidrawPath(PathBuf::from("/dev/hidraw9"))],
+            ..base.clone()
+        };
+        let b = RawObservation {
+            addresses: vec![
+                DeviceAddress::HidrawPath(PathBuf::from("/dev/hidraw9")),
+                DeviceAddress::BluetoothMac(mac),
+            ],
+            ..base
+        };
+        let devices = correlate(vec![a, c, b]);
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].name, "Mouse");
     }
 }

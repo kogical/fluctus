@@ -5,6 +5,8 @@
 
 #[cfg(feature = "bluez")]
 pub mod bluez;
+#[cfg(any(feature = "rfcomm", feature = "l2cap"))]
+pub mod bt_socket;
 #[cfg(feature = "gsconnect")]
 pub mod gsconnect;
 #[cfg(feature = "hidraw")]

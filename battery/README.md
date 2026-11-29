@@ -26,15 +26,19 @@ glass. The settings say so and offer to install or turn on the effect. See
 
 ## Receivers that need permission
 
-Keychron, Logitech, Razer, Corsair and SteelSeries receivers only report their battery to apps
-allowed to talk to them. `just battery install` installs a udev rule
-(`lib/udev/rules.d/70-scintilla.rules`) that allows the logged-in user. If it is missing,
-for example with a prefix udev does not read, the affected device shows *"Needs access"*, and
-the **Devices** settings page explains the fix and offers the one-line command.
+Receivers and headset dongles from Keychron, Logitech, Razer, Corsair, SteelSeries, HyperX,
+Jabra, Audeze and the other vendors in [scintilla's list](../crates/scintilla/HALL-OF-SHAME.md)
+only report their battery to apps allowed to talk to them. `just battery install` installs a
+udev rule (`lib/udev/rules.d/70-scintilla.rules`) that allows the logged-in user, and never
+for keyboard interfaces. If it is missing, for example with a prefix udev does not read, the
+affected device shows *"Needs access"*, and the **Devices** settings page explains the fix and
+offers a one-line command. That command adds the rules to
+`/etc/udev/rules.d/71-scintilla-local.rules` without replacing anything already installed.
 
-A Keychron M6 on a Link-KM receiver is listed by name but its level can't be read yet: the
-mouse does not answer battery requests through that receiver, not even Keychron's own Launcher's
-(see [scintilla's notes](../crates/scintilla/HALL-OF-SHAME.md)).
+A Keychron M6 on a Link-KM receiver is listed by name. It used to ignore battery requests
+through that receiver (even Keychron's own Launcher's); on 2026-11-29 it answered and reported a
+level, which still has to be confirmed against the Launcher (see
+[scintilla's notes](../crates/scintilla/HALL-OF-SHAME.md)).
 
 ## Build & Install
 

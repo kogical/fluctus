@@ -121,6 +121,9 @@ impl DeviceAddress {
             Self::UPowerPath(p) => format!("upower:{p}"),
             Self::KdeConnectId(id) => format!("kdeconnect:{id}"),
             Self::GsConnectId(id) => format!("gsconnect:{id}"),
+            Self::NutUps { host, port, name } if host.contains(':') => {
+                format!("nut:{name}@[{host}]:{port}")
+            }
             Self::NutUps { host, port, name } => format!("nut:{name}@{host}:{port}"),
         }
     }
@@ -213,9 +216,23 @@ impl FromStr for DeviceAddress {
             && !rest.is_empty()
         {
             if let Some((name, addr)) = rest.split_once('@') {
-                let (host, port) = match addr.rsplit_once(':') {
-                    Some((h, p)) => (h.to_string(), p.parse::<u16>().unwrap_or(3493)),
-                    None => (addr.to_string(), 3493),
+                // `host`, `host:port`, `[v6]:port` or a bare IPv6 address.
+                let (host, port) = if let Some(v6) = addr.strip_prefix('[')
+                    && let Some((h, p)) = v6.split_once(']')
+                {
+                    (
+                        h.to_string(),
+                        p.strip_prefix(':')
+                            .and_then(|p| p.parse().ok())
+                            .unwrap_or(3493),
+                    )
+                } else if addr.matches(':').count() == 1
+                    && let Some((h, p)) = addr.split_once(':')
+                    && let Ok(port) = p.parse::<u16>()
+                {
+                    (h.to_string(), port)
+                } else {
+                    (addr.to_string(), 3493)
                 };
                 if !name.is_empty() && !host.is_empty() {
                     return Ok(Self::NutUps {
@@ -232,19 +249,33 @@ impl FromStr for DeviceAddress {
                 });
             }
         }
+        // `usb:vid:pid`, `usb:vid:pid:serial` or `usb:vid:pid@bus:addr` (as `canonical_key` writes).
         if let Some(rest) = trimmed.strip_prefix("usb:")
-            && let Some((vid_str, pid_str)) = rest.split_once(':')
-            && let (Ok(vid), Ok(pid)) = (
-                u16::from_str_radix(vid_str, 16),
-                u16::from_str_radix(pid_str, 16),
-            )
+            && let Some((vid_str, rest)) = rest.split_once(':')
+            && let Ok(vid) = u16::from_str_radix(vid_str, 16)
         {
-            return Ok(Self::Usb {
-                vendor_id: vid,
-                product_id: pid,
-                serial: None,
-                bus_addr: None,
-            });
+            let (pid_str, serial, bus_addr) = if let Some((pid, at)) = rest.split_once('@') {
+                let bus_addr = at
+                    .split_once(':')
+                    .and_then(|(b, a)| Some((b.parse::<u8>().ok()?, a.parse::<u8>().ok()?)));
+                (pid, None, bus_addr)
+            } else if let Some((pid, serial)) = rest.split_once(':') {
+                (
+                    pid,
+                    Some(serial.to_string()).filter(|s| !s.is_empty()),
+                    None,
+                )
+            } else {
+                (rest, None, None)
+            };
+            if let Ok(pid) = u16::from_str_radix(pid_str, 16) {
+                return Ok(Self::Usb {
+                    vendor_id: vid,
+                    product_id: pid,
+                    serial,
+                    bus_addr,
+                });
+            }
         }
         Err(Error::InvalidAddress(trimmed.to_string()))
     }
@@ -558,6 +589,39 @@ mod tests {
         assert_eq!(DeviceAddress::parse_mac("AA-BB-CC-DD-EE-FF"), expected);
         assert_eq!(DeviceAddress::parse_mac("dev_AA_BB_CC_DD_EE_FF"), expected);
         assert_eq!(DeviceAddress::parse_mac("not-a-mac"), None);
+    }
+
+    #[test]
+    fn canonical_keys_round_trip() {
+        for addr in [
+            DeviceAddress::Usb {
+                vendor_id: 0x3434,
+                product_id: 0xd029,
+                serial: Some("ABC".into()),
+                bus_addr: None,
+            },
+            DeviceAddress::Usb {
+                vendor_id: 0x046d,
+                product_id: 0xc52b,
+                serial: None,
+                bus_addr: Some((1, 7)),
+            },
+            DeviceAddress::NutUps {
+                host: "::1".into(),
+                port: 3493,
+                name: "ups".into(),
+            },
+            DeviceAddress::NutUps {
+                host: "nas".into(),
+                port: 3494,
+                name: "ups".into(),
+            },
+            DeviceAddress::BluetoothMac([1, 2, 3, 4, 5, 6]),
+        ] {
+            let key = addr.canonical_key();
+            let parsed: DeviceAddress = key.strip_prefix("bt:").unwrap_or(&key).parse().unwrap();
+            assert_eq!(parsed, addr, "{key}");
+        }
     }
 
     #[test]

@@ -11,21 +11,20 @@
 
 use std::time::Duration;
 
-use crate::error::Error;
-use crate::model::{
-    BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason,
-};
+use crate::model::{BatteryReport, ChargingState, PowerState, ReadSource};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::hidraw::HidrawDevice;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::sysfs::HidrawDeviceInfo;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::vendors::{BoxFuture, HidVendorDriver};
+use crate::vendors::{BoxFuture, HidVendorDriver, asleep, permission_stub};
 
 /// Razer USB Vendor ID.
 pub const VENDOR_ID: u16 = 0x1532;
 
 const REPORT_LEN: usize = 90;
+const STATUS_BUSY: u8 = 0x01;
+const STATUS_OK: u8 = 0x02;
 
 /// Vendor driver for Razer wireless peripherals.
 #[derive(Debug, Default)]
@@ -58,9 +57,18 @@ pub fn build_razer_request(transaction_id: u8, command_class: u8, command_id: u8
     out
 }
 
-/// Parses a Razer battery level response (accepting either 90-byte raw or 91-byte with Report ID).
+/// Parses a Razer battery level response into a percentage (`None` when invalid or asleep).
 #[must_use]
 pub fn parse_battery_response(raw: &[u8]) -> Option<f32> {
+    parse_battery_raw(raw)
+        .filter(|&level| level != 0)
+        .map(|level| (f32::from(level) * 100.0 / 255.0).round())
+}
+
+/// Parses a Razer battery level response into the raw `0..=255` level (accepting either a
+/// 90-byte packet or 91 bytes with the Report ID).
+#[must_use]
+pub fn parse_battery_raw(raw: &[u8]) -> Option<u8> {
     let pkt = if raw.len() == REPORT_LEN + 1 {
         &raw[1..]
     } else if raw.len() >= REPORT_LEN {
@@ -73,12 +81,8 @@ pub fn parse_battery_response(raw: &[u8]) -> Option<f32> {
     if pkt[0] != 0x02 || pkt[88] != compute_crc(pkt) {
         return None;
     }
-    // Raw battery level in byte 9 is scaled 0..=255.
-    let level = pkt[9];
-    if level == 0 {
-        return None;
-    }
-    Some((f32::from(level) * 100.0 / 255.0).round())
+    // Raw battery level in byte 9 (arguments[1]) is scaled 0..=255.
+    Some(pkt[9])
 }
 
 /// Parses a Razer charging status response (`command_id = 0x84`).
@@ -102,54 +106,107 @@ pub fn parse_charging_response(raw: &[u8]) -> ChargingState {
 }
 
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
+impl RazerDriver {
+    /// Sends one command and reads its reply, retrying while the device reports "busy".
+    async fn command(
+        dev: &HidrawDevice,
+        tx_id: u8,
+        class: u8,
+        id: u8,
+    ) -> crate::error::Result<Option<Vec<u8>>> {
+        dev.set_feature_report(build_razer_request(tx_id, class, id))
+            .await?;
+        for _ in 0..4 {
+            tokio::time::sleep(Duration::from_millis(35)).await;
+            let resp = dev.get_feature_report(vec![0u8; REPORT_LEN + 1]).await?;
+            let pkt = if resp.len() == REPORT_LEN + 1 {
+                &resp[1..]
+            } else {
+                &resp[..]
+            };
+            match pkt.first() {
+                Some(&STATUS_BUSY) => continue,
+                Some(&STATUS_OK) if pkt.len() >= REPORT_LEN && pkt[6] == class && pkt[7] == id => {
+                    return Ok(Some(resp));
+                }
+                _ => return Ok(None),
+            }
+        }
+        Ok(None)
+    }
+
+    /// OpenRazer's kernel driver exposes `charge_level` (0..=255) and `charge_status` on the HID
+    /// device; reading them avoids talking to a device the kernel already owns.
+    async fn openrazer_sysfs(info: &HidrawDeviceInfo) -> Option<PowerState> {
+        let dir = info.hid_device_path.as_ref()?;
+        let level = tokio::fs::read_to_string(dir.join("charge_level"))
+            .await
+            .ok()?;
+        let level: u16 = level.trim().parse().ok()?;
+        let charging = match tokio::fs::read_to_string(dir.join("charge_status"))
+            .await
+            .ok()?
+            .trim()
+        {
+            "1" => ChargingState::Charging,
+            "0" => ChargingState::Discharging,
+            _ => ChargingState::Unknown,
+        };
+        if level == 0 {
+            return Some(asleep());
+        }
+        Some(PowerState::Available(BatteryReport::single(
+            (f32::from(level.min(255)) * 100.0 / 255.0).round(),
+            charging,
+            ReadSource::Vendor("razer".into()),
+        )))
+    }
+}
+
+#[cfg(all(feature = "hidraw", feature = "sysfs"))]
 impl HidVendorDriver for RazerDriver {
     fn id(&self) -> &'static str {
         "razer"
     }
 
     fn matches(&self, info: &HidrawDeviceInfo) -> bool {
-        info.vendor_id == VENDOR_ID
+        // OpenRazer sends control reports to the device's first interface (a mouse interface
+        // for mice and receivers). Feature reports are never sent to anything else.
+        info.vendor_id == VENDOR_ID && matches!(info.interface_number, Some(0) | None)
     }
 
     fn read_power<'a>(
         &'a self,
-        _info: &'a HidrawDeviceInfo,
+        info: &'a HidrawDeviceInfo,
         dev: &'a HidrawDevice,
     ) -> BoxFuture<'a, Option<PowerState>> {
         Box::pin(async move {
-            // Try common Razer transaction IDs (0x1F for newer HyperSpeed, 0x3F for legacy).
-            for tx_id in [0x1Fu8, 0x3Fu8] {
-                let req = build_razer_request(tx_id, 0x07, 0x80);
-                if let Err(err) = dev.set_feature_report(req).await {
-                    if let Error::PermissionDenied { path } = err {
-                        return Some(PowerState::Unavailable {
-                            reason: UnavailableReason::PermissionDenied { path },
-                        });
-                    }
-                    continue;
-                }
-                tokio::time::sleep(Duration::from_millis(35)).await;
-                let Ok(resp) = dev.get_feature_report(vec![0u8; REPORT_LEN + 1]).await else {
+            if let Some(state) = Self::openrazer_sysfs(info).await {
+                return Some(state);
+            }
+            // Transaction IDs differ per generation: 0xFF (older), 0x3F, 0x1F (HyperSpeed).
+            for tx_id in [0x1Fu8, 0x3F, 0xFF] {
+                let resp = match Self::command(dev, tx_id, 0x07, 0x80).await {
+                    Ok(Some(r)) => r,
+                    Ok(None) => continue,
+                    Err(err) => return permission_stub(&err),
+                };
+                let Some(raw) = parse_battery_raw(&resp) else {
                     continue;
                 };
-                if let Some(pct) = parse_battery_response(&resp) {
-                    // Best-effort charging state query (command 0x84).
-                    let mut charging = ChargingState::Unknown;
-                    let chg_req = build_razer_request(tx_id, 0x07, 0x84);
-                    if dev.set_feature_report(chg_req).await.is_ok() {
-                        tokio::time::sleep(Duration::from_millis(35)).await;
-                        if let Ok(chg_resp) =
-                            dev.get_feature_report(vec![0u8; REPORT_LEN + 1]).await
-                        {
-                            charging = parse_charging_response(&chg_resp);
-                        }
-                    }
-                    return Some(PowerState::Available(BatteryReport::single(
-                        pct,
-                        charging,
-                        ReadSource::Vendor("razer".into()),
-                    )));
+                if raw == 0 {
+                    // HyperSpeed dongles report a sleeping peripheral as 0.
+                    return Some(asleep());
                 }
+                let charging = match Self::command(dev, tx_id, 0x07, 0x84).await {
+                    Ok(Some(r)) => parse_charging_response(&r),
+                    _ => ChargingState::Unknown,
+                };
+                return Some(PowerState::Available(BatteryReport::single(
+                    (f32::from(raw) * 100.0 / 255.0).round(),
+                    charging,
+                    ReadSource::Vendor("razer".into()),
+                )));
             }
             None
         })

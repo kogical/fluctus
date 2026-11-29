@@ -20,25 +20,26 @@ Every manufacturer listed below chose to ignore those standards on at least part
 - **Driver:** `src/vendors/razer.rs` (based on `OpenRazer`).
 
 ### Apple — Audio Division (AirPods / Beats, Company ID `0x004C`)
-- **What they do:** Omit Bluetooth GATT Battery Service (`0x180F`) entirely. Left, Right, and Case battery levels are instead broadcast inside proprietary BLE Continuity advertisements (`Company ID 0x004C`, type `0x07`) behind rotating MAC addresses, or over L2CAP / Apple Accessory Protocol (AACP).
+- **What they do:** Omit Bluetooth GATT Battery Service (`0x180F`) entirely. Left, Right, and Case battery levels are instead sent over L2CAP PSM `0x1001` (Apple Accessory Protocol, AACP), after a handshake and a notification subscription, or broadcast inside proprietary BLE Continuity advertisements (`Company ID 0x004C`, type `0x07`) behind rotating MAC addresses.
 - **What they could have done:** Exposed standard GATT `0x180F` with three `0x2A19` characteristics.
-- **Driver:** `src/vendors/apple_airpods.rs` (passive BLE `ManufacturerData` parser).
+- **Driver:** `src/vendors/apple_airpods.rs` (AACP over L2CAP, from `LibrePods`; Continuity parsing as in `OpenPods` as a fallback).
 
 ### Corsair (VID `0x1B1C`)
-- **What they do:** Custom 64-byte and 128-byte vendor HID protocols (`0xC9 0x64` on Void/Virtuoso headsets, `0x0E 0x50` on Slipstream dongles) spanning multiple incompatible protocol generations. Write commands (`0x07`) can factory-reset devices if malformed; `scintilla` strictly uses read-only opcodes.
+- **What they do:** Several incompatible vendor HID protocols: `C9 64` on the Void family (with the boom-mic state packed into the battery byte) and the "Bragi" property protocol (`00 02 09 02 0F`, battery in tenths of a percent) on newer headsets and Slipstream receivers. Malformed write commands can reset devices; `scintilla` only sends read requests.
 - **What they could have done:** Standard USB HID Usage Page `0x85`.
-- **Driver:** `src/vendors/corsair.rs` (based on `ckb-next` and `HeadsetControl`).
+- **Partial credit:** Linux 6.13+ ships `hid-corsair-void`, which `scintilla` reads via `sysfs`.
+- **Driver:** `src/vendors/corsair.rs` (based on `HeadsetControl`).
 
 ### SteelSeries (VID `0x1038`)
-- **What they do:** Per-generation proprietary `hidraw` queries (`[0x06, 0x18]` on older Arctis, `[0x06, 0xB0]` on Nova), mixing percentage responses, `0..=4` coarse bar enums, and base-station multiplexed dual batteries depending on SKU.
-- **What they could have done:** Standard USB HID Usage Page `0x85` (or upstreaming all SKUs into `hid-steelseries`).
-- **Driver:** `src/vendors/steelseries.rs` (based on `HeadsetControl` and `hid-steelseries`).
+- **What they do:** Per-generation proprietary `hidraw` queries (`06 18` on the Arctis 7, `00 b0` on the Nova 7, `06 b0` on the Nova Pro Wireless), mixing percentages, `0..=4` and `0..=8` steps, and status bytes at different offsets per SKU.
+- **What they could have done:** Standard USB HID Usage Page `0x85` (a `hid-steelseries` series covering the Arctis lineup is under review upstream).
+- **Driver:** `src/vendors/steelseries.rs` (based on `HeadsetControl`; only known headset PIDs are probed).
 
 ### Keychron — 2.4 GHz & Wired Mode (VID `0x3434`)
 - **What they do:** Over Bluetooth, Keychron peripherals generally comply with GATT `0x180F`. Over USB-C or a Keychron receiver, however, they switch to undocumented vendor HID reports on a vendor collection (`0xFFC1`, or `0xFF0A` for 4K/8K mice), with several protocol generations: `B3 06` → `B4 06` (level in byte 20) on the Ultra-Link 8K, feature report `51 06` on wired 1K mice, and something else again on the Link-KM. The receivers ignore their interrupt OUT endpoint; requests must go out as `SET_REPORT` control transfers.
 - **What they could have done:** Exposed standard USB HID Usage Page `0x85` on the receiver just as they already expose GATT `0x180F` over BLE.
-- **Driver:** `src/vendors/keychron.rs` (from `keychron-battery-dkms`, `tailglow` and Keychron Launcher's web app). On a Link-KM (`3434:d029`) the paired-device lookup (`B5 03`) is verified and names the mouse (an M6, `3434:d060`), but that mouse answers neither `B3 06` nor `51 06`; its battery read is still unknown.
-- **Transport quirk:** during testing a Link-KM answered only interrupt OUT in one power cycle and only `SET_REPORT` in another, so `scintilla` tries both. Keychron's Launcher fails on this M6 with *"The driver cannot be used after the device enters sleep mode"* for the same reason `scintilla` does: the mouse never answers `B3 06`. A `usbhid.quirks` boot parameter does **not** fix it.
+- **Driver:** `src/vendors/keychron.rs` (from `keychron-battery-dkms`, `tailglow` and Keychron Launcher's web app). On a Link-KM (`3434:d029`) the paired-device lookup (`B5 03`) is verified and names the mouse (an M6, `3434:d060`), and that mouse ignored both `B3 06` and `51 06` for a long time before answering `B3 06` on 2026-11-29 (level in byte 20); why it sometimes stays silent is still unknown.
+- **Transport quirk:** during testing a Link-KM answered only interrupt OUT in one power cycle and only `SET_REPORT` in another, so `scintilla` tries both. Keychron's Launcher failed on this M6 with *"The driver cannot be used after the device enters sleep mode"* for the same reason `scintilla` did: in those sessions the mouse never answered `B3 06`. A `usbhid.quirks` boot parameter does **not** fix it.
 
 ### Logitech (VID `0x046D`)
 - **What they do:** Proprietary HID++ 1.0/2.0 protocol with three separate battery feature IDs (`0x1000` Battery Status, `0x1001` Battery Voltage, `0x1004` Unified Battery) requiring runtime feature-index discovery, plus Logitech G headsets that abandon HID++ for separate raw HID reports.
@@ -46,9 +47,9 @@ Every manufacturer listed below chose to ignore those standards on at least part
 - **Driver:** `src/vendors/logitech.rs` (userspace HID++ 2.0 fallback).
 
 ### Sony — Audio Division (WH-1000XM / WF-1000XM)
-- **What they do:** Refuse to report multi-cell (Left/Right/Case) battery telemetry over BLE GATT `0x180F`, requiring a custom framed binary protocol with additive checksums over Classic Bluetooth RFCOMM/SPP (`96cc203e-5068-46ad-b32d-e316f5e069ba`).
+- **What they do:** Refuse to report multi-cell (Left/Right/Case) battery telemetry over BLE GATT `0x180F`, requiring a custom escaped, acknowledged framed protocol over Classic Bluetooth RFCOMM (`96cc203e-…` for V1, a second service and new command codes for the XM5-era V2).
 - **Partial credit:** Sony's PlayStation team upstreamed an official Linux kernel driver (`hid-playstation`) for DualSense/DualShock controllers, which works out of the box via `sysfs`.
-- **Driver:** `src/vendors/sony_audio.rs` (based on `sony-headphones-control-linux`).
+- **Driver:** `src/vendors/sony_audio.rs` (framing and commands from Gadgetbridge).
 
 ### Samsung — Galaxy Buds
 - **What they do:** Ignore BLE GATT `0x180F` for multi-cell telemetry and emit Left/Right/Case battery inside framed binary `0x61` (`MSG_ID_EXTENDED_STATUS_UPDATED`) packets over Classic Bluetooth RFCOMM/SPP.
@@ -78,11 +79,11 @@ Every manufacturer listed below chose to ignore those standards on at least part
 - **What they do:** Expose Left/Right/Case battery only inside `0x5A` framed TLV packets with CRC-16/XMODEM checksums over RFCOMM SPP (channel 16).
 - **Driver:** `src/vendors/huawei_freebuds.rs` (based on `OpenFreebuds`).
 
-### HyperX (VID `0x0951` / `0x03F0`), Jabra (VID `0x0B0E`), EPOS / Sennheiser (VID `0x1395`), Audeze (VID `0x3329`), Sony PULSE 3D / INZONE (VID `0x054C`)
-- **What they do:** Each uses its own proprietary USB HID dongle report format instead of USB HID Usage Page `0x85`.
-- **Drivers:** `src/vendors/hyperx.rs`, `src/vendors/jabra.rs`, `src/vendors/epos.rs`, `src/vendors/audeze.rs`, `src/vendors/sony_hid.rs` (based on `HeadsetControl`).
+### HyperX (VID `0x03F0`), Jabra (VID `0x0B0E`), EPOS / Sennheiser (VID `0x1395`), Audeze (VID `0x3329`), Sony PULSE 3D (VID `0x054C`)
+- **What they do:** Each uses its own proprietary format instead of USB HID Usage Page `0x85`: HyperX `21 BB` / `06 FF BB` requests, Jabra's framed GN protocol, Audeze's Airoha messages read back with `GET_REPORT(Input)`, a PULSE 3D dongle that only reports on change, and an EPOS GSP 370 that reports over its USB *serial* port rather than HID at all.
+- **Drivers:** `src/vendors/hyperx.rs`, `src/vendors/jabra.rs`, `src/vendors/epos.rs`, `src/vendors/audeze.rs`, `src/vendors/sony_hid.rs` (based on `HeadsetControl`). Sony INZONE headsets use yet another framed protocol and are not supported yet.
 
 ### CompX / Aurora OEM Mice (VID `0x3554` / `0x373B`), Glorious (VID `0x320F` / `0x258A` / `0x093A`), ASUS ROG (VID `0x0B05`), Endgame Gear (VID `0x3367`), Pulsar (VID `0x3710`), NuPhy / MonsGeek / AULA (VID `0x19F5` / `0x3151`)
 - **What they do:** Omit USB HID Usage Page `0x85` on 2.4 GHz receivers in favor of undocumented 17-, 32-, 64-, or 65-byte vendor HID reports.
-- **Partial credit:** Pulsar has an upstream Linux kernel driver (`hid-pulsar`) for recent kernels; `scintilla` uses `sysfs` first and keeps `src/vendors/pulsar.rs` as a fallback.
+- **Partial credit:** A `hid-pulsar` kernel driver is under review on linux-input (2026); once a kernel binds it, `scintilla` reads its `power_supply` and skips `src/vendors/pulsar.rs`.
 - **Drivers:** `src/vendors/compx.rs`, `src/vendors/glorious.rs`, `src/vendors/asus_rog.rs`, `src/vendors/endgame_gear.rs`, `src/vendors/pulsar.rs`, `src/vendors/nuphy.rs`.
