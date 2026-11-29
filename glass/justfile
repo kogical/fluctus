@@ -56,6 +56,10 @@ nested *args: build
 parity out=(build_dir / "parity") *args: build
     python3 tools/verify-glass-parity.py --build "{{ build_dir }}" --out "{{ out }}" {{ args }}
 
+# A/B resource benchmark of the loaded effect vs stock blur in this session (~20 min; see tools/bench/bench.py)
+bench *args:
+    python3 tools/bench/bench.py --out "{{ build_dir }}/bench.json" {{ args }}
+
 [private]
 disable-if-installed:
     @[ ! -f "{{ state_dir }}/glass.manifest" ] || just disable
