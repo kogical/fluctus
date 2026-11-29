@@ -40,7 +40,7 @@ constexpr PresetEntry kPresetEntries[] = {
 GlassSettingsDialog::GlassSettingsDialog(QWidget *parent)
     : QDialog(parent) {
     setWindowTitle(tr("Liquid Glass Settings"));
-    resize(460, 620);
+    resize(520, 660);
 
     auto *root = new QVBoxLayout(this);
 
