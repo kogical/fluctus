@@ -57,3 +57,32 @@ Every manufacturer listed below chose to ignore those standards on at least part
 ### Bose (QuietComfort / Ultra)
 - **What they do:** Wrap battery queries inside BMAP (Bose Mobile Audio Protocol, `[0x02, 0x02, 0x01, 0x00]`) over RFCOMM/BLE instead of exposing standard GATT `0x180F`.
 - **Driver:** `src/vendors/bose.rs`.
+
+### Anker Soundcore (Liberty / Space / Life)
+- **What they do:** Hide Left/Right earbud battery states behind custom `08 EE 00 00 00` / `09 FF 00 00 01` framed RFCOMM packets with a wrapping 8-bit checksum instead of GATT `0x180F`.
+- **Driver:** `src/vendors/soundcore.rs` (based on `OpenSCQ30`).
+
+### Nothing Ear / CMF Buds
+- **What they do:** Require `55 60 01 07 C0` framed RFCOMM packets with CRC-16/MODBUS checksums to read Left, Right, and Case battery levels.
+- **Driver:** `src/vendors/nothing_ear.rs` (based on `nothing-ear` and `BudsLink`).
+
+### Google Pixel Buds
+- **What they do:** Report Left/Right/Case battery over Google Fast Pair Message Stream (`0x03 0x03 0x00 0x03`) RFCOMM packets rather than multi-cell GATT `0x180F`.
+- **Driver:** `src/vendors/pixel_buds.rs`.
+
+### OnePlus Buds / OPPO Enco / Realme Buds
+- **What they do:** Require custom `0xAA` framed HeyMelody RFCOMM packets (`0x04 0x01`) for Left/Right/Case telemetry.
+- **Driver:** `src/vendors/oneplus_buds.rs` (based on `QuickBuds`).
+
+### Huawei FreeBuds
+- **What they do:** Expose Left/Right/Case battery only inside `0x5A` framed TLV packets with CRC-16/XMODEM checksums over RFCOMM SPP (channel 16).
+- **Driver:** `src/vendors/huawei_freebuds.rs` (based on `OpenFreebuds`).
+
+### HyperX (VID `0x0951` / `0x03F0`), Jabra (VID `0x0B0E`), EPOS / Sennheiser (VID `0x1395`), Audeze (VID `0x3329`), Sony PULSE 3D / INZONE (VID `0x054C`)
+- **What they do:** Each uses its own proprietary USB HID dongle report format instead of USB HID Usage Page `0x85`.
+- **Drivers:** `src/vendors/hyperx.rs`, `src/vendors/jabra.rs`, `src/vendors/epos.rs`, `src/vendors/audeze.rs`, `src/vendors/sony_hid.rs` (based on `HeadsetControl`).
+
+### CompX / Aurora OEM Mice (VID `0x3554` / `0x373B`), Glorious (VID `0x320F` / `0x258A` / `0x093A`), ASUS ROG (VID `0x0B05`), Endgame Gear (VID `0x3367`), Pulsar (VID `0x3710`), NuPhy / MonsGeek / AULA (VID `0x19F5` / `0x3151`)
+- **What they do:** Omit USB HID Usage Page `0x85` on 2.4 GHz receivers in favor of undocumented 17-, 32-, 64-, or 65-byte vendor HID reports.
+- **Partial credit:** Pulsar has an upstream Linux kernel driver (`hid-pulsar`) for recent kernels; `scintilla` uses `sysfs` first and keeps `src/vendors/pulsar.rs` as a fallback.
+- **Drivers:** `src/vendors/compx.rs`, `src/vendors/glorious.rs`, `src/vendors/asus_rog.rs`, `src/vendors/endgame_gear.rs`, `src/vendors/pulsar.rs`, `src/vendors/nuphy.rs`.

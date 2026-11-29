@@ -47,6 +47,16 @@ pub enum DeviceAddress {
     },
     /// UPower D-Bus object path, e.g. `/org/freedesktop/UPower/devices/mouse_...`.
     UPowerPath(String),
+    /// KDE Connect paired device ID, e.g. `kdeconnect:<id>`.
+    KdeConnectId(String),
+    /// GSConnect paired device ID, e.g. `gsconnect:<id>`.
+    GsConnectId(String),
+    /// Network UPS Tools (`upsd`) device identity.
+    NutUps {
+        host: String,
+        port: u16,
+        name: String,
+    },
 }
 
 impl DeviceAddress {
@@ -109,6 +119,9 @@ impl DeviceAddress {
                 }
             }
             Self::UPowerPath(p) => format!("upower:{p}"),
+            Self::KdeConnectId(id) => format!("kdeconnect:{id}"),
+            Self::GsConnectId(id) => format!("gsconnect:{id}"),
+            Self::NutUps { host, port, name } => format!("nut:{name}@{host}:{port}"),
         }
     }
 
@@ -121,6 +134,20 @@ impl DeviceAddress {
             (Self::HidrawPath(a), Self::HidrawPath(b)) => a == b,
             (Self::SysfsPath(a), Self::SysfsPath(b)) => a == b,
             (Self::UPowerPath(a), Self::UPowerPath(b)) => a == b,
+            (Self::KdeConnectId(a), Self::KdeConnectId(b)) => a == b,
+            (Self::GsConnectId(a), Self::GsConnectId(b)) => a == b,
+            (
+                Self::NutUps {
+                    host: h1,
+                    port: p1,
+                    name: n1,
+                },
+                Self::NutUps {
+                    host: h2,
+                    port: p2,
+                    name: n2,
+                },
+            ) => h1 == h2 && p1 == p2 && n1 == n2,
             (
                 Self::Usb {
                     vendor_id: v1,
@@ -172,6 +199,39 @@ impl FromStr for DeviceAddress {
         if trimmed.starts_with("/org/freedesktop/UPower/") {
             return Ok(Self::UPowerPath(trimmed.to_string()));
         }
+        if let Some(id) = trimmed.strip_prefix("kdeconnect:")
+            && !id.is_empty()
+        {
+            return Ok(Self::KdeConnectId(id.to_string()));
+        }
+        if let Some(id) = trimmed.strip_prefix("gsconnect:")
+            && !id.is_empty()
+        {
+            return Ok(Self::GsConnectId(id.to_string()));
+        }
+        if let Some(rest) = trimmed.strip_prefix("nut:")
+            && !rest.is_empty()
+        {
+            if let Some((name, addr)) = rest.split_once('@') {
+                let (host, port) = match addr.rsplit_once(':') {
+                    Some((h, p)) => (h.to_string(), p.parse::<u16>().unwrap_or(3493)),
+                    None => (addr.to_string(), 3493),
+                };
+                if !name.is_empty() && !host.is_empty() {
+                    return Ok(Self::NutUps {
+                        host,
+                        port,
+                        name: name.to_string(),
+                    });
+                }
+            } else {
+                return Ok(Self::NutUps {
+                    host: "127.0.0.1".to_string(),
+                    port: 3493,
+                    name: rest.to_string(),
+                });
+            }
+        }
         if let Some(rest) = trimmed.strip_prefix("usb:")
             && let Some((vid_str, pid_str)) = rest.split_once(':')
             && let (Ok(vid), Ok(pid)) = (
@@ -221,6 +281,7 @@ pub enum Transport {
     WirelessDongle,
     BluetoothClassic,
     Ble,
+    Network,
     #[default]
     Unknown,
 }
@@ -275,6 +336,12 @@ pub enum ReadSource {
     BleGattBas,
     /// Standard USB HID Power Device / Battery System (`Usage Page 0x84`/`0x85`).
     HidPowerPage,
+    /// KDE Connect session D-Bus (`org.kde.kdeconnect`).
+    KdeConnect,
+    /// GSConnect session D-Bus (`org.gnome.Shell.Extensions.GSConnect`).
+    GsConnect,
+    /// Network UPS Tools (`upsd`, RFC 9271).
+    Nut,
     /// Vendor-specific proprietary protocol driver.
     Vendor(String),
 }
@@ -287,6 +354,8 @@ impl ReadSource {
         match self {
             Self::BleGattBas => 60,
             Self::Sysfs => 50,
+            Self::Nut => 48,
+            Self::KdeConnect | Self::GsConnect => 45,
             Self::UPower => 40,
             Self::BluezBattery1 => 35,
             Self::HidPowerPage => 30,
@@ -435,6 +504,23 @@ impl Device {
     #[must_use]
     pub fn matches_address(&self, query: &DeviceAddress) -> bool {
         self.addresses.iter().any(|addr| addr.matches(query))
+    }
+
+    /// If this device failed to read because a Linux `udev` `uaccess` rule is missing,
+    /// returns a UI-ready [`crate::UdevSetup`] (`.summary()`, `.guide_text()`, `.rules()`,
+    /// `.learn_more_text()`, `.can_apply()`).
+    #[must_use]
+    pub fn udev_setup(&self) -> Option<crate::udev::UdevSetup> {
+        match &self.power {
+            PowerState::Unavailable {
+                reason: UnavailableReason::PermissionDenied { path },
+            } => Some(crate::udev::UdevSetup::for_device(
+                &self.name,
+                self.vendor_id,
+                Some(path.as_path()),
+            )),
+            _ => None,
+        }
     }
 }
 
