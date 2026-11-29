@@ -273,7 +273,7 @@ KCM.SimpleKCM {
 
         ConfigHint {
             visible: page.needingAccess.length === 0
-            text: i18n("Receivers from Keychron, Logitech, Razer, Corsair and SteelSeries only report their battery with permission from a udev rule, which comes with the widget. If one can't be read, this page shows how to fix it.")
+            text: i18n("Receivers and headset dongles from Keychron, Logitech, Razer, Corsair, SteelSeries and other gaming brands only report their battery with permission from a udev rule, which comes with the widget. If one can't be read, this page shows how to fix it.")
         }
 
         Kirigami.InlineMessage {
