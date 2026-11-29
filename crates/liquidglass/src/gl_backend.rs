@@ -3,7 +3,7 @@
 //
 // Zero-copy raw OpenGL / OpenGL ES 3.0 backend (`glow`).
 // Borrows the host's active GL context, takes a borrowed `GLuint` backdrop texture and caller FBO,
-// reuses pooled internal scratch Dual-Kawase blur textures (zero per-frame allocations), and
+// reuses cached internal scratch Dual-Kawase blur textures (zero per-frame allocations), and
 // strictly saves & restores EVERY touched GL state via RAII so host compositors (KWin, Qt, GTK,
 // Flutter) never observe leaked GL state.
 
@@ -31,87 +31,160 @@ struct GlBlurLevel {
     height: u32,
 }
 
-struct GlBlurPool {
+impl GlBlurLevel {
+    /// Allocates one linear, edge-clamped render target. A host pixel-unpack buffer is unbound
+    /// around the allocation so `glTexImage2D(.., NULL)` never reads from it.
+    unsafe fn new(gl: &glow::Context, width: u32, height: u32, format: LgPixelFormat) -> Result<Self, LgStatus> {
+        let (internal_fmt, data_fmt, data_ty) = gl_format_tuple(format);
+        unsafe {
+            let unpack = gl.get_parameter_i32(glow::PIXEL_UNPACK_BUFFER_BINDING);
+            if unpack != 0 {
+                gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
+            }
+            let texture = gl.create_texture().map_err(|_| LgStatus::GlFramebufferError)?;
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                internal_fmt as i32,
+                width as i32,
+                height as i32,
+                0,
+                data_fmt,
+                data_ty,
+                glow::PixelUnpackData::Slice(None),
+            );
+            if unpack != 0 {
+                gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, NonZeroU32::new(unpack as u32).map(glow::NativeBuffer));
+            }
+            let fbo = match gl.create_framebuffer() {
+                Ok(fbo) => fbo,
+                Err(_) => {
+                    gl.delete_texture(texture);
+                    return Err(LgStatus::GlFramebufferError);
+                }
+            };
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), 0);
+            if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
+                gl.delete_framebuffer(fbo);
+                gl.delete_texture(texture);
+                return Err(LgStatus::GlFramebufferError);
+            }
+            Ok(Self { texture, fbo, width, height })
+        }
+    }
+
+    unsafe fn delete(self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_framebuffer(self.fbo);
+            gl.delete_texture(self.texture);
+        }
+    }
+}
+
+/// One Dual Kawase chain for a given backdrop size, format and iteration count: `levels[i]` is
+/// 1/2^(i+1) of the backdrop, `full` is the final upsample back to backdrop resolution (so the glass
+/// shader reads the blur with a single tap instead of re-running the 8-tap upsample per sample).
+struct GlBlurChain {
     base_size: [u32; 2],
     format: LgPixelFormat,
     levels: Vec<GlBlurLevel>,
+    full: GlBlurLevel,
+    last_used: u64,
+}
+
+impl GlBlurChain {
+    unsafe fn new(gl: &glow::Context, base_size: [u32; 2], iterations: usize, format: LgPixelFormat) -> Result<Self, LgStatus> {
+        let full = unsafe { GlBlurLevel::new(gl, base_size[0].max(1), base_size[1].max(1), format)? };
+        let mut levels: Vec<GlBlurLevel> = Vec::with_capacity(iterations);
+        for i in 1..=iterations {
+            let w = (base_size[0] >> i).max(1);
+            let h = (base_size[1] >> i).max(1);
+            match unsafe { GlBlurLevel::new(gl, w, h, format) } {
+                Ok(level) => levels.push(level),
+                Err(err) => {
+                    unsafe {
+                        full.delete(gl);
+                        for level in levels {
+                            level.delete(gl);
+                        }
+                    }
+                    return Err(err);
+                }
+            }
+        }
+        Ok(Self { base_size, format, levels, full, last_used: 0 })
+    }
+
+    unsafe fn delete(self, gl: &glow::Context) {
+        unsafe {
+            self.full.delete(gl);
+            for level in self.levels {
+                level.delete(gl);
+            }
+        }
+    }
+}
+
+/// Small LRU cache of blur chains. Hosts draw several glass surfaces per frame (windows of different
+/// sizes, outputs with different formats); a single shared chain would be torn down and reallocated
+/// on every draw that differs from the previous one.
+struct GlBlurPool {
+    chains: Vec<GlBlurChain>,
+    clock: u64,
 }
 
 impl GlBlurPool {
+    const MAX_CHAINS: usize = 6;
+
     fn new() -> Self {
-        Self { base_size: [0, 0], format: LgPixelFormat::Rgba8Unorm, levels: Vec::new() }
+        Self { chains: Vec::new(), clock: 0 }
     }
 
     unsafe fn clear(&mut self, gl: &glow::Context) {
-        for lvl in self.levels.drain(..) {
-            unsafe {
-                gl.delete_framebuffer(lvl.fbo);
-                gl.delete_texture(lvl.texture);
-            }
+        for chain in self.chains.drain(..) {
+            unsafe { chain.delete(gl) };
         }
-        self.base_size = [0, 0];
     }
 
+    /// Returns the index of a chain matching the request, allocating (and evicting the least
+    /// recently used chain) only on a miss.
     unsafe fn ensure(
         &mut self,
         gl: &glow::Context,
         base_size: [u32; 2],
         iterations: usize,
         format: LgPixelFormat,
-    ) -> Result<(), LgStatus> {
-        if self.base_size == base_size && self.format == format && self.levels.len() == iterations {
-            return Ok(());
+    ) -> Result<usize, LgStatus> {
+        self.clock += 1;
+        if let Some(idx) = self
+            .chains
+            .iter()
+            .position(|c| c.base_size == base_size && c.format == format && c.levels.len() == iterations)
+        {
+            self.chains[idx].last_used = self.clock;
+            return Ok(idx);
         }
-        unsafe { self.clear(gl) };
-        self.base_size = base_size;
-        self.format = format;
-        let (internal_fmt, data_fmt, data_ty) = gl_format_tuple(format);
-        for i in 1..=iterations {
-            let w = (base_size[0] >> i).max(1);
-            let h = (base_size[1] >> i).max(1);
-            let texture = unsafe { gl.create_texture() }.map_err(|_| LgStatus::GlFramebufferError)?;
-            unsafe {
-                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
-                gl.tex_image_2d(
-                    glow::TEXTURE_2D,
-                    0,
-                    internal_fmt as i32,
-                    w as i32,
-                    h as i32,
-                    0,
-                    data_fmt,
-                    data_ty,
-                    glow::PixelUnpackData::Slice(None),
-                );
-            }
-            let fbo = unsafe { gl.create_framebuffer() }.map_err(|_| {
-                unsafe { gl.delete_texture(texture) };
-                LgStatus::GlFramebufferError
-            })?;
-            unsafe {
-                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-                gl.framebuffer_texture_2d(
-                    glow::FRAMEBUFFER,
-                    glow::COLOR_ATTACHMENT0,
-                    glow::TEXTURE_2D,
-                    Some(texture),
-                    0,
-                );
-                let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
-                if status != glow::FRAMEBUFFER_COMPLETE {
-                    gl.delete_framebuffer(fbo);
-                    gl.delete_texture(texture);
-                    self.clear(gl);
-                    return Err(LgStatus::GlFramebufferError);
-                }
-            }
-            self.levels.push(GlBlurLevel { texture, fbo, width: w, height: h });
+        if self.chains.len() >= Self::MAX_CHAINS {
+            let lru = self
+                .chains
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, c)| c.last_used)
+                .map(|(i, _)| i)
+                .unwrap_or(0);
+            let evicted = self.chains.swap_remove(lru);
+            unsafe { evicted.delete(gl) };
         }
-        Ok(())
+        let mut chain = unsafe { GlBlurChain::new(gl, base_size, iterations, format)? };
+        chain.last_used = self.clock;
+        self.chains.push(chain);
+        Ok(self.chains.len() - 1)
     }
 }
 
@@ -150,6 +223,8 @@ struct SavedGlState {
     vao: i32,
     array_buf: i32,
     ubo_binding: i32,
+    /// Indexed binding point 0, which the passes rebind with `glBindBufferBase`.
+    ubo_binding0: i32,
     active_tex: i32,
     tex0: i32,
     tex1: i32,
@@ -185,6 +260,7 @@ impl SavedGlState {
             let vao = gl.get_parameter_i32(glow::VERTEX_ARRAY_BINDING);
             let array_buf = gl.get_parameter_i32(glow::ARRAY_BUFFER_BINDING);
             let ubo_binding = gl.get_parameter_i32(glow::UNIFORM_BUFFER_BINDING);
+            let ubo_binding0 = gl.get_parameter_indexed_i32(glow::UNIFORM_BUFFER_BINDING, 0);
             let active_tex = gl.get_parameter_i32(glow::ACTIVE_TEXTURE);
             gl.active_texture(glow::TEXTURE0);
             let tex0 = gl.get_parameter_i32(glow::TEXTURE_BINDING_2D);
@@ -217,6 +293,7 @@ impl SavedGlState {
                 vao,
                 array_buf,
                 ubo_binding,
+                ubo_binding0,
                 active_tex,
                 tex0,
                 tex1,
@@ -251,6 +328,8 @@ impl SavedGlState {
             gl.use_program(NonZeroU32::new(self.program as u32).map(glow::NativeProgram));
             gl.bind_vertex_array(NonZeroU32::new(self.vao as u32).map(glow::NativeVertexArray));
             gl.bind_buffer(glow::ARRAY_BUFFER, NonZeroU32::new(self.array_buf as u32).map(glow::NativeBuffer));
+            // Indexed first: glBindBufferBase also rebinds the generic UNIFORM_BUFFER target.
+            gl.bind_buffer_base(glow::UNIFORM_BUFFER, 0, NonZeroU32::new(self.ubo_binding0 as u32).map(glow::NativeBuffer));
             gl.bind_buffer(glow::UNIFORM_BUFFER, NonZeroU32::new(self.ubo_binding as u32).map(glow::NativeBuffer));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, NonZeroU32::new(self.tex0 as u32).map(glow::NativeTexture));
@@ -628,17 +707,34 @@ impl GlRenderer {
             max_scale = max_scale.max(s.scale);
         }
         let step = kawase_for_strength(max_strength, max_scale);
-        if let Err(err) = unsafe {
-            self.blur_pool.ensure(gl, [backdrop.width, backdrop.height], step.iterations, backdrop.format)
-        } {
-            return err;
-        }
+        let chain_idx = if step.iterations > 0 {
+            match unsafe { self.blur_pool.ensure(gl, [backdrop.width, backdrop.height], step.iterations, backdrop.format) } {
+                Ok(idx) => Some(idx),
+                Err(err) => return err,
+            }
+        } else {
+            None
+        };
 
         let sharp_tex = to_native_tex(backdrop.texture_id);
-        let use_blur = !self.blur_pool.levels.is_empty();
 
-        // 1. Dual Kawase blur chain into pooled internal FBOs (no blending, fullscreen triangle).
-        if use_blur {
+        // 1. Dual Kawase blur chain into cached internal FBOs (no blending, fullscreen triangle),
+        //    finishing with one upsample back to backdrop resolution.
+        if let Some(idx) = chain_idx {
+            let chain = &self.blur_pool.chains[idx];
+            let kawase_pass = |src: Option<glow::Texture>, src_size: [u32; 2], dst: &GlBlurLevel, flip_y: bool| unsafe {
+                let ubo = KawaseUniforms {
+                    halfpixel: [0.5 / src_size[0].max(1) as f32, 0.5 / src_size[1].max(1) as f32],
+                    offset: step.offset,
+                    flip_y: if flip_y { 1.0 } else { 0.0 },
+                };
+                gl.bind_buffer(glow::UNIFORM_BUFFER, Some(self.kawase_ubo));
+                gl.buffer_sub_data_u8_slice(glow::UNIFORM_BUFFER, 0, bytemuck::bytes_of(&ubo));
+                gl.bind_texture(glow::TEXTURE_2D, src);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(dst.fbo));
+                gl.viewport(0, 0, dst.width as i32, dst.height as i32);
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            };
             unsafe {
                 gl.disable(glow::BLEND);
                 gl.bind_vertex_array(Some(self.empty_vao));
@@ -647,54 +743,35 @@ impl GlRenderer {
 
                 // Downsample chain
                 gl.use_program(Some(self.prog_down.program));
-                let n = self.blur_pool.levels.len();
+                let n = chain.levels.len();
                 for i in 0..n {
-                    let (src_tex, sw, sh) = if i == 0 {
-                        (sharp_tex, backdrop.width, backdrop.height)
+                    let (src_tex, src_size) = if i == 0 {
+                        (sharp_tex, [backdrop.width, backdrop.height])
                     } else {
-                        let prev = &self.blur_pool.levels[i - 1];
-                        (Some(prev.texture), prev.width, prev.height)
+                        let prev = &chain.levels[i - 1];
+                        (Some(prev.texture), [prev.width, prev.height])
                     };
-                    let dst = &self.blur_pool.levels[i];
-                    let ubo = KawaseUniforms {
-                        halfpixel: [0.5 / sw.max(1) as f32, 0.5 / sh.max(1) as f32],
-                        offset: step.offset,
-                        flip_y: if i == 0 && backdrop.y_origin == LgYOrigin::TopLeft { 1.0 } else { 0.0 },
-                    };
-                    gl.bind_buffer(glow::UNIFORM_BUFFER, Some(self.kawase_ubo));
-                    gl.buffer_sub_data_u8_slice(glow::UNIFORM_BUFFER, 0, bytemuck::bytes_of(&ubo));
-                    gl.bind_texture(glow::TEXTURE_2D, src_tex);
-                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(dst.fbo));
-                    gl.viewport(0, 0, dst.width as i32, dst.height as i32);
-                    gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                    kawase_pass(src_tex, src_size, &chain.levels[i], i == 0 && backdrop.y_origin == LgYOrigin::TopLeft);
                 }
 
-                // Upsample chain back to level 0 (half-resolution)
+                // Upsample chain back to level 0 (half resolution), then to full resolution.
                 gl.use_program(Some(self.prog_up.program));
                 for i in (1..n).rev() {
-                    let src = &self.blur_pool.levels[i];
-                    let dst = &self.blur_pool.levels[i - 1];
-                    let ubo = KawaseUniforms {
-                        halfpixel: [0.5 / src.width.max(1) as f32, 0.5 / src.height.max(1) as f32],
-                        offset: step.offset,
-                        flip_y: 0.0,
-                    };
-                    gl.bind_buffer(glow::UNIFORM_BUFFER, Some(self.kawase_ubo));
-                    gl.buffer_sub_data_u8_slice(glow::UNIFORM_BUFFER, 0, bytemuck::bytes_of(&ubo));
-                    gl.bind_texture(glow::TEXTURE_2D, Some(src.texture));
-                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(dst.fbo));
-                    gl.viewport(0, 0, dst.width as i32, dst.height as i32);
-                    gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                    let src = &chain.levels[i];
+                    kawase_pass(Some(src.texture), [src.width, src.height], &chain.levels[i - 1], false);
                 }
+                let l0 = &chain.levels[0];
+                kawase_pass(Some(l0.texture), [l0.width, l0.height], &chain.full, false);
             }
         }
 
         // 2. Liquid Glass composite pass directly into caller-provided target FBO.
-        let (blur_tex, blur_size) = if use_blur {
-            let l0 = &self.blur_pool.levels[0];
-            (Some(l0.texture), [l0.width, l0.height])
-        } else {
-            (sharp_tex, [backdrop.width, backdrop.height])
+        let (blur_tex, blur_size) = match chain_idx {
+            Some(idx) => {
+                let full = &self.blur_pool.chains[idx].full;
+                (Some(full.texture), [full.width, full.height])
+            }
+            None => (sharp_tex, [backdrop.width, backdrop.height]),
         };
 
         unsafe {
@@ -751,7 +828,9 @@ impl GlRenderer {
                     bytemuck::cast_slice(&self.scratch_verts),
                 );
 
-                let ubo = GlassUniforms::pack(shape, backdrop, target, use_blur, blur_size, step.offset);
+                // Only frosted shapes read the blur; a frost-0 shape next to a frosted one stays sharp.
+                let shape_blur = chain_idx.is_some() && strength_for_frost(shape.material.frost) > 0;
+                let ubo = GlassUniforms::pack(shape, backdrop, target, shape_blur, blur_size, step.offset);
                 gl.bind_buffer(glow::UNIFORM_BUFFER, Some(self.glass_ubo));
                 gl.buffer_sub_data_u8_slice(glow::UNIFORM_BUFFER, 0, bytemuck::bytes_of(&ubo));
 

@@ -233,10 +233,15 @@ QString GlassService::Set(const QString &handle, const QVariantMap &match, const
     if (!reg) {
         return {};
     }
-    reg->match = match;
-    reg->params = normalised(params);
-    reg->material = resolveMaterial(reg->params, reg->followGlobal);
-    notify(handle);
+    QVariantMap normParams = normalised(params);
+    // Clients may resend unchanged state (e.g. every animation frame); only real changes reach the
+    // effect, which rebuilds and repaints the window for each one.
+    if (reg->match != match || reg->params != normParams) {
+        reg->match = match;
+        reg->params = std::move(normParams);
+        reg->material = resolveMaterial(reg->params, reg->followGlobal);
+        notify(handle);
+    }
     // notify() may have bound or rebound the window.
     if (Registration *now = find(handle); now && !now->window.isNull()) {
         return now->window.toString(QUuid::WithoutBraces);

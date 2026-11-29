@@ -687,6 +687,8 @@ double DockPhysicsEngine::mapCanonicalCoordinate(
 }
 
 bool DockPhysicsEngine::step(double dt, double containerWidth, double containerHeight) {
+    m_lastContainerWidth = containerWidth;
+    m_lastContainerHeight = containerHeight;
     const ResolvedMetrics metrics = resolveMetrics(containerWidth, containerHeight);
     const double dpr = std::max(1.0, m_config.devicePixelRatio);
     const double scaleSpan = std::max(1.0, metrics.baseIconSize * (metrics.maxScale - 1.0));
@@ -774,15 +776,16 @@ bool DockPhysicsEngine::isSettled() const noexcept {
     if (m_dirty) {
         return false;
     }
+    const ResolvedMetrics metrics = resolveMetrics(m_lastContainerWidth, m_lastContainerHeight);
     const double dpr = std::max(1.0, m_config.devicePixelRatio);
-    const double scaleSpan = std::max(1.0, m_config.baseIconSize * (m_config.effectiveMaxScale() - 1.0));
+    const double scaleSpan = std::max(1.0, metrics.baseIconSize * (metrics.maxScale - 1.0));
     const double alphaPosEps = 0.25 / (scaleSpan * dpr);
     const double alphaVelEps = alphaPosEps * 4.0;
     if (!m_hoverSpring.isSettled(alphaPosEps, alphaVelEps)) {
         return false;
     }
 
-    const double weightPosEps = 0.25 / (std::max(1.0, m_config.baseIconSize) * dpr);
+    const double weightPosEps = 0.25 / (std::max(1.0, metrics.baseIconSize) * dpr);
     const double weightVelEps = weightPosEps * 4.0;
     const double reorderPosEps = 0.25 / dpr;
     const double reorderVelEps = reorderPosEps * 4.0;

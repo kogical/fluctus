@@ -15,8 +15,10 @@
 
 #include <liquidglass.h>
 
+#include "core/colorspace.h"
 #include "core/region.h"
 #include "effect/effect.h"
+#include "opengl/glvertexbuffer.h"
 
 #include <QPointer>
 #include <QUuid>
@@ -47,11 +49,18 @@ struct BlurChain {
 
 /// Per render view (output): the sharp backdrop capture, cached between frames like KWin's blur,
 /// plus the stock-strength blur chain for plain blur regions (Liquid Glass blur textures are
-/// pooled inside the Rust `LgGlRenderer`).
+/// cached inside the Rust `LgGlRenderer`).
+///
+/// The capture is registered to screen coordinates (`captureRect`) and only re-allocated when the
+/// area the shaders need leaves it, so a growing dock pill or a moving window does not reallocate
+/// textures every frame, and the cached pixels never shift relative to the screen.
 struct RenderData {
     std::unique_ptr<KWin::GLTexture> capture;
     std::unique_ptr<KWin::GLFramebuffer> captureFramebuffer;
+    KWin::Rect captureRect;                          ///< logical screen rect held by `capture`
+    KWin::Rect lastNeeded;                           ///< part of it the shaders sampled last frame
     BlurChain plain;
+    std::chrono::steady_clock::time_point lastUsed{}; ///< freed after a few idle seconds
 };
 
 /// One glass shape of a window, resolved for rendering (window-local logical px).
@@ -76,6 +85,10 @@ struct WindowState {
     QRectF sampleBounds;              ///< everything the shaders may sample, window-local, unclamped
     std::unique_ptr<KWin::BackgroundEffectItem> item;
     std::unordered_map<KWin::RenderView *, RenderData> render;
+
+    // Renderer materials for `shapes`, converted to the color space they were last drawn in.
+    std::shared_ptr<KWin::ColorDescription> lgSpace;
+    std::vector<LgMaterial> lgMaterials;
 
     // Pointer
     QPointF pointer;           ///< window-local logical px
@@ -122,8 +135,13 @@ private:
     void slotWindowDeleted(KWin::EffectWindow *w);
     void slotViewRemoved(KWin::RenderView *view);
     void slotMouseChanged(const QPointF &pos);
-    /// Another window changed: repaint glass whose refraction samples where it is.
+    /// Another window moved or closed: repaint glass whose refraction samples where it is.
     void backdropChanged(KWin::EffectWindow *other, const QRectF &extraArea = {});
+    /// After a frame: repaint glass whose sampling margin (outside its own window) intersects
+    /// what other, damaged windows actually repainted in it.
+    void refreshBackdrops(const KWin::RenderViewport &viewport, const KWin::Region &deviceRegion);
+    /// Drops capture textures of windows that have not been drawn for a while.
+    void releaseIdleRenderData();
     void onRegistrationChanged(const QString &handle);
 
     /// Re-reads the blur region of `w` and recomputes its shapes.
@@ -142,7 +160,10 @@ private:
 
     bool render(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
         KWin::EffectWindow *w, WindowState &state, const KWin::Region &deviceRegion, KWin::WindowPaintData &data);
-    bool ensureCapture(RenderData &data, const QSize &size, unsigned int format);
+    /// Makes `data.capture` hold `rect` (logical) at `size` (device px), keeping the pixels of the
+    /// previous capture that still overlap. Returns the part of `rect` with no cached pixels.
+    bool ensureCapture(RenderData &data, const KWin::Rect &rect, const KWin::Rect &scaledRect, unsigned int format,
+        KWin::Region &uncached);
     bool ensureChain(BlurChain &chain, const QSize &size, std::size_t iterations, unsigned int format);
     void runDualKawase(RenderData &data, BlurChain &chain, KWin::GLVertexBuffer *vbo, float offset);
 
@@ -150,6 +171,13 @@ private:
     LgGlRenderer *m_rustRenderer{nullptr};
     std::vector<LgShape> m_scratchShapes;
     std::vector<LgRect> m_scratchClips;
+    std::vector<KWin::RectF> m_scratchDeviceClips;
+    std::vector<KWin::GLVertex2D> m_scratchVertices;
+    // Windows damaged since each view last checked them (refreshBackdrops()).
+    std::unordered_map<KWin::EffectWindow *, quint64> m_damagedWindows;
+    std::unordered_map<KWin::RenderView *, quint64> m_viewDamageSerial;
+    quint64 m_damageSerial{0};
+    std::chrono::steady_clock::time_point m_lastIdleSweep{};
     GlassService m_service;
     Material m_globalMaterial;
     std::unordered_map<KWin::EffectWindow *, WindowState> m_windows;
@@ -172,6 +200,7 @@ private:
     bool m_globalPanels{true};
     bool m_globalNotifications{true};
     bool m_pointerEffects{true};
+    bool m_pointerEffectsOnWindows{false}; ///< global mode: pointer response on app windows too
     bool m_advertisedBlur{false};
     bool m_valid{false};
 };

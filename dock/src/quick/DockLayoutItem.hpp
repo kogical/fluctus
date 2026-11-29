@@ -7,11 +7,14 @@
 #include "FluctusGlass/GlassRequest.hpp"
 
 #include <QAbstractItemModel>
+#include <QHash>
+#include <QMetaProperty>
 #include <QPersistentModelIndex>
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QRectF>
+#include <QSet>
 #include <QTimer>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
@@ -254,6 +257,9 @@ private:
         bool isStartup{false};
         bool isLauncher{false};
         TaskIdentity identity{};
+        QRect publishedGeometry;      ///< last minimize geometry sent to the window manager
+        QMetaProperty slotScaleProperty;   ///< per-frame properties, resolved once per delegate
+        QMetaProperty bounceOffsetProperty;
     };
 
     void scheduleReconcile();
@@ -274,6 +280,11 @@ private:
     [[nodiscard]] static bool matchesTaskIdentity(const TaskIdentity &a, const TaskIdentity &b) noexcept;
     [[nodiscard]] QQuickItem::TransformOrigin transformOriginForEdge() const noexcept;
     [[nodiscard]] int roleIdByName(const QByteArray &name) const;
+    void rebuildRoleCache();
+    /// True when `roles` (from dataChanged) may change anything a delegate shows.
+    [[nodiscard]] bool touchesUsedRoles(const QList<int> &roles) const;
+    /// Sends the pill to the glass effect (D-Bus). During animations only once settled.
+    void flushGlassRegion(bool force);
     [[nodiscard]] bool isRowBouncing(int row) const;
     [[nodiscard]] bool isRowDemandingAttention(int row) const;
 
@@ -299,6 +310,16 @@ private:
     bool m_hasAttentionTask{false};
     bool m_suppressNextLayoutReorder{false};
     double m_lastDelegateLogicalSize{0.0};
+
+    // Role ids of m_model by name. libtaskmanager builds roleNames() afresh on every call, and a
+    // delegate sync reads ~35 roles, so the lookup is cached per model.
+    QHash<QByteArray, int> m_roleIds;
+    QSet<int> m_usedRoles;
+    int m_attentionRole{-1};
+
+    QRectF m_glassRegion;
+    qreal m_glassRadius{0.0};
+    bool m_glassRegionSent{false};
 };
 
 } // namespace fluctus::quick

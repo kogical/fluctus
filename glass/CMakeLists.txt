@@ -34,7 +34,7 @@ set(FLUCTUS_GLASS_KWIN_VERSION "${KWin_VERSION}" CACHE INTERNAL "KWin version Fl
 # and CI reuse one compiled copy. Packagers can point FLUCTUS_CARGO_TARGET_DIR elsewhere.
 set(FLUCTUS_CARGO_TARGET_DIR "${PROJECT_SOURCE_DIR}/target" CACHE PATH "Cargo target directory for Rust crates")
 set(LG_CRATE_DIR "${PROJECT_SOURCE_DIR}/crates/liquidglass")
-set(LG_RUST_LIB "${FLUCTUS_CARGO_TARGET_DIR}/release/libliquidglass.a")
+set(LG_RUST_LIB "${FLUCTUS_CARGO_TARGET_DIR}/release-ffi/libliquidglass.a")
 set(LG_RUST_HEADER "${LG_CRATE_DIR}/include/liquidglass.h")
 
 file(GLOB LG_RUST_SOURCES CONFIGURE_DEPENDS
@@ -51,7 +51,7 @@ add_custom_command(
     OUTPUT "${LG_RUST_LIB}" "${LG_RUST_HEADER}"
     COMMAND "${CARGO_EXECUTABLE}" build
         --manifest-path "${LG_CRATE_DIR}/Cargo.toml"
-        --release
+        --profile release-ffi
         --locked
         --no-default-features
         --features "gl,ffi"
@@ -63,10 +63,13 @@ add_custom_command(
 
 add_custom_target(fluctus_liquidglass_rust DEPENDS "${LG_RUST_LIB}" "${LG_RUST_HEADER}")
 
+find_package(Threads REQUIRED)
 add_library(Fluctus::LiquidGlassRust STATIC IMPORTED GLOBAL)
 set_target_properties(Fluctus::LiquidGlassRust PROPERTIES
     IMPORTED_LOCATION "${LG_RUST_LIB}"
     INTERFACE_INCLUDE_DIRECTORIES "${LG_CRATE_DIR}/include"
+    # What the Rust standard library inside the staticlib needs from the final link.
+    INTERFACE_LINK_LIBRARIES "Threads::Threads;${CMAKE_DL_LIBS};m"
 )
 add_dependencies(Fluctus::LiquidGlassRust fluctus_liquidglass_rust)
 
@@ -82,7 +85,7 @@ add_library(fluctus_glass_logic STATIC
 set_target_properties(fluctus_glass_logic PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 target_include_directories(fluctus_glass_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(fluctus_glass_logic
-    PUBLIC Qt6::Core Qt6::Gui Qt6::DBus Fluctus::GlassProtocol
+    PUBLIC Qt6::Core Qt6::Gui Qt6::DBus Fluctus::GlassProtocol Fluctus::LiquidGlassRust
     PRIVATE fluctus_warnings
 )
 
