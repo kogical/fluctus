@@ -28,24 +28,7 @@ install: build (install-component "battery")
 uninstall: (uninstall-component "battery")
 
 # Reinstall and optionally restart plasmashell (restart=ask|yes|no)
-update restart="ask": install
-    #!/usr/bin/env bash
-    set -euo pipefail
-    case "{{ restart }}" in
-        yes) restart=true ;;
-        no) restart=false ;;
-        ask) read -r -p "Restart plasmashell now? [y/N] " reply
-             [[ "$reply" =~ ^[Yy]$ ]] && restart=true || restart=false ;;
-        *) echo "restart must be ask, yes or no (got '{{ restart }}')" >&2; exit 1 ;;
-    esac
-    if ! $restart || ! pgrep -u "$(id -u)" -x plasmashell >/dev/null; then
-        exit 0
-    fi
-    systemd=false
-    systemctl --user is-active --quiet plasma-plasmashell.service 2>/dev/null && systemd=true
-    if $systemd; then systemctl --user restart plasma-plasmashell.service;
-    else kquitapp6 plasmashell || true; kstart plasmashell >/dev/null 2>&1 & fi
-    echo "Restarted plasmashell."
+update restart="ask": (validate-restart restart) install (restart-plasmashell restart)
 
 # Open the installed battery widget in its own window
 preview:
