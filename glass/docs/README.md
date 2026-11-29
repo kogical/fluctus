@@ -8,6 +8,8 @@ The deep material behind [Fluctus Glass](../README.md) (KWin effect id `fluctusg
 2. [apple-liquid-glass-re.md](apple-liquid-glass-re.md): what is known about Apple's Liquid Glass
    (iOS 26 / macOS 26). It separates verified findings from documentation, observation and
    guesswork.
+3. [performance.md](performance.md): measured CPU, GPU power and memory cost of the effect
+   versus stock blur (`just glass bench`), with the raw results.
 
 ## How the pieces fit
 

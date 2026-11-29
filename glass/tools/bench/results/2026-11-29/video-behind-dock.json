@@ -1,0 +1,50 @@
+[
+ {
+  "kwin_cpu_pct": 6.231158019659787,
+  "shell_cpu_pct": 0.3998604076787029,
+  "gpu_util_pct": 3.9833333333333334,
+  "gpu_power_w": 20.129666666666665,
+  "vram_mb": 1625.1333333333334,
+  "kwin_mem_mb": 420.49609375,
+  "shell_mem_mb": 478.4541015625,
+  "rep": 0,
+  "glass": true,
+  "scenario": "video"
+ },
+ {
+  "kwin_cpu_pct": 3.4988776222223974,
+  "shell_cpu_pct": 0.3998717282539883,
+  "gpu_util_pct": 3.1666666666666665,
+  "gpu_power_w": 19.5365,
+  "vram_mb": 1615.9,
+  "kwin_mem_mb": 420.5,
+  "shell_mem_mb": 478.4873046875,
+  "rep": 0,
+  "glass": false,
+  "scenario": "video"
+ },
+ {
+  "kwin_cpu_pct": 3.332179393722344,
+  "shell_cpu_pct": 0.3665397333094579,
+  "gpu_util_pct": 3.533333333333333,
+  "gpu_power_w": 19.642833333333332,
+  "vram_mb": 1599.0833333333333,
+  "kwin_mem_mb": 420.5,
+  "shell_mem_mb": 478.556640625,
+  "rep": 1,
+  "glass": false,
+  "scenario": "video"
+ },
+ {
+  "kwin_cpu_pct": 5.89824032468336,
+  "shell_cpu_pct": 0.36655730831365513,
+  "gpu_util_pct": 3.933333333333333,
+  "gpu_power_w": 20.039833333333334,
+  "vram_mb": 1601.55,
+  "kwin_mem_mb": 420.5,
+  "shell_mem_mb": 478.630859375,
+  "rep": 1,
+  "glass": true,
+  "scenario": "video"
+ }
+]
