@@ -18,7 +18,8 @@ name = "scintilla"
 crate-type = ["rlib", "staticlib"]
 
 [features]
-default = ["sysfs", "upower", "bluez", "kdeconnect", "gsconnect", "nut", "hidraw", "vendors"]
+default = ["full"]
+full = ["sysfs", "upower", "bluez", "kdeconnect", "gsconnect", "nut", "hidraw", "rfcomm", "l2cap", "vendors"]
 
 # C ABI for embedding scintilla in C/C++ hosts (e.g. Fluctus Battery Plasma applet)
 ffi = []

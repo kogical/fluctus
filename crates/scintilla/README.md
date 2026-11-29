@@ -115,6 +115,7 @@ C/C++ hosts using the `ffi` feature receive the same fields under `"udev_setup"`
 
 | Feature | Default | Description |
 | :--- | :---: | :--- |
+| `full` | Yes | Enables every OS/network provider (`sysfs`, `upower`, `bluez`, `kdeconnect`, `gsconnect`, `nut`, `hidraw`, `rfcomm`, `l2cap`) and every vendor module (`vendors`) |
 | `sysfs` | Yes | `/sys/class/power_supply/*` and `/sys/class/hidraw/*` discovery |
 | `upower` | Yes | `org.freedesktop.UPower` D-Bus provider (`zbus`) |
 | `bluez` | Yes | `org.bluez.Device1`, `Battery1`, direct BLE GATT `0x180F`, and D-Bus `PropertiesChanged` watches |
