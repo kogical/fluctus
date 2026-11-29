@@ -11,10 +11,12 @@ justfile conventions: [docs/development.md](docs/development.md).
 | Path | What | License |
 | --- | --- | --- |
 | `dock/` | Fluctus Dock, Plasma 6.8+ applet `com.kogical.fluctus.dock` | Apache-2.0 |
+| `battery/` | Fluctus Battery, Plasma 6.8+ applet `com.kogical.fluctus.battery` (C++ on the `scintilla` C ABI) | Apache-2.0 |
 | `glass/` | Fluctus Glass, KWin effect `fluctusglass` | GPL-3.0-or-later |
 | `libs/glassclient/` | `Fluctus::GlassClient` + `Kogical.FluctusGlass` QML module (D-Bus client of the effect) | Apache-2.0 |
 | `libs/liquidglass/` | `Kogical.LiquidGlass` Qt Quick material | Apache-2.0 |
 | `crates/liquidglass/` | Rust rendering engine linked by the effect (`gl` + `ffi` features) | Apache-2.0 |
+| `crates/scintilla/` | Standalone async Rust crate for device discovery and battery reading (`ffi` feature for C/C++ hosts) | Apache-2.0 OR MIT |
 
 Fluctus Dock is a compiled `Plasma::Applet` with a strict three-layer separation (paths under `dock/`):
 
@@ -24,6 +26,8 @@ Fluctus Dock is a compiled `Plasma::Applet` with a strict three-layer separation
 - **`package/contents/`** — Thin declarative QML shell (`main.qml`, `TaskDelegate.qml`, `TaskContextMenu.qml`, `ToolTipDelegate.qml`, `GroupDialog.qml`, `TaskGroupWindows.qml`, Kirigami `Config*.qml`, and KConfigXT `main.xml`).
 
 Fluctus Glass is a thin KWin adapter (`glass/src/`): window/shape selection, global mode and the D-Bus service; all rendering goes through `crates/liquidglass`.
+
+Fluctus Battery keeps all device I/O in `crates/scintilla`: `battery/src/backend/ScintillaBridge` runs discovery on a worker thread through the C ABI, and `battery/src/core/` holds headless-testable filtering and layout logic. scintilla's vendor drivers write to real devices, so they must match narrowly (product IDs plus a vendor-defined HID collection) and stay read-only; see [crates/scintilla/docs/adding-vendors.md](crates/scintilla/docs/adding-vendors.md).
 
 ---
 
@@ -64,8 +68,8 @@ Fluctus Glass is a thin KWin adapter (`glass/src/`): window/shape selection, glo
   - Use KDE Plasma 6 / Qt 6 unversioned imports (`import QtQuick`, `import org.kde.kirigami as Kirigami`, `import org.kde.plasma.plasmoid`).
   - Prefer native KDE Plasma components (`PlasmaExtras.Menu` for context menus, `PlasmaCore.ToolTipArea` for tooltips, `Kirigami.FormLayout` + `Kirigami.Separator { Kirigami.FormData.isSection: true }` for config pages).
   - Never commit hardcoded absolute paths or system-specific hacks.
-- **Rust**: edition 2024 in the root Cargo workspace; keep `just liquidglass lint` (clippy) clean and the C ABI in `include/liquidglass.h` regenerated (`just liquidglass header`) whenever `ffi.rs` changes.
-- **Every source file** starts with SPDX headers (`SPDX-FileCopyrightText` + `SPDX-License-Identifier`): Apache-2.0, or GPL-3.0-or-later under `glass/`.
+- **Rust**: edition 2024 in the root Cargo workspace; keep `just liquidglass lint` and `just scintilla lint` (clippy) clean and the C ABI in `include/liquidglass.h` regenerated (`just liquidglass header`) whenever `ffi.rs` changes. `crates/scintilla/include/scintilla.h` is written by hand: update it with `src/ffi.rs`.
+- **Every source file** starts with SPDX headers (`SPDX-FileCopyrightText` + `SPDX-License-Identifier`): Apache-2.0, GPL-3.0-or-later under `glass/`, or Apache-2.0 OR MIT under `crates/scintilla/`.
 
 ---
 

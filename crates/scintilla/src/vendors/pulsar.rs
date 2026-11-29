@@ -3,19 +3,17 @@
 
 //! Pulsar wireless mouse HID battery fallback driver (VID `0x3710`).
 //!
-//! Mainline Linux kernels with `hid-pulsar` expose Pulsar mice (X2 V2, X2H,
-//! X2A, Xlite V3/V4) via `sysfs`, which `scintilla` always prefers. This
-//! userspace fallback sends the 17-byte `CMD_STATUS` (`0x08 0x03 ... 0x55`)
-//! query over `hidraw` for older kernels without `hid-pulsar`.
+//! A `hid-pulsar` kernel driver (X2 V2, X2H, X2A, Xlite V3) is under review on linux-input as
+//! of 2026 and may end up folded into `hid-kysona`; once a kernel binds it, its `power_supply`
+//! is read via `sysfs` and this driver is skipped. Until then this userspace driver sends the
+//! 17-byte `CMD_STATUS` (`0x08 0x03 ... 0x55`) query the patch uses.
 
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::model::{
-    BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason,
-};
+use crate::model::{BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::providers::hidraw::HidrawDevice;
+use crate::providers::hidraw::{HidrawDevice, OutputPath};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::sysfs::HidrawDeviceInfo;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
@@ -86,7 +84,7 @@ impl HidVendorDriver for PulsarDriver {
     }
 
     fn matches(&self, info: &HidrawDeviceInfo) -> bool {
-        info.vendor_id == VENDOR_ID
+        info.vendor_id == VENDOR_ID && info.has_vendor_collection()
     }
 
     fn read_power<'a>(
@@ -96,7 +94,12 @@ impl HidVendorDriver for PulsarDriver {
     ) -> BoxFuture<'a, Option<PowerState>> {
         Box::pin(async move {
             match dev
-                .exchange_report(build_status_query(), 17, Duration::from_millis(250))
+                .transact(
+                    build_status_query(),
+                    OutputPath::Interrupt,
+                    Duration::from_millis(250),
+                    |r| r.len() >= 8 && r[0] == CMD_HID_REPORT_ID && r[1] == CMD_STATUS,
+                )
                 .await
             {
                 Ok(resp) => parse_status_response(&resp),

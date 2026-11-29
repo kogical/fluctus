@@ -9,6 +9,8 @@
 #include <mutex>
 #include <thread>
 
+struct ScintillaClient;
+
 namespace fluctus::battery::backend {
 
 /// Asynchronous worker bridging the Rust `scintilla` C ABI onto a dedicated background thread
@@ -36,6 +38,10 @@ private:
     std::mutex m_mutex;
     std::condition_variable_any m_cv;
     bool m_pending{false};
+    /// The worker's client while it exists (guarded by m_mutex), so the destructor can cancel
+    /// a discovery stuck on a slow Bluetooth or USB probe instead of blocking plasmashell.
+    ScintillaClient *m_client{nullptr};
+    // Declared last: joined first on destruction, while the members above are still alive.
     std::jthread m_worker;
 };
 

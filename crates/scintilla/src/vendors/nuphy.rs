@@ -10,20 +10,21 @@
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::model::{
-    BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason,
-};
+use crate::model::{BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::providers::hidraw::HidrawDevice;
+use crate::providers::hidraw::{HidrawDevice, OutputPath};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::sysfs::HidrawDeviceInfo;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::vendors::{BoxFuture, HidVendorDriver};
+use crate::vendors::{BoxFuture, HidVendorDriver, leading_command};
 
 /// NuPhy USB Vendor ID.
 pub const VENDOR_ID_NUPHY: u16 = 0x19F5;
 /// MonsGeek / Akko / Royuan USB Vendor ID.
 pub const VENDOR_ID_MONSGEEK: u16 = 0x3151;
+
+/// Sino Wealth VID used by AULA receivers (shared with many other brands, hence the name check).
+pub const VENDOR_ID_AULA: u16 = 0x258A;
 
 /// Vendor driver for NuPhy, MonsGeek, and AULA 2.4 GHz wireless keyboards.
 #[derive(Debug, Default)]
@@ -41,7 +42,7 @@ pub fn build_battery_query() -> Vec<u8> {
 /// Parses a NuPhy / Royuan vendor HID battery response (`[_, 0x05, 0x83, pct, charging, ...]`).
 #[must_use]
 pub fn parse_battery_response(resp: &[u8]) -> Option<PowerState> {
-    let pos = resp.windows(2).position(|w| w == [0x05, 0x83])?;
+    let pos = crate::vendors::leading_command(resp, [0x05, 0x83])?;
     let pct = *resp.get(pos + 2)?;
     if pct == 0 || pct == 0xFF {
         return Some(PowerState::Unavailable {
@@ -70,10 +71,12 @@ impl HidVendorDriver for NuphyDriver {
     }
 
     fn matches(&self, info: &HidrawDeviceInfo) -> bool {
-        matches!(info.vendor_id, VENDOR_ID_NUPHY | VENDOR_ID_MONSGEEK)
-            || info.name.to_ascii_lowercase().contains("aula")
-            || info.name.to_ascii_lowercase().contains("nuphy")
-            || info.name.to_ascii_lowercase().contains("monsgeek")
+        // Only the vendor (raw HID) interface: a report-ID-0 write to the keyboard interface
+        // would land on its LED output report.
+        let lower = info.name.to_ascii_lowercase();
+        info.has_vendor_collection()
+            && (matches!(info.vendor_id, VENDOR_ID_NUPHY | VENDOR_ID_MONSGEEK)
+                || (info.vendor_id == VENDOR_ID_AULA && lower.contains("aula")))
     }
 
     fn read_power<'a>(
@@ -83,7 +86,12 @@ impl HidVendorDriver for NuphyDriver {
     ) -> BoxFuture<'a, Option<PowerState>> {
         Box::pin(async move {
             match dev
-                .exchange_report(build_battery_query(), 32, Duration::from_millis(250))
+                .transact(
+                    build_battery_query(),
+                    OutputPath::Interrupt,
+                    Duration::from_millis(250),
+                    |r| leading_command(r, [0x05, 0x83]).is_some(),
+                )
                 .await
             {
                 Ok(resp) => parse_battery_response(&resp),

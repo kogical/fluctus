@@ -157,9 +157,9 @@ if(ECM_FOUND)
 
     fluctus_allow_sanitizer_undefs(${FLUCTUS_BATTERY_APPLET_ID})
 
-    # Lets the logged-in user read vendor HID batteries (Keychron, Logitech, Razer, Corsair,
-    # SteelSeries receivers) without root. udev only reads rules under /usr/lib or /etc, so with
-    # another prefix the Devices settings page shows the one-line command instead.
+    # Lets the logged-in user read vendor HID batteries (every vendor scintilla's drivers cover,
+    # never keyboard interfaces) without root. udev only reads rules under /usr/lib or /etc, so
+    # with another prefix the Devices settings page shows the one-line command instead.
     install(FILES "${PROJECT_SOURCE_DIR}/crates/scintilla/udev/70-scintilla.rules"
         DESTINATION lib/udev/rules.d
     )

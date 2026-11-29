@@ -9,13 +9,9 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource,
-};
+use crate::model::{BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource};
 #[cfg(feature = "bluez")]
 use crate::providers::bluez::BluezDeviceSnapshot;
-#[cfg(feature = "rfcomm")]
-use crate::providers::rfcomm::rfcomm_exchange;
 #[cfg(feature = "bluez")]
 use crate::vendors::{BluetoothVendorDriver, BoxFuture};
 
@@ -23,6 +19,9 @@ use crate::vendors::{BluetoothVendorDriver, BoxFuture};
 const GROUP_DEVICE_INFO: u8 = 0x03;
 /// Fast Pair Message Stream Code: Battery Updated (`0x03`).
 const CODE_BATTERY_UPDATED: u8 = 0x03;
+
+/// Google Fast Pair Message Stream RFCOMM service UUID.
+pub const FAST_PAIR_MESSAGE_STREAM_UUID: &str = "df21fe2c-2515-4fdb-8886-f12c4d67927c";
 
 /// Vendor driver for Google Pixel Buds (and Fast Pair Message Stream earbuds).
 #[derive(Debug, Default)]
@@ -90,15 +89,19 @@ impl BluetoothVendorDriver for PixelBudsDriver {
         Box::pin(async move {
             #[cfg(feature = "rfcomm")]
             {
-                // Fast Pair Message Stream pushes Device Info / Battery events on connect.
-                for ch in [1u8, 2, 4] {
-                    if let Ok(resp) =
-                        rfcomm_exchange(snap.mac, ch, Vec::new(), 128, Duration::from_millis(700))
-                            .await
-                        && let Some(report) = parse_fast_pair_battery_event(&resp)
-                    {
-                        return Some(PowerState::Available(report));
-                    }
+                // The Message Stream pushes model ID, BLE address and battery right after
+                // connecting; read until the battery event shows up.
+                let report = crate::vendors::rfcomm_query(
+                    snap.mac,
+                    &[FAST_PAIR_MESSAGE_STREAM_UUID],
+                    &[],
+                    &[],
+                    Duration::from_millis(2000),
+                    parse_fast_pair_battery_event,
+                )
+                .await;
+                if let Some(report) = report {
+                    return Some(PowerState::Available(report));
                 }
             }
             let _ = snap;

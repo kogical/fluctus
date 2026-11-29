@@ -11,10 +11,11 @@ use std::time::Duration;
 use crate::model::{BatteryReport, ChargingState, PowerState, ReadSource};
 #[cfg(feature = "bluez")]
 use crate::providers::bluez::BluezDeviceSnapshot;
-#[cfg(feature = "rfcomm")]
-use crate::providers::rfcomm::rfcomm_exchange;
 #[cfg(feature = "bluez")]
 use crate::vendors::{BluetoothVendorDriver, BoxFuture};
+
+/// BMAP connection init (`based-connect`).
+const BMAP_INIT: [u8; 4] = [0x00, 0x01, 0x01, 0x00];
 
 /// Vendor driver for Bose BMAP headphones.
 #[derive(Debug, Default)]
@@ -62,16 +63,18 @@ impl BluetoothVendorDriver for BoseBmapDriver {
         Box::pin(async move {
             #[cfg(feature = "rfcomm")]
             {
-                let req = build_get_battery_level();
-                // Bose BMAP typically listens on RFCOMM channel 8 or 1.
-                for ch in [8u8, 1u8] {
-                    if let Ok(resp) =
-                        rfcomm_exchange(snap.mac, ch, req.clone(), 64, Duration::from_millis(600))
-                            .await
-                        && let Some(report) = parse_battery_level(&resp)
-                    {
-                        return Some(PowerState::Available(report));
-                    }
+                // based-connect opens the BMAP channel with `00 01 01 00` before any query.
+                let report = crate::vendors::rfcomm_query(
+                    snap.mac,
+                    &[],
+                    &[8, 1],
+                    &[&BMAP_INIT, &build_get_battery_level()],
+                    Duration::from_millis(1500),
+                    parse_battery_level,
+                )
+                .await;
+                if let Some(report) = report {
+                    return Some(PowerState::Available(report));
                 }
             }
             let _ = snap;
