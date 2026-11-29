@@ -18,17 +18,21 @@ name = "scintilla"
 crate-type = ["rlib", "staticlib"]
 
 [features]
-default = ["sysfs", "upower", "bluez", "hidraw", "vendors"]
+default = ["sysfs", "upower", "bluez", "kdeconnect", "gsconnect", "nut", "hidraw", "vendors"]
 
 # C ABI for embedding scintilla in C/C++ hosts (e.g. Fluctus Battery Plasma applet)
 ffi = []
 
-# Standardized Linux providers
+# Standardized Linux & desktop/network providers
 sysfs = []
 upower = ["dep:zbus"]
 bluez = ["dep:zbus"]
+kdeconnect = ["dep:zbus"]
+gsconnect = ["dep:zbus"]
+nut = []
 hidraw = ["dep:libc"]
 rfcomm = ["dep:libc"]
+l2cap = ["dep:libc"]
 
 # Proprietary vendor quirk modules (best-effort, see HALL-OF-SHAME.md)
 vendors = [
@@ -37,27 +41,59 @@ vendors = [
     "vendor-razer",
     "vendor-corsair",
     "vendor-steelseries",
+    "vendor-hyperx",
+    "vendor-jabra",
+    "vendor-epos",
+    "vendor-audeze",
+    "vendor-sony-hid",
+    "vendor-compx",
+    "vendor-glorious",
+    "vendor-asus-rog",
+    "vendor-endgame-gear",
+    "vendor-pulsar",
+    "vendor-nuphy",
     "vendor-apple-airpods",
     "vendor-sony-audio",
     "vendor-samsung-buds",
     "vendor-bose",
+    "vendor-soundcore",
+    "vendor-nothing-ear",
+    "vendor-pixel-buds",
+    "vendor-oneplus-buds",
+    "vendor-huawei-freebuds",
 ]
 vendor-keychron = ["hidraw"]
 vendor-logitech = ["hidraw"]
 vendor-razer = ["hidraw"]
 vendor-corsair = ["hidraw"]
 vendor-steelseries = ["hidraw"]
-vendor-apple-airpods = ["bluez"]
+vendor-hyperx = ["hidraw"]
+vendor-jabra = ["hidraw"]
+vendor-epos = ["hidraw"]
+vendor-audeze = ["hidraw"]
+vendor-sony-hid = ["hidraw"]
+vendor-compx = ["hidraw"]
+vendor-glorious = ["hidraw"]
+vendor-asus-rog = ["hidraw"]
+vendor-endgame-gear = ["hidraw"]
+vendor-pulsar = ["hidraw"]
+vendor-nuphy = ["hidraw"]
+vendor-apple-airpods = ["bluez", "l2cap"]
 vendor-sony-audio = ["bluez", "rfcomm"]
 vendor-samsung-buds = ["bluez", "rfcomm"]
 vendor-bose = ["bluez", "rfcomm"]
+vendor-soundcore = ["bluez", "rfcomm"]
+vendor-nothing-ear = ["bluez", "rfcomm"]
+vendor-pixel-buds = ["bluez", "rfcomm"]
+vendor-oneplus-buds = ["bluez", "rfcomm"]
+vendor-huawei-freebuds = ["bluez", "rfcomm"]
 
 # Optional serialization support for UI/IPC consumers
 serde = ["dep:serde"]
 
 [dependencies]
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 zbus = { version = "5", default-features = false, features = ["tokio"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 

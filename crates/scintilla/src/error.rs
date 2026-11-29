@@ -16,15 +16,22 @@ pub enum Error {
     InvalidAddress(String),
 
     /// Permission denied when opening a hardware interface (e.g. `/dev/hidraw*`).
-    #[error("permission denied accessing `{path}` (missing udev uaccess rule?)")]
+    #[error(
+        "permission denied accessing `{path}` — install the scintilla udev rule to /etc/udev/rules.d/70-scintilla.rules once to grant your desktop session read access"
+    )]
     PermissionDenied { path: PathBuf },
 
     /// Underlying filesystem or device I/O error.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
-    /// D-Bus communication error (UPower or BlueZ).
-    #[cfg(any(feature = "upower", feature = "bluez"))]
+    /// D-Bus communication error (UPower, BlueZ, KDE Connect, or GSConnect).
+    #[cfg(any(
+        feature = "upower",
+        feature = "bluez",
+        feature = "kdeconnect",
+        feature = "gsconnect"
+    ))]
     #[error("D-Bus error: {0}")]
     Dbus(#[from] zbus::Error),
 
@@ -42,4 +49,18 @@ pub enum Error {
     /// Requested backend or platform feature is not enabled or supported on this OS.
     #[error("unsupported backend or platform feature: {0}")]
     Unsupported(&'static str),
+}
+
+impl Error {
+    /// If this error is [`Error::PermissionDenied`], returns a UI-ready [`crate::UdevSetup`]
+    /// with copyable rules, guide text, and learn-more instructions.
+    #[must_use]
+    pub fn udev_setup(&self) -> Option<crate::udev::UdevSetup> {
+        match self {
+            Self::PermissionDenied { path } => {
+                Some(crate::udev::UdevSetup::for_device("", None, Some(path.as_path())))
+            }
+            _ => None,
+        }
+    }
 }

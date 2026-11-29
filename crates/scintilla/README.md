@@ -80,6 +80,37 @@ async fn main() -> scintilla::Result<()> {
 
 ---
 
+## Handling Missing `udev` Rules in Your UI
+
+Direct `/dev/hidraw*` devices (2.4 GHz dongles and USB HID batteries) require a one-time Linux `udev` `uaccess` rule. When permission is missing, `scintilla` still returns the device as a stub and provides UI-ready setup helpers via `device.udev_setup()` (or `err.udev_setup()`):
+
+```rust
+use scintilla::UdevApplyOutcome;
+
+if let Some(setup) = device.udev_setup() {
+    // Wire directly into a banner, toast, or settings card:
+    println!("{}", setup.summary());          // Short headline
+    println!("{}", setup.guide_text());       // "You only need to do this once."
+    let copy_text = setup.rules();            // Exact udev rule(s) for "Copy rules"
+    let help_text = setup.learn_more_text();  // Full manual setup for "Learn more"
+
+    // Optional one-click "Apply…" button (shows native Polkit admin modal via pkexec):
+    if setup.can_apply() {
+        match scintilla::udev::try_apply(setup.rules()).await {
+            UdevApplyOutcome::Applied => { /* re-query devices */ }
+            UdevApplyOutcome::Cancelled => { /* user dismissed admin modal */ }
+            UdevApplyOutcome::Unsupported { .. } => { /* show help_text */ }
+            UdevApplyOutcome::Failed { message } => eprintln!("{message}"),
+        }
+    }
+    let _ = (copy_text, help_text);
+}
+```
+
+C/C++ hosts using the `ffi` feature receive the same fields under `"udev_setup"` in `scintilla_client_discover_json()` and can invoke `scintilla_apply_udev_rules(client, rules_or_null)`.
+
+---
+
 ## Feature Flags
 
 | Feature | Default | Description |
@@ -87,9 +118,13 @@ async fn main() -> scintilla::Result<()> {
 | `sysfs` | Yes | `/sys/class/power_supply/*` and `/sys/class/hidraw/*` discovery |
 | `upower` | Yes | `org.freedesktop.UPower` D-Bus provider (`zbus`) |
 | `bluez` | Yes | `org.bluez.Device1`, `Battery1`, direct BLE GATT `0x180F`, and D-Bus `PropertiesChanged` watches |
+| `kdeconnect` | Yes | `org.kde.kdeconnect` session D-Bus provider (`zbus`) for Wi-Fi phones/tablets + event-driven `refreshed` watches |
+| `gsconnect` | Yes | `org.gnome.Shell.Extensions.GSConnect` session D-Bus provider (`zbus`) |
+| `nut` | Yes | Network UPS Tools (`upsd`, RFC 9271) TCP client provider |
 | `hidraw` | Yes | Pure-Rust Linux `/dev/hidraw*` ioctls + standard HID Usage Page `0x84`/`0x85` |
 | `rfcomm` | via `vendors` | Pure-Rust Linux `AF_BLUETOOTH` RFCOMM client sockets |
-| `vendors` | Yes | Enables all proprietary vendor quirk modules (`vendor-keychron`, `vendor-logitech`, `vendor-razer`, `vendor-corsair`, `vendor-steelseries`, `vendor-apple-airpods`, `vendor-sony-audio`, `vendor-samsung-buds`, `vendor-bose`) |
+| `l2cap` | via `vendors` | Pure-Rust Linux `AF_BLUETOOTH` L2CAP client sockets (Apple AACP) |
+| `vendors` | Yes | Enables all proprietary vendor quirk modules (`vendor-keychron`, `vendor-logitech`, `vendor-razer`, `vendor-corsair`, `vendor-steelseries`, `vendor-hyperx`, `vendor-jabra`, `vendor-epos`, `vendor-audeze`, `vendor-sony-hid`, `vendor-compx`, `vendor-glorious`, `vendor-asus-rog`, `vendor-endgame-gear`, `vendor-pulsar`, `vendor-nuphy`, `vendor-apple-airpods`, `vendor-sony-audio`, `vendor-samsung-buds`, `vendor-bose`, `vendor-soundcore`, `vendor-nothing-ear`, `vendor-pixel-buds`, `vendor-oneplus-buds`, `vendor-huawei-freebuds`) |
 | `serde` | No | `Serialize`/`Deserialize` derives for public model types |
 
 ---
@@ -102,6 +137,7 @@ Pull requests for additional devices, protocol fixes, and new vendor modules are
 
 ## Documentation
 
+- [docs/device-compatibility.md](docs/device-compatibility.md) — Tested hardware table and roadmap of candidate devices & protocols.
 - [docs/architecture.md](docs/architecture.md) — Identity correlation, `BatteryWatch` RAII design, and permissions (`udev/70-scintilla.rules`).
 - [docs/adding-vendors.md](docs/adding-vendors.md) — How to add a new proprietary vendor module cleanly.
 - [HALL-OF-SHAME.md](HALL-OF-SHAME.md) — Manufacturers that ignore open battery standards and what their protocols do instead.

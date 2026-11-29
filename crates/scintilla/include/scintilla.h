@@ -37,6 +37,13 @@ char *scintilla_client_discover_json(ScintillaClient *client);
  */
 void scintilla_string_free(char *ptr);
 
+/**
+ * Installs udev rules via Polkit (pkexec), triggering the native admin modal.
+ * Pass NULL for rules_content to install the full bundled ruleset.
+ * Returns true on success.
+ */
+bool scintilla_apply_udev_rules(ScintillaClient *client, const char *rules_content);
+
 #ifdef __cplusplus
 }
 #endif

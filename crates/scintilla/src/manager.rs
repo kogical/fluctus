@@ -22,10 +22,13 @@ pub struct ManagerConfig {
     /// Whether to include connected devices whose battery cannot be read as stubs.
     /// Defaults to `true`.
     pub include_stubs: bool,
-    /// Whether to actively probe `hidraw` / RFCOMM vendor drivers when standard
+    /// Whether to actively probe `hidraw` / RFCOMM / L2CAP vendor drivers when standard
     /// OS sources (`sysfs`, `UPower`, `BlueZ`) did not report a battery.
     /// Defaults to `true`.
     pub enable_vendor_probing: bool,
+    /// Network UPS Tools (`upsd`) `(host, port)` endpoints to query when the `nut` feature
+    /// is enabled. Defaults to `[("127.0.0.1", 3493)]`.
+    pub nut_servers: Vec<(String, u16)>,
 }
 
 impl Default for ManagerConfig {
@@ -33,6 +36,7 @@ impl Default for ManagerConfig {
         Self {
             include_stubs: true,
             enable_vendor_probing: true,
+            nut_servers: vec![("127.0.0.1".to_string(), 3493)],
         }
     }
 }
@@ -44,6 +48,8 @@ pub struct Manager {
     config: ManagerConfig,
     #[cfg(any(feature = "upower", feature = "bluez"))]
     dbus: Option<zbus::Connection>,
+    #[cfg(any(feature = "kdeconnect", feature = "gsconnect"))]
+    session_dbus: Option<zbus::Connection>,
 }
 
 impl Manager {
@@ -56,11 +62,15 @@ impl Manager {
     pub async fn with_config(config: ManagerConfig) -> Result<Self> {
         #[cfg(any(feature = "upower", feature = "bluez"))]
         let dbus = zbus::Connection::system().await.ok();
+        #[cfg(any(feature = "kdeconnect", feature = "gsconnect"))]
+        let session_dbus = zbus::Connection::session().await.ok();
 
         Ok(Self {
             config,
             #[cfg(any(feature = "upower", feature = "bluez"))]
             dbus,
+            #[cfg(any(feature = "kdeconnect", feature = "gsconnect"))]
+            session_dbus,
         })
     }
 
@@ -136,6 +146,22 @@ impl Manager {
             }
         }
 
+        // 5. Desktop / Wi-Fi bridges (KDE Connect & GSConnect on session D-Bus).
+        #[cfg(feature = "kdeconnect")]
+        if let Some(ref conn) = self.session_dbus {
+            observations.extend(crate::providers::kdeconnect::discover(conn).await);
+        }
+        #[cfg(feature = "gsconnect")]
+        if let Some(ref conn) = self.session_dbus {
+            observations.extend(crate::providers::gsconnect::discover(conn).await);
+        }
+
+        // 6. Network UPS Tools (upsd TCP).
+        #[cfg(feature = "nut")]
+        if !self.config.nut_servers.is_empty() {
+            observations.extend(crate::providers::nut::discover(&self.config.nut_servers).await);
+        }
+
         let mut devices = correlate(observations);
         if !self.config.include_stubs {
             devices.retain(|d| !d.power.is_stub());
@@ -207,12 +233,30 @@ impl Manager {
 
             match strategy {
                 WatchStrategy::EventDriven => {
-                    #[cfg(any(feature = "upower", feature = "bluez"))]
-                    {
-                        if let Err(err) =
-                            run_dbus_watch(&manager, &address, &tx, &mut last_power).await
+                    let is_session_source = last_power
+                        .as_ref()
+                        .and_then(PowerState::report)
+                        .is_some_and(|r| {
+                            matches!(r.source, ReadSource::KdeConnect | ReadSource::GsConnect)
+                        });
+                    if is_session_source {
+                        #[cfg(any(feature = "kdeconnect", feature = "gsconnect"))]
                         {
-                            let _ = tx.send(WatchEvent::Error(err)).await;
+                            if let Err(err) =
+                                run_session_dbus_watch(&manager, &address, &tx, &mut last_power)
+                                    .await
+                            {
+                                let _ = tx.send(WatchEvent::Error(err)).await;
+                            }
+                        }
+                    } else {
+                        #[cfg(any(feature = "upower", feature = "bluez"))]
+                        {
+                            if let Err(err) =
+                                run_dbus_watch(&manager, &address, &tx, &mut last_power).await
+                            {
+                                let _ = tx.send(WatchEvent::Error(err)).await;
+                            }
                         }
                     }
                 }
@@ -236,7 +280,7 @@ impl Manager {
         initial: Option<&Device>,
         mode: WatchMode,
     ) -> Result<WatchStrategy> {
-        let supports_events = {
+        let system_events = {
             #[cfg(any(feature = "upower", feature = "bluez"))]
             {
                 self.dbus.is_some()
@@ -257,6 +301,26 @@ impl Manager {
                 false
             }
         };
+        let session_events = {
+            #[cfg(any(feature = "kdeconnect", feature = "gsconnect"))]
+            {
+                self.session_dbus.is_some()
+                    && initial
+                        .and_then(|dev| dev.power.report())
+                        .is_some_and(|report| {
+                            matches!(
+                                report.source,
+                                ReadSource::KdeConnect | ReadSource::GsConnect
+                            )
+                        })
+            }
+            #[cfg(not(any(feature = "kdeconnect", feature = "gsconnect")))]
+            {
+                let _ = initial;
+                false
+            }
+        };
+        let supports_events = system_events || session_events;
 
         match mode {
             WatchMode::Auto { poll_interval } => {
@@ -482,7 +546,94 @@ async fn run_dbus_watch(
     Ok(())
 }
 
-#[cfg(any(feature = "upower", feature = "bluez"))]
+#[cfg(any(feature = "kdeconnect", feature = "gsconnect"))]
+async fn run_session_dbus_watch(
+    manager: &Manager,
+    address: &DeviceAddress,
+    tx: &mpsc::Sender<WatchEvent>,
+    last_power: &mut Option<PowerState>,
+) -> Result<()> {
+    let Some(ref conn) = manager.session_dbus else {
+        return Ok(());
+    };
+
+    // Match KDE Connect `refreshed` signals and GSConnect `PropertiesChanged` signals.
+    let kdec_rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.kde.kdeconnect.device.battery")?
+        .member("refreshed")?
+        .build();
+    let gsc_rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.freedesktop.DBus.Properties")?
+        .member("PropertiesChanged")?
+        .build();
+
+    let mut kdec_stream = zbus::MessageStream::for_match_rule(kdec_rule, conn, Some(32)).await?;
+    let mut gsc_stream = zbus::MessageStream::for_match_rule(gsc_rule, conn, Some(32)).await?;
+
+    loop {
+        let relevant = tokio::select! {
+            _ = tx.closed() => break,
+            msg = futures_next(&mut kdec_stream) => {
+                let Some(Ok(_)) = msg else { continue };
+                true
+            }
+            msg = futures_next(&mut gsc_stream) => {
+                let Some(Ok(msg)) = msg else { continue };
+                msg.header()
+                    .path()
+                    .is_some_and(|p| p.as_str().starts_with("/org/gnome/Shell/Extensions/GSConnect/"))
+            }
+        };
+        if !relevant {
+            continue;
+        }
+
+        match manager.device_by_address(address).await {
+            Ok(Some(dev)) => {
+                if last_power.as_ref() != Some(&dev.power) {
+                    *last_power = Some(dev.power.clone());
+                    let power = dev.power.clone();
+                    if tx
+                        .send(WatchEvent::Updated {
+                            device: Box::new(dev),
+                            power,
+                        })
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            }
+            Ok(None) => {
+                if last_power.take().is_some()
+                    && tx
+                        .send(WatchEvent::Disconnected(address.clone()))
+                        .await
+                        .is_err()
+                {
+                    break;
+                }
+            }
+            Err(err) => {
+                if tx.send(WatchEvent::Error(err)).await.is_err() {
+                    break;
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(any(
+    feature = "upower",
+    feature = "bluez",
+    feature = "kdeconnect",
+    feature = "gsconnect"
+))]
 async fn futures_next(
     stream: &mut zbus::MessageStream,
 ) -> Option<zbus::Result<zbus::Message>> {
