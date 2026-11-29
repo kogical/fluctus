@@ -113,6 +113,7 @@ struct FilterOptions {
     bool hideLinePower{true};
     SortOrder sortOrder{SortOrder::PrimaryThenLowest};
     std::string preferredDeviceId;
+    std::vector<std::string> hiddenDeviceIds;
 };
 
 struct BatterySummary {

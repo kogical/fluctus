@@ -76,8 +76,9 @@ install: dock::install battery::install
 uninstall: dock::uninstall battery::uninstall glass::uninstall
 
 # Reinstall everything, reload the glass effect and restart plasmashell (restart=ask|yes|no)
-update restart="ask": (dock::update restart) (battery::update restart)
+update restart="ask": (validate-restart restart) dock::install battery::install && (dock::finish-update restart)
     #!/usr/bin/env bash
+    set -euo pipefail
     if grep -q '^FLUCTUS_GLASS_KWIN_VERSION:' "{{ build_dir }}/CMakeCache.txt"; then
         just glass update
     fi

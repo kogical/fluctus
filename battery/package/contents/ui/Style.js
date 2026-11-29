@@ -43,3 +43,34 @@ function severityFor(percentage, charging, low, critical) {
     }
     return "normal";
 }
+
+/// Accent color for panel indicators:
+///   colorStyle 0 = health colors (green/yellow/red),
+///   colorStyle 1 = theme text color with colored alerts/charging,
+///   colorStyle 2 = monochrome (always theme text color).
+function panelColor(severity, colorStyle, textColor, dark) {
+    if (colorStyle === 2) {
+        return textColor;
+    }
+    if (colorStyle === 1) {
+        if (severity === "critical" || severity === "warning" || severity === "charging") {
+            return levelColor(severity, dark);
+        }
+        return textColor;
+    }
+    if (severity === "unknown") {
+        return textColor;
+    }
+    return levelColor(severity, dark);
+}
+
+/// Text color for panel percentage labels: highlights critical/warning when colorStyle allows.
+function panelTextColor(severity, colorStyle, textColor, dark) {
+    if (colorStyle === 2) {
+        return textColor;
+    }
+    if (severity === "critical" || severity === "warning") {
+        return levelColor(severity, dark);
+    }
+    return textColor;
+}

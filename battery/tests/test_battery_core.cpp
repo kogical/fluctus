@@ -206,6 +206,116 @@ private Q_SLOTS:
         // Malformed JSON safely yields empty vector
         QVERIFY(backend::parseScintillaJson(QByteArray("{not-an-array")).empty());
     }
+
+    void hiddenDevicesExcludedFromModelButKeptInAllDevices() {
+        auto makeBattery = [](std::string id, std::string name, core::DeviceCategory cat, double pct) {
+            core::BatteryDevice dev;
+            dev.id = std::move(id);
+            dev.name = std::move(name);
+            dev.category = cat;
+            dev.powerAvailable = true;
+            dev.cells = {
+                core::BatteryCell{
+                    .role = core::CellRole::Primary,
+                    .percentage = pct,
+                    .coarse = core::CoarseLevel::None,
+                    .charging = core::ChargingState::Discharging,
+                    .voltageMv = std::nullopt,
+                },
+            };
+            return dev;
+        };
+
+        core::BatteryDevice permDevice;
+        permDevice.id = "hid:keychron";
+        permDevice.name = "Keychron Receiver";
+        permDevice.category = core::DeviceCategory::Keyboard;
+        permDevice.powerAvailable = false;
+        permDevice.unavailableReason = core::UnavailableReason::PermissionDenied;
+
+        std::vector<core::BatteryDevice> raw{
+            makeBattery("hid:mouse", "Gaming Mouse", core::DeviceCategory::Mouse, 53.0),
+            makeBattery("bt:phone", "Phone", core::DeviceCategory::Phone, 100.0),
+            permDevice,
+        };
+
+        backend::BatteryDeviceModel model;
+        model.setRawDevices(raw);
+
+        // Initially all 3 devices appear (2 readable batteries + 1 needing permission)
+        QCOMPARE(model.rowCount(), 3);
+        QCOMPARE(model.batteryCount(), 2);
+        QCOMPARE(model.allDevices().size(), 3);
+        QCOMPARE(model.permissionNeededNames().size(), 1);
+
+        // Hide the phone (even if preferred) and the permission-needed receiver
+        core::FilterOptions opts;
+        opts.preferredDeviceId = "bt:phone";
+        opts.hiddenDeviceIds = {"bt:phone", "hid:keychron"};
+        model.setFilterOptions(opts, 20.0, 10.0);
+
+        // Filtered model only has the mouse; summary falls back to the mouse; permission notice clears
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.batteryCount(), 1);
+        QCOMPARE(model.primaryId(), QStringLiteral("hid:mouse"));
+        QCOMPARE(model.primaryName(), QStringLiteral("Gaming Mouse"));
+        QVERIFY(model.permissionNeededNames().isEmpty());
+
+        // allDevices still contains all 3 candidate devices so Settings checkboxes can unhide them
+        QCOMPARE(model.allDevices().size(), 3);
+    }
+
+    void refreshWithSameDevicesUsesDataChangedNotModelReset() {
+        auto makeBattery = [](std::string id, double pct) {
+            core::BatteryDevice dev;
+            dev.id = id;
+            dev.name = id;
+            dev.category = core::DeviceCategory::Mouse;
+            dev.powerAvailable = true;
+            dev.cells = {
+                core::BatteryCell{
+                    .role = core::CellRole::Primary,
+                    .percentage = pct,
+                    .coarse = core::CoarseLevel::None,
+                    .charging = core::ChargingState::Discharging,
+                    .voltageMv = std::nullopt,
+                },
+            };
+            return dev;
+        };
+
+        backend::BatteryDeviceModel model;
+        model.setRawDevices({makeBattery("hid:mouse", 53.0), makeBattery("bt:phone", 90.0)});
+
+        QSignalSpy resetSpy(&model, &QAbstractItemModel::modelReset);
+        QSignalSpy changedSpy(&model, &QAbstractItemModel::dataChanged);
+        QSignalSpy insertSpy(&model, &QAbstractItemModel::rowsInserted);
+        QSignalSpy removeSpy(&model, &QAbstractItemModel::rowsRemoved);
+
+        // Same devices in same order, slightly updated percentage -> dataChanged, no modelReset
+        model.setRawDevices({makeBattery("hid:mouse", 52.0), makeBattery("bt:phone", 90.0)});
+        QCOMPARE(resetSpy.count(), 0);
+        QCOMPARE(insertSpy.count(), 0);
+        QCOMPARE(removeSpy.count(), 0);
+        QCOMPARE(changedSpy.count(), 2);
+        QCOMPARE(model.data(model.index(0, 0), backend::BatteryDeviceModel::PercentageRole).toDouble(), 52.0);
+
+        // A new device connects -> incremental rowsInserted, no modelReset
+        model.setRawDevices({
+            makeBattery("hid:mouse", 52.0),
+            makeBattery("bt:headset", 75.0),
+            makeBattery("bt:phone", 90.0),
+        });
+        QCOMPARE(resetSpy.count(), 0);
+        QCOMPARE(insertSpy.count(), 1);
+        QCOMPARE(model.rowCount(), 3);
+
+        // A device disconnects -> incremental rowsRemoved, no modelReset
+        model.setRawDevices({makeBattery("hid:mouse", 52.0), makeBattery("bt:phone", 90.0)});
+        QCOMPARE(resetSpy.count(), 0);
+        QCOMPARE(removeSpy.count(), 1);
+        QCOMPARE(model.rowCount(), 2);
+    }
 };
 
 QTEST_MAIN(TestBatteryCore)

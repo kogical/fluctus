@@ -50,7 +50,8 @@ PlasmoidItem {
             Plasmoid.configuration.sortOrder,
             Plasmoid.configuration.preferredDeviceId,
             Plasmoid.configuration.lowThreshold,
-            Plasmoid.configuration.criticalThreshold
+            Plasmoid.configuration.criticalThreshold,
+            Plasmoid.configuration.hiddenDeviceIds
         );
         Plasmoid.setPollIntervalSeconds(Plasmoid.configuration.pollIntervalSeconds);
     }
@@ -63,6 +64,7 @@ PlasmoidItem {
         function onHideLinePowerChanged() { root.syncBackendConfig(); }
         function onSortOrderChanged() { root.syncBackendConfig(); }
         function onPreferredDeviceIdChanged() { root.syncBackendConfig(); }
+        function onHiddenDeviceIdsChanged() { root.syncBackendConfig(); }
         function onLowThresholdChanged() { root.syncBackendConfig(); }
         function onCriticalThresholdChanged() { root.syncBackendConfig(); }
         function onPollIntervalSecondsChanged() { root.syncBackendConfig(); }

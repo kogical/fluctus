@@ -22,12 +22,26 @@ Item {
     /// Fluctus Glass is running, so Liquid Glass can really be shown.
     property bool liquidAvailable: false
 
+    /// Show a live top panel strip above the widget card (used on the Appearance page).
+    property bool showPanelPreview: false
+    property int panelIndicatorStyle: 0
+    property int panelColorStyle: 0
+    property int panelBackgroundStyle: 0
+    property bool showPercentageInPanel: true
+    property bool showChargingIconInPanel: true
+    property int panelDeviceNameMode: 0
+    property bool showAllBatteriesInPanel: true
+    property int panelMaxDevices: 4
+    property int panelScale: 100
+    property int panelSpacing: 100
+
     readonly property bool plasmaTheme: material === 2
     readonly property bool showsLiquid: material === 0 && liquidAvailable
     readonly property bool darkGlass: wallpaper === 0
     readonly property color themeText: Kirigami.Theme.textColor
     readonly property color themeBackground: Kirigami.Theme.backgroundColor
     readonly property color themeNeutral: Kirigami.Theme.neutralTextColor
+    readonly property real panelBarHeight: showPanelPreview ? 32 : 0
 
     implicitWidth: 420
     implicitHeight: 180
@@ -73,17 +87,92 @@ Item {
         }
     }
 
+    // ---- Live sample panel bar -------------------------------------------
+    Rectangle {
+        id: panelBar
+        visible: preview.showPanelPreview
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: preview.panelBarHeight
+        color: preview.darkGlass ? Qt.rgba(0.08, 0.08, 0.11, 0.72) : Qt.rgba(0.96, 0.96, 0.98, 0.78)
+        z: 2
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: preview.darkGlass ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
+        }
+
+        Item {
+            anchors.fill: parent
+            anchors.leftMargin: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.largeSpacing
+
+            Kirigami.Theme.inherit: false
+            Kirigami.Theme.textColor: preview.darkGlass ? "#f5f5f7" : "#1d1d1f"
+            Kirigami.Theme.backgroundColor: preview.darkGlass ? "#1c1c1e" : "#f2f2f7"
+
+            Text {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: i18n("Panel")
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                color: Kirigami.Theme.textColor
+                opacity: 0.55
+            }
+
+            PanelContent {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: parent.height - 4
+                width: implicitWidth
+                model: samples
+                summary: sampleSummary
+                isVertical: false
+                hovered: false
+
+                widgetStyle: preview.widgetStyle
+                indicatorStyle: preview.panelIndicatorStyle
+                colorStyle: preview.panelColorStyle
+                backgroundStyle: preview.panelBackgroundStyle
+                cornerRadius: preview.cornerRadius
+                showPercentage: preview.showPercentageInPanel
+                showChargingIcon: preview.showChargingIconInPanel
+                deviceNameMode: preview.panelDeviceNameMode
+                showAllBatteries: preview.showAllBatteriesInPanel
+                maxDevices: preview.panelMaxDevices
+                scaleFactor: preview.panelScale / 100.0
+                spacingFactor: preview.panelSpacing / 100.0
+                metrics: ({
+                    iconSize: 16,
+                    fontSizePx: 11,
+                    subFontSizePx: 9.5,
+                    padding: 3,
+                    spacing: 4,
+                    cornerRadius: 7,
+                    showSecondaryLabel: false
+                })
+            }
+        }
+    }
+
     // ---- Widget card -----------------------------------------------------
     readonly property real cardPadding: Math.round(Math.max(10, card.height * 0.08))
 
     Item {
         id: card
-        readonly property real maxH: preview.height - Kirigami.Units.largeSpacing * 2
+        readonly property real availableH: preview.height - preview.panelBarHeight
+        readonly property real maxH: availableH - Kirigami.Units.largeSpacing * 2
         width: preview.widgetStyle === 1
             ? Math.min(preview.width - Kirigami.Units.largeSpacing * 2, maxH * 2.1)
             : Math.min(preview.width - Kirigami.Units.largeSpacing * 2, Math.max(maxH * 1.5, Kirigami.Units.gridUnit * 15))
         height: maxH
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: preview.panelBarHeight + Math.round((availableH - height) / 2)
 
         LiquidGlass {
             anchors.fill: parent
@@ -153,6 +242,7 @@ Item {
         readonly property string primaryPercentageText: "80%"
         readonly property bool hasPrimaryPercentage: true
         readonly property real primaryPercentage: 80
+        readonly property bool primaryCharging: false
         readonly property string primaryName: i18n("Phone")
     }
 

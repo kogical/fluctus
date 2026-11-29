@@ -228,10 +228,23 @@ bool hasBatteryButUnreadable(const BatteryDevice &device) noexcept {
             || device.unavailableReason == UnavailableReason::DeviceAsleep);
 }
 
-std::vector<std::string> devicesNeedingPermission(std::span<const BatteryDevice> devices) {
+bool isDeviceHidden(
+    std::string_view deviceId,
+    std::span<const std::string> hiddenDeviceIds
+) noexcept {
+    return std::ranges::find(hiddenDeviceIds, deviceId) != hiddenDeviceIds.end();
+}
+
+std::vector<std::string> devicesNeedingPermission(
+    std::span<const BatteryDevice> devices,
+    std::span<const std::string> hiddenDeviceIds
+) {
     std::vector<std::string> names;
     for (const auto &dev : devices) {
         if (dev.powerAvailable || dev.unavailableReason != UnavailableReason::PermissionDenied) {
+            continue;
+        }
+        if (isDeviceHidden(dev.id, hiddenDeviceIds)) {
             continue;
         }
         if (std::find(names.begin(), names.end(), dev.name) == names.end()) {
@@ -249,6 +262,9 @@ std::vector<BatteryDevice> sortAndFilterDevices(
     out.reserve(devices.size());
 
     for (const auto &dev : devices) {
+        if (isDeviceHidden(dev.id, options.hiddenDeviceIds)) {
+            continue;
+        }
         if (options.hideLinePower && dev.category == DeviceCategory::LinePower) {
             continue;
         }
