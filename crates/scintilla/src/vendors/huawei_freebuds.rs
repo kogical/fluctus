@@ -10,13 +10,9 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource,
-};
+use crate::model::{BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource};
 #[cfg(feature = "bluez")]
 use crate::providers::bluez::BluezDeviceSnapshot;
-#[cfg(feature = "rfcomm")]
-use crate::providers::rfcomm::rfcomm_exchange;
 #[cfg(feature = "bluez")]
 use crate::vendors::{BluetoothVendorDriver, BoxFuture};
 
@@ -45,11 +41,23 @@ pub fn crc16_xmodem(data: &[u8]) -> u16 {
     crc
 }
 
-/// Builds a Huawei FreeBuds `(0x01, 0x08)` battery query frame.
+/// Builds a Huawei FreeBuds `(0x01, 0x08)` battery read frame asking for TLV params 1-3
+/// (OpenFreebuds' `read_rq`: each requested param is sent with an empty value).
 #[must_use]
 pub fn build_battery_request() -> Vec<u8> {
-    // [0x5A, len_hi, len_lo, 0x00, svc=0x01, cmd=0x08, crc_hi, crc_lo]
-    let mut pkt = vec![MAGIC, 0x00, 0x03, 0x00, SVC_DEVICE_INFO, CMD_BATTERY];
+    let body = [
+        SVC_DEVICE_INFO,
+        CMD_BATTERY,
+        0x01,
+        0x00,
+        0x02,
+        0x00,
+        0x03,
+        0x00,
+    ];
+    let len = u16::try_from(body.len() + 1).unwrap_or(0).to_be_bytes();
+    let mut pkt = vec![MAGIC, len[0], len[1], 0x00];
+    pkt.extend_from_slice(&body);
     let crc = crc16_xmodem(&pkt);
     pkt.extend_from_slice(&crc.to_be_bytes());
     pkt
@@ -74,6 +82,10 @@ pub fn parse_battery_response(frame: &[u8]) -> Option<BatteryReport> {
         return None;
     }
     if slice[4] != SVC_DEVICE_INFO || slice[5] != CMD_BATTERY {
+        return None;
+    }
+    let crc = u16::from_be_bytes([slice[total_len - 2], slice[total_len - 1]]);
+    if crc16_xmodem(&slice[..total_len - 2]) != crc {
         return None;
     }
 
@@ -154,15 +166,17 @@ impl BluetoothVendorDriver for HuaweiFreeBudsDriver {
         Box::pin(async move {
             #[cfg(feature = "rfcomm")]
             {
-                let req = build_battery_request();
-                for ch in [16u8, 1, 15] {
-                    if let Ok(resp) =
-                        rfcomm_exchange(snap.mac, ch, req.clone(), 128, Duration::from_millis(600))
-                            .await
-                        && let Some(report) = parse_battery_response(&resp)
-                    {
-                        return Some(PowerState::Available(report));
-                    }
+                let report = crate::vendors::rfcomm_query(
+                    snap.mac,
+                    &[],
+                    &[16, 1, 15],
+                    &[&build_battery_request()],
+                    Duration::from_millis(1500),
+                    parse_battery_response,
+                )
+                .await;
+                if let Some(report) = report {
+                    return Some(PowerState::Available(report));
                 }
             }
             let _ = snap;
@@ -178,8 +192,11 @@ mod tests {
     #[test]
     fn builds_and_parses_freebuds_battery() {
         let req = build_battery_request();
-        assert_eq!(req.len(), 8);
-        assert_eq!(req[0], MAGIC);
+        // 5A <len=9> 00 01 08 01 00 02 00 03 00 <crc>
+        assert_eq!(req.len(), 14);
+        assert_eq!(req[..4], [MAGIC, 0x00, 0x09, 0x00]);
+        let crc = u16::from_be_bytes([req[12], req[13]]);
+        assert_eq!(crc, crc16_xmodem(&req[..12]));
 
         // TLV payload: tag 0x02 len 3 [95, 90, 70], tag 0x03 len 3 [0, 0, 1]
         let payload = [0x02, 0x03, 95, 90, 70, 0x03, 0x03, 0, 0, 1];
@@ -190,6 +207,13 @@ mod tests {
         frame.extend_from_slice(&payload);
         let crc = crc16_xmodem(&frame);
         frame.extend_from_slice(&crc.to_be_bytes());
+
+        let mut corrupted = frame.clone();
+        corrupted[7] ^= 0x01;
+        assert!(
+            parse_battery_response(&corrupted).is_none(),
+            "CRC is checked"
+        );
 
         let report = parse_battery_response(&frame).unwrap();
         assert_eq!(report.cells.len(), 3);

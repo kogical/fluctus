@@ -10,13 +10,9 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource,
-};
+use crate::model::{BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource};
 #[cfg(feature = "bluez")]
 use crate::providers::bluez::BluezDeviceSnapshot;
-#[cfg(feature = "rfcomm")]
-use crate::providers::rfcomm::rfcomm_exchange;
 #[cfg(feature = "bluez")]
 use crate::vendors::{BluetoothVendorDriver, BoxFuture};
 
@@ -110,15 +106,17 @@ impl BluetoothVendorDriver for OnePlusBudsDriver {
         Box::pin(async move {
             #[cfg(feature = "rfcomm")]
             {
-                let req = build_battery_request();
-                for ch in [1u8, 2, 5] {
-                    if let Ok(resp) =
-                        rfcomm_exchange(snap.mac, ch, req.clone(), 128, Duration::from_millis(600))
-                            .await
-                        && let Some(report) = parse_battery_response(&resp)
-                    {
-                        return Some(PowerState::Available(report));
-                    }
+                let report = crate::vendors::rfcomm_query(
+                    snap.mac,
+                    &[],
+                    &[1, 2, 5],
+                    &[&build_battery_request()],
+                    Duration::from_millis(1500),
+                    parse_battery_response,
+                )
+                .await;
+                if let Some(report) = report {
+                    return Some(PowerState::Available(report));
                 }
             }
             let _ = snap;
@@ -134,10 +132,18 @@ mod tests {
     #[test]
     fn parses_oneplus_buds_battery() {
         let frame = [
-            0xAA, 0x0A, 0x00, 0x04, 0x01, 0x03, // header + 3 cells
-            0x01, 80, // Left
-            0x02, 85, // Right
-            0x03, 0x80 | 50, // Case charging
+            0xAA,
+            0x0A,
+            0x00,
+            0x04,
+            0x01,
+            0x03, // header + 3 cells
+            0x01,
+            80, // Left
+            0x02,
+            85, // Right
+            0x03,
+            0x80 | 50, // Case charging
         ];
         let report = parse_battery_response(&frame).unwrap();
         assert_eq!(report.cells.len(), 3);

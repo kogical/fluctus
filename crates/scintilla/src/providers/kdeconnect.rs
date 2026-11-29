@@ -21,6 +21,9 @@ use crate::model::{
 )]
 trait KdeConnectDaemon {
     /// Returns device IDs. `(only_reachable, only_paired)`.
+    ///
+    /// KDE Connect exports Qt-style camelCase names; zbus would otherwise ask for `Devices`.
+    #[zbus(name = "devices")]
     fn devices(&self, only_reachable: bool, only_paired: bool) -> zbus::Result<Vec<String>>;
 }
 
@@ -29,14 +32,15 @@ trait KdeConnectDaemon {
     default_service = "org.kde.kdeconnect"
 )]
 trait KdeConnectDevice {
-    #[zbus(property)]
+    #[zbus(property, name = "name")]
     fn name(&self) -> zbus::Result<String>;
     #[zbus(property, name = "type")]
     fn device_type(&self) -> zbus::Result<String>;
-    #[zbus(property)]
+    #[zbus(property, name = "isReachable")]
     fn is_reachable(&self) -> zbus::Result<bool>;
-    #[zbus(property)]
+    #[zbus(property, name = "isPaired")]
     fn is_paired(&self) -> zbus::Result<bool>;
+    #[zbus(name = "hasPlugin")]
     fn has_plugin(&self, name: &str) -> zbus::Result<bool>;
 }
 
@@ -45,9 +49,9 @@ trait KdeConnectDevice {
     default_service = "org.kde.kdeconnect"
 )]
 trait KdeConnectBattery {
-    #[zbus(property)]
+    #[zbus(property, name = "charge")]
     fn charge(&self) -> zbus::Result<i32>;
-    #[zbus(property)]
+    #[zbus(property, name = "isCharging")]
     fn is_charging(&self) -> zbus::Result<bool>;
 }
 
@@ -86,10 +90,7 @@ async fn read_device(conn: &Connection, id: &str) -> Option<RawObservation> {
     let dev_type = dev.device_type().await.unwrap_or_default();
     let category = map_device_type(&dev_type);
 
-    let has_battery = dev
-        .has_plugin("kdeconnect_battery")
-        .await
-        .unwrap_or(true);
+    let has_battery = dev.has_plugin("kdeconnect_battery").await.unwrap_or(true);
 
     let power = if has_battery {
         read_battery(conn, id).await
@@ -188,7 +189,10 @@ mod tests {
         assert_eq!(r.source, ReadSource::KdeConnect);
 
         let full = parse_battery_reading(100, true);
-        assert_eq!(full.report().unwrap().cells[0].charging, ChargingState::Full);
+        assert_eq!(
+            full.report().unwrap().cells[0].charging,
+            ChargingState::Full
+        );
 
         assert!(parse_battery_reading(-1, false).is_stub());
     }

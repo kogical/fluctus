@@ -15,8 +15,10 @@
 //!   M6 (`3434:d060`). Lets the mouse show under its own name even when its battery cannot be
 //!   read.
 //! - **Status** (`B3 06` → `B4 06`, level in byte 20, bit 7 = charging): the Ultra-Link 8K
-//!   (`3434:d028`) and wired M5/M6 8K, from `keychron-battery-dkms`. The Link-KM does not answer
-//!   it.
+//!   (`3434:d028`) and wired M5/M6 8K, from `keychron-battery-dkms`. A Link-KM with an M6
+//!   ignored it in earlier sessions but answered on 2026-11-29 (`b4 06 … byte 20 = 0x60`,
+//!   96 %, on both interrupt OUT and `SET_REPORT`); whether that level matches the Launcher's is
+//!   not confirmed yet.
 //! - **Device info** (feature `51 06`, level in byte 11): wired 1K mice, verified on an M1
 //!   by `tailglow`.
 //!
@@ -24,11 +26,11 @@
 
 use std::time::Duration;
 
+#[cfg(all(feature = "hidraw", feature = "sysfs"))]
+use crate::error::Error;
 use crate::model::{
     BatteryReport, ChargingState, DeviceCategory, PowerState, ReadSource, UnavailableReason,
 };
-#[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::error::Error;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::hidraw::{HidrawDevice, OutputPath};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
@@ -119,9 +121,7 @@ pub fn build_status_request() -> Vec<u8> {
 /// Parses a `B4 06` status reply: byte 20 holds the level (bits 0-6) and charging (bit 7).
 #[must_use]
 pub fn parse_status_response(resp: &[u8]) -> Option<PowerState> {
-    if resp.len() <= STATUS_BATTERY_OFFSET
-        || resp[0] != STATUS_RESPONSE_ID
-        || resp[1] != CMD_STATUS
+    if resp.len() <= STATUS_BATTERY_OFFSET || resp[0] != STATUS_RESPONSE_ID || resp[1] != CMD_STATUS
     {
         return None;
     }
@@ -354,11 +354,20 @@ mod tests {
         resp[20] = 0x80 | 42;
         let report = parse_status_response(&resp).unwrap();
         assert_eq!(report.report().unwrap().primary_percentage(), Some(42.0));
-        assert_eq!(report.report().unwrap().cells[0].charging, ChargingState::Charging);
+        assert_eq!(
+            report.report().unwrap().cells[0].charging,
+            ChargingState::Charging
+        );
 
         resp[20] = 0x7F;
-        assert!(parse_status_response(&resp).is_none(), "levels above 100 are refused");
-        assert!(parse_status_response(&[0xB4, 0x06, 50]).is_none(), "short replies are refused");
+        assert!(
+            parse_status_response(&resp).is_none(),
+            "levels above 100 are refused"
+        );
+        assert!(
+            parse_status_response(&[0xB4, 0x06, 50]).is_none(),
+            "short replies are refused"
+        );
     }
 
     #[test]

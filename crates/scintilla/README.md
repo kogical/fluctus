@@ -21,6 +21,14 @@ It lives inside the [Fluctus](https://github.com/kogical/fluctus) monorepo for c
 
 For hardware from manufacturers that ignore these standards, `scintilla` also includes opt-in, modular vendor drivers under `src/vendors/` — see [HALL-OF-SHAME.md](HALL-OF-SHAME.md).
 
+## Platform Support
+
+`scintilla` builds on Linux, macOS and Windows, but today only **Linux** has providers: on other
+systems `Manager::devices()` returns an empty list and the Linux-only transports (`hidraw`,
+RFCOMM, L2CAP, serial) return `Error::Unsupported`. The vendor protocol parsers are plain
+functions and work everywhere. Native backends (IOKit / CoreBluetooth on macOS, WinRT
+Bluetooth and `Windows.Devices.Power` on Windows) are a planned addition.
+
 ---
 
 ## Quick Start
@@ -56,7 +64,8 @@ async fn main() -> scintilla::Result<()> {
     }
 
     // 3. Reactive watch: Auto (event-driven if available, poll only if needed),
-    //    WatchMode::EventOnly, or WatchMode::PollingOnly(interval).
+    //    WatchMode::EventOnly, or WatchMode::PollingOnly(interval). Refreshes only touch the
+    //    watched device, and event-driven watches only wake for that device's own signals.
     // Dropping `watch` immediately stops all event listeners and polling for this device.
     let mut watch = manager
         .watch_id(
@@ -82,7 +91,7 @@ async fn main() -> scintilla::Result<()> {
 
 ## Handling Missing `udev` Rules in Your UI
 
-Direct `/dev/hidraw*` devices (2.4 GHz dongles and USB HID batteries) require a one-time Linux `udev` `uaccess` rule. When permission is missing, `scintilla` still returns the device as a stub and provides UI-ready setup helpers via `device.udev_setup()` (or `err.udev_setup()`):
+Direct `/dev/hidraw*` devices (2.4 GHz dongles and USB HID batteries) require a one-time Linux `udev` `uaccess` rule. Packages ship it as `/usr/lib/udev/rules.d/70-scintilla.rules`; it never grants access to keyboard interfaces. Rules added from a UI are merged into `/etc/udev/rules.d/71-scintilla-local.rules`, so applying one vendor's rule never drops another's. When permission is missing, `scintilla` still returns the device as a stub and provides UI-ready setup helpers via `device.udev_setup()` (or `err.udev_setup()`):
 
 ```rust
 use scintilla::UdevApplyOutcome;
@@ -107,7 +116,15 @@ if let Some(setup) = device.udev_setup() {
 }
 ```
 
-C/C++ hosts using the `ffi` feature receive the same fields under `"udev_setup"` in `scintilla_client_discover_json()` and can invoke `scintilla_apply_udev_rules(client, rules_or_null)`.
+C/C++ hosts using the `ffi` feature receive the same fields under `"udev_setup"` in `scintilla_client_discover_json()`, can invoke `scintilla_apply_udev_rules(client, rules_or_null)`, get a copyable command for the full ruleset from `scintilla_udev_install_command()`, and stop a running discovery from another thread with `scintilla_client_cancel()`.
+
+## Probing Cost
+
+Vendor drivers write to USB receivers and open Bluetooth connections, so `scintilla` keeps them
+to a minimum: devices a kernel driver already reports are never probed, each physical device is
+probed once (in parallel, bounded by `ManagerConfig::probe_timeout`), and `Manager::devices()`
+reuses a vendor reading for `ManagerConfig::vendor_cache_ttl` (120 s). Targeted reads and watches
+always ask the device itself.
 
 ---
 
@@ -122,8 +139,8 @@ C/C++ hosts using the `ffi` feature receive the same fields under `"udev_setup"`
 | `kdeconnect` | Yes | `org.kde.kdeconnect` session D-Bus provider (`zbus`) for Wi-Fi phones/tablets + event-driven `refreshed` watches |
 | `gsconnect` | Yes | `org.gnome.Shell.Extensions.GSConnect` session D-Bus provider (`zbus`) |
 | `nut` | Yes | Network UPS Tools (`upsd`, RFC 9271) TCP client provider |
-| `hidraw` | Yes | Pure-Rust Linux `/dev/hidraw*` ioctls + standard HID Usage Page `0x84`/`0x85` |
-| `rfcomm` | via `vendors` | Pure-Rust Linux `AF_BLUETOOTH` RFCOMM client sockets |
+| `hidraw` | Yes | Pure-Rust Linux `/dev/hidraw*` ioctls + standard HID Usage Page `0x84`/`0x85` (pulls in `sysfs`) |
+| `rfcomm` | via `vendors` | Pure-Rust Linux `AF_BLUETOOTH` RFCOMM client sockets + SDP channel lookup |
 | `l2cap` | via `vendors` | Pure-Rust Linux `AF_BLUETOOTH` L2CAP client sockets (Apple AACP) |
 | `vendors` | Yes | Enables all proprietary vendor quirk modules (`vendor-keychron`, `vendor-logitech`, `vendor-razer`, `vendor-corsair`, `vendor-steelseries`, `vendor-hyperx`, `vendor-jabra`, `vendor-epos`, `vendor-audeze`, `vendor-sony-hid`, `vendor-compx`, `vendor-glorious`, `vendor-asus-rog`, `vendor-endgame-gear`, `vendor-pulsar`, `vendor-nuphy`, `vendor-apple-airpods`, `vendor-sony-audio`, `vendor-samsung-buds`, `vendor-bose`, `vendor-soundcore`, `vendor-nothing-ear`, `vendor-pixel-buds`, `vendor-oneplus-buds`, `vendor-huawei-freebuds`) |
 | `serde` | No | `Serialize`/`Deserialize` derives for public model types |

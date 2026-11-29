@@ -20,11 +20,15 @@ use std::path::Path;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// Default udev rules filename shipped with `scintilla`.
+/// Filename of the udev rules packages ship (`/usr/lib/udev/rules.d/70-scintilla.rules`).
 pub const UDEV_RULES_FILENAME: &str = "70-scintilla.rules";
 
-/// Standard Linux system path where `scintilla`'s udev rules should be installed.
-pub const UDEV_RULES_PATH: &str = "/etc/udev/rules.d/70-scintilla.rules";
+/// Where [`try_apply`] and the copyable install command put rules a user adds.
+///
+/// It deliberately differs from [`UDEV_RULES_FILENAME`]: a file in `/etc` with the same name as
+/// one in `/usr/lib` replaces it entirely, so installing one vendor's rule there would silently
+/// revoke every other vendor from the packaged file.
+pub const UDEV_RULES_PATH: &str = "/etc/udev/rules.d/71-scintilla-local.rules";
 
 /// Complete udev ruleset shipped with `scintilla` covering every supported HID vendor.
 pub const ALL_UDEV_RULES: &str = include_str!("../udev/70-scintilla.rules");
@@ -33,7 +37,7 @@ pub const ALL_UDEV_RULES: &str = include_str!("../udev/70-scintilla.rules");
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum UdevApplyOutcome {
-    /// Rules were written to `/etc/udev/rules.d/70-scintilla.rules` and `udev` was reloaded.
+    /// Rules were merged into [`UDEV_RULES_PATH`] and `udev` was reloaded.
     Applied,
     /// The user dismissed or cancelled the administrator authentication modal.
     Cancelled,
@@ -94,22 +98,20 @@ impl UdevSetup {
 
         let guide_text = format!(
             "Linux restricts direct access to raw HID devices{path_note} by default. \
-             Installing this udev rule grants your active desktop session read-only access \
-             to battery telemetry without root privileges. You only need to do this once."
+             Installing this udev rule lets your active desktop session talk to the device's \
+             vendor interface (never its keyboard interface), so the battery can be read \
+             without root privileges. You only need to do this once."
         );
 
-        let install_command = format!(
-            "sudo tee {UDEV_RULES_PATH} <<'EOF'\n{rules}EOF\n\
-             sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw"
-        );
+        let install_command = install_command(&rules);
 
         let learn_more_text = format!(
             "Why this is needed\n\
              Linux protects /dev/hidraw* nodes so arbitrary apps cannot talk to USB receivers. \
-             A udev `uaccess` rule grants only your active desktop session permission to query \
-             battery status — you only need to set this up once.\n\n\
+             A udev `uaccess` rule grants only your active desktop session access to the \
+             device's vendor interface — you only need to set this up once.\n\n\
              Manual setup\n\
-             1. Save the rule below to {UDEV_RULES_PATH}:\n\n\
+             1. Add the rules below to {UDEV_RULES_PATH} (keep any lines already there):\n\n\
              {rules}\n\
              2. Reload udev rules and re-trigger hidraw devices:\n\n\
              sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw\n\n\
@@ -184,7 +186,45 @@ pub fn rule_for_vendor(vendor_id: u16, label: Option<&str>) -> String {
         None => format!("# USB vendor 0x{vendor_id:04x}\n"),
     };
     format!(
-        "{comment}KERNEL==\"hidraw*\", SUBSYSTEM==\"hidraw\", ATTRS{{idVendor}}==\"{vendor_id:04x}\", TAG+=\"uaccess\"\n"
+        "{comment}SUBSYSTEM==\"hidraw\", ATTRS{{idVendor}}==\"{vendor_id:04x}\", ENV{{SCINTILLA_HID}}=\"1\"\n{GRANT_RULE}"
+    )
+}
+
+/// Grants access to hidraw nodes marked `SCINTILLA_HID=1`, except boot-keyboard interfaces.
+/// It is a separate rule because udev needs every `ATTRS` key of one rule to match the same
+/// parent device, and `idVendor` / `bInterfaceProtocol` live on different ones.
+pub const GRANT_RULE: &str = "SUBSYSTEM==\"hidraw\", ENV{SCINTILLA_HID}==\"1\", ATTRS{bInterfaceProtocol}==\"00|02\", TAG+=\"uaccess\"\n";
+
+/// The rule lines of `rules` (comments and blank lines dropped).
+fn rule_lines(rules: &str) -> impl Iterator<Item = &str> {
+    rules
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
+
+/// Shell snippet (run as root with the rule lines on stdin) that appends every line not
+/// already present in [`UDEV_RULES_PATH`] and reloads udev.
+fn merge_script() -> String {
+    format!(
+        "f={UDEV_RULES_PATH}; mkdir -p /etc/udev/rules.d && touch \"$f\" && \
+         while IFS= read -r l; do grep -qxF -- \"$l\" \"$f\" || printf '%s\\n' \"$l\" >> \"$f\"; done && \
+         chmod 0644 \"$f\" && udevadm control --reload-rules && \
+         udevadm trigger --subsystem-match=hidraw && udevadm trigger --subsystem-match=tty"
+    )
+}
+
+/// A one-line command (bash, zsh and fish) that merges the rule lines of `rules` into
+/// [`UDEV_RULES_PATH`] without dropping lines added earlier, then reloads udev.
+#[must_use]
+pub fn install_command(rules: &str) -> String {
+    let quoted: Vec<String> = rule_lines(rules)
+        .map(|l| format!("'{}'", l.replace('\'', r"'\''")))
+        .collect();
+    let script = merge_script().replace('\'', r"'\''");
+    format!(
+        "printf '%s\\n' {} | sudo sh -c '{script}'",
+        quoted.join(" ")
     )
 }
 
@@ -221,10 +261,12 @@ pub async fn try_apply(rules_content: &str) -> UdevApplyOutcome {
             };
         }
 
-        let script = format!(
-            "cat > {UDEV_RULES_PATH} && chmod 0644 {UDEV_RULES_PATH} && \
-             udevadm control --reload-rules && udevadm trigger --subsystem-match=hidraw"
-        );
+        // Merge instead of overwrite: rules applied earlier for other vendors must survive.
+        let script = merge_script();
+        let merged: String = rule_lines(rules_content)
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let rules_content = merged.as_str();
 
         let mut child = match Command::new("pkexec")
             .args(["sh", "-c", &script])
@@ -263,8 +305,9 @@ pub async fn try_apply(rules_content: &str) -> UdevApplyOutcome {
             return UdevApplyOutcome::Applied;
         }
 
-        // pkexec exits with 126 when the user dismisses/cancels the Polkit auth dialog.
-        if output.status.code() == Some(126) {
+        // pkexec exits with 126 when the user dismisses the Polkit dialog and 127 when
+        // authorization was refused.
+        if matches!(output.status.code(), Some(126 | 127)) {
             return UdevApplyOutcome::Cancelled;
         }
 
@@ -296,18 +339,68 @@ mod tests {
 
     #[test]
     fn generates_vendor_specific_udev_setup() {
-        let setup = UdevSetup::for_device(
-            "Keychron M6",
-            Some(0x3434),
-            Some(Path::new("/dev/hidraw3")),
-        );
+        let setup =
+            UdevSetup::for_device("Keychron M6", Some(0x3434), Some(Path::new("/dev/hidraw3")));
         assert!(setup.summary().contains("Keychron M6"));
         assert!(setup.guide_text().contains("once"));
         assert!(setup.guide_text().contains("/dev/hidraw3"));
         assert!(setup.rules().contains("ATTRS{idVendor}==\"3434\""));
         assert!(setup.rules().contains("TAG+=\"uaccess\""));
-        assert!(setup.install_command().contains("udevadm control --reload-rules"));
+        assert!(
+            setup.rules().contains("bInterfaceProtocol"),
+            "keyboard interfaces stay locked"
+        );
+        assert!(
+            setup
+                .install_command()
+                .contains("udevadm control --reload-rules")
+        );
+        assert!(setup.install_command().contains(UDEV_RULES_PATH));
+        assert!(!setup.guide_text().contains("read-only"));
         assert!(setup.learn_more_text().contains(UDEV_RULES_PATH));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn applying_twice_merges_vendors_without_duplicates() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("scintilla-udev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("71-test.rules");
+        // The real script with the target path swapped and the root-only steps removed.
+        let script = merge_script()
+            .replace(UDEV_RULES_PATH, file.to_str().unwrap())
+            .split(" && udevadm")
+            .next()
+            .unwrap()
+            .replace("mkdir -p /etc/udev/rules.d && ", "");
+        for vid in [0x3434, 0x046d, 0x3434] {
+            let mut child = std::process::Command::new("sh")
+                .args(["-c", &script])
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let lines: String = rule_lines(&rule_for_vendor(vid, None))
+                .map(|l| format!("{l}\n"))
+                .collect();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(lines.as_bytes())
+                .unwrap();
+            assert!(child.wait().unwrap().success());
+        }
+        let merged = std::fs::read_to_string(&file).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(merged.contains("\"3434\""));
+        assert!(merged.contains("\"046d\""));
+        assert_eq!(
+            merged.matches("TAG+=").count(),
+            1,
+            "grant rule is not duplicated:\n{merged}"
+        );
+        assert_eq!(merged.lines().count(), 3);
     }
 
     #[test]

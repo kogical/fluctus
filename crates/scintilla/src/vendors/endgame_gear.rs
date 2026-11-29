@@ -10,15 +10,13 @@
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::model::{
-    BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason,
-};
+use crate::model::{BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::providers::hidraw::HidrawDevice;
+use crate::providers::hidraw::{HidrawDevice, OutputPath};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::sysfs::HidrawDeviceInfo;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::vendors::{BoxFuture, HidVendorDriver};
+use crate::vendors::{BoxFuture, HidVendorDriver, leading_command};
 
 /// Endgame Gear USB Vendor ID.
 pub const VENDOR_ID: u16 = 0x3367;
@@ -39,7 +37,7 @@ pub fn build_battery_query() -> Vec<u8> {
 /// Parses an Endgame Gear battery response (`[_, 0x03, 0x01, pct, charging, ...]`).
 #[must_use]
 pub fn parse_battery_response(resp: &[u8]) -> Option<PowerState> {
-    let pos = resp.windows(2).position(|w| w == [0x03, 0x01])?;
+    let pos = crate::vendors::leading_command(resp, [0x03, 0x01])?;
     let pct = *resp.get(pos + 2)?;
     if pct == 0 || pct == 0xFF {
         return Some(PowerState::Unavailable {
@@ -68,7 +66,7 @@ impl HidVendorDriver for EndgameGearDriver {
     }
 
     fn matches(&self, info: &HidrawDeviceInfo) -> bool {
-        info.vendor_id == VENDOR_ID
+        info.vendor_id == VENDOR_ID && info.has_vendor_collection()
     }
 
     fn read_power<'a>(
@@ -78,7 +76,12 @@ impl HidVendorDriver for EndgameGearDriver {
     ) -> BoxFuture<'a, Option<PowerState>> {
         Box::pin(async move {
             match dev
-                .exchange_report(build_battery_query(), 64, Duration::from_millis(250))
+                .transact(
+                    build_battery_query(),
+                    OutputPath::Interrupt,
+                    Duration::from_millis(250),
+                    |r| leading_command(r, [0x03, 0x01]).is_some(),
+                )
                 .await
             {
                 Ok(resp) => parse_battery_response(&resp),

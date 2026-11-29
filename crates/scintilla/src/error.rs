@@ -57,9 +57,11 @@ impl Error {
     #[must_use]
     pub fn udev_setup(&self) -> Option<crate::udev::UdevSetup> {
         match self {
-            Self::PermissionDenied { path } => {
-                Some(crate::udev::UdevSetup::for_device("", None, Some(path.as_path())))
-            }
+            Self::PermissionDenied { path } => Some(crate::udev::UdevSetup::for_device(
+                "",
+                None,
+                Some(path.as_path()),
+            )),
             _ => None,
         }
     }

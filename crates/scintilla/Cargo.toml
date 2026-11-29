@@ -31,7 +31,8 @@ bluez = ["dep:zbus"]
 kdeconnect = ["dep:zbus"]
 gsconnect = ["dep:zbus"]
 nut = []
-hidraw = ["dep:libc"]
+# HID vendor drivers find their devices through sysfs.
+hidraw = ["dep:libc", "sysfs"]
 rfcomm = ["dep:libc"]
 l2cap = ["dep:libc"]
 

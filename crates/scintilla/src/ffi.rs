@@ -19,8 +19,27 @@ use crate::model::{
 
 /// Opaque FFI handle owning a dedicated single-threaded Tokio runtime and [`Manager`].
 pub struct ScintillaClient {
-    runtime: tokio::runtime::Runtime,
+    runtime: Option<tokio::runtime::Runtime>,
     manager: Manager,
+    /// Set once by [`scintilla_client_cancel`]; aborts running and future discoveries.
+    cancel: tokio::sync::watch::Sender<bool>,
+}
+
+impl ScintillaClient {
+    fn runtime(&self) -> &tokio::runtime::Runtime {
+        // Only `None` while being freed.
+        self.runtime.as_ref().expect("runtime present until free")
+    }
+}
+
+impl Drop for ScintillaClient {
+    fn drop(&mut self) {
+        // Blocking-pool threads may still sit in a Bluetooth connect or a USB control transfer;
+        // do not make the host wait for them.
+        if let Some(rt) = self.runtime.take() {
+            rt.shutdown_background();
+        }
+    }
 }
 
 /// Creates a new `scintilla` client handle.
@@ -48,7 +67,12 @@ pub extern "C" fn scintilla_client_new(
         return ptr::null_mut();
     };
 
-    Box::into_raw(Box::new(ScintillaClient { runtime, manager }))
+    let (cancel, _) = tokio::sync::watch::channel(false);
+    Box::into_raw(Box::new(ScintillaClient {
+        runtime: Some(runtime),
+        manager,
+        cancel,
+    }))
 }
 
 /// Destroys a client handle created by [`scintilla_client_new`]. Passing `NULL` is a no-op.
@@ -85,7 +109,13 @@ pub unsafe extern "C" fn scintilla_client_discover_json(
 
     // SAFETY: caller guarantees `client` is valid and exclusively accessed for this call.
     let client_ref = unsafe { &*client };
-    let Ok(devices) = client_ref.runtime.block_on(client_ref.manager.devices()) else {
+    let mut cancelled = client_ref.cancel.subscribe();
+    let Ok(Ok(devices)) = client_ref.runtime().block_on(async {
+        tokio::select! {
+            devices = client_ref.manager.devices() => Ok(devices),
+            _ = cancelled.wait_for(|c| *c) => Err(()),
+        }
+    }) else {
         return ptr::null_mut();
     };
 
@@ -140,10 +170,51 @@ pub unsafe extern "C" fn scintilla_apply_udev_rules(
     };
     // SAFETY: caller guarantees `client` is valid and exclusively accessed for this call.
     let client_ref = unsafe { &*client };
-    client_ref
-        .runtime
+    let applied = client_ref
+        .runtime()
         .block_on(crate::udev::try_apply(rules))
-        .is_applied()
+        .is_applied();
+    if applied {
+        client_ref.manager.clear_cache();
+    }
+    applied
+}
+
+/// Cancels a discovery running on another thread (it returns NULL promptly) and every later
+/// one. Safe to call from any thread while another thread uses `client`; meant for shutdown.
+///
+/// # Safety
+/// `client` must be NULL or a live pointer from [`scintilla_client_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn scintilla_client_cancel(client: *const ScintillaClient) {
+    if client.is_null() {
+        return;
+    }
+    // SAFETY: caller guarantees `client` is live; `cancel` is a thread-safe `watch::Sender`.
+    let client_ref = unsafe { &*client };
+    client_ref.cancel.send_replace(true);
+}
+
+/// Forgets cached vendor readings so the next discovery asks every device again.
+///
+/// # Safety
+/// `client` must be NULL or a live pointer from [`scintilla_client_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn scintilla_client_clear_cache(client: *const ScintillaClient) {
+    if client.is_null() {
+        return;
+    }
+    // SAFETY: caller guarantees `client` is live; the cache is behind a mutex.
+    unsafe { &*client }.manager.clear_cache();
+}
+
+/// Returns a one-line shell command (bash, zsh, fish) that merges the full bundled udev ruleset
+/// into `/etc/udev/rules.d/71-scintilla-local.rules` and reloads udev. Free it with
+/// [`scintilla_string_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn scintilla_udev_install_command() -> *mut c_char {
+    CString::new(crate::udev::install_command(crate::udev::ALL_UDEV_RULES))
+        .map_or(ptr::null_mut(), CString::into_raw)
 }
 
 fn push_json_str(out: &mut String, s: &str) {
@@ -416,8 +487,12 @@ mod tests {
         assert!(json.contains(r#""name":"Pro \"Buds\" \\ 2""#));
         assert!(json.contains(r#""category":"earbuds""#));
         assert!(json.contains(r#""role":"left","percentage":82.0"#));
-        assert!(json.contains(r#""role":"case","percentage":100.0,"coarse":null,"charging":"full","voltage_mv":4200"#));
-        assert!(json.contains(r#""available":false,"source":null,"unavailable_reason":"no_battery","cells":[]"#));
+        assert!(json.contains(
+            r#""role":"case","percentage":100.0,"coarse":null,"charging":"full","voltage_mv":4200"#
+        ));
+        assert!(json.contains(
+            r#""available":false,"source":null,"unavailable_reason":"no_battery","cells":[]"#
+        ));
     }
 
     #[test]

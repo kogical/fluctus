@@ -1,105 +1,145 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! SteelSeries Arctis / Nova / Aerox HID battery driver (VID `0x1038`).
+//! SteelSeries Arctis wireless headsets (VID `0x1038`).
 //!
-//! Best-effort implementation covering the `[0x06, 0x18]` (Arctis 7/1/Pro) and
-//! `[0x06, 0xB0]` (Arctis Nova 7/Pro) `hidraw` queries documented by `HeadsetControl`
-//! and `hid-steelseries`.
+//! Protocols and offsets from HeadsetControl (`lib/devices/steelseries_arctis_*.hpp`). Each
+//! generation speaks differently, so the driver dispatches on the product ID and never writes
+//! to SteelSeries mice or keyboards. Recent kernels are gaining `hid-steelseries` support for
+//! these headsets; whenever the kernel registers a `power_supply`, `scintilla` reads that
+//! instead and skips this driver.
+//!
+//! | Family | Request | Level | Status |
+//! | --- | --- | --- | --- |
+//! | Arctis 7 / Pro (2019) | `06 18` | `[2]` % | none |
+//! | Arctis Nova 7 (gen 1) | `00 b0` | `[2]` 0–4 | `[3]`: 0 offline, 1/2 charging |
+//! | Arctis Nova 7 (gen 2) | `00 b0` | `[2]` % | `[3]`: 0 offline, 1/2 charging |
+//! | Arctis Nova Pro Wireless | `06 b0` (31 bytes) | `[6]` 0–8 | `[15]`: 1 offline, 2 charging |
 
 use std::time::Duration;
 
-use crate::error::Error;
-use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, CoarseLevel, PowerState, ReadSource,
-    UnavailableReason,
-};
+use crate::model::{BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::providers::hidraw::HidrawDevice;
+use crate::providers::hidraw::{HidrawDevice, OutputPath};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::sysfs::HidrawDeviceInfo;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::vendors::{BoxFuture, HidVendorDriver};
+use crate::vendors::{BoxFuture, HidVendorDriver, asleep, permission_stub};
 
 /// SteelSeries USB Vendor ID.
 pub const VENDOR_ID: u16 = 0x1038;
 
-/// Vendor driver for SteelSeries wireless headsets and mice.
-#[derive(Debug, Default)]
-pub struct SteelSeriesDriver;
+const TIMEOUT: Duration = Duration::from_millis(500);
 
-/// Builds a SteelSeries Arctis/Nova battery query (`[0x06, subcmd]`).
-#[must_use]
-pub fn build_query(subcmd: u8) -> Vec<u8> {
-    let mut pkt = vec![0u8; 64];
-    pkt[0] = 0x06;
-    pkt[1] = subcmd;
-    pkt
+/// Protocol family of a SteelSeries headset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Family {
+    /// Arctis 7 / Arctis Pro (2019) base stations: `06 18`, direct percentage.
+    Arctis7,
+    /// Arctis Nova 7 first generation: `00 b0`, level in 0..=4 steps.
+    Nova7Discrete,
+    /// Arctis Nova 7 second generation: `00 b0`, direct percentage.
+    Nova7Percent,
+    /// Arctis Nova Pro Wireless: `06 b0`, level in 0..=8 steps.
+    NovaPro,
 }
 
-/// Parses a SteelSeries Arctis (`0x06 0x18`) response.
+/// Protocol family for a SteelSeries product ID, if it is a known wireless headset.
 #[must_use]
-pub fn parse_arctis_response(resp: &[u8]) -> Option<PowerState> {
-    if resp.len() < 4 || resp[0] != 0x06 || resp[1] != 0x18 {
-        return None;
+pub fn family(product_id: u16) -> Option<Family> {
+    match product_id {
+        0x1260 | 0x12ad | 0x1252 | 0x1280 => Some(Family::Arctis7),
+        0x2202 | 0x2206 | 0x220a | 0x223a | 0x227a | 0x22a4 => Some(Family::Nova7Discrete),
+        0x22a1 | 0x227e | 0x2258 | 0x229e | 0x22ad | 0x22a9 | 0x22a5 | 0x22a7 => {
+            Some(Family::Nova7Percent)
+        }
+        0x12e0 | 0x12e5 => Some(Family::NovaPro),
+        _ => None,
     }
-    let pct = resp[2];
-    if pct == 0 {
-        return Some(PowerState::Unavailable {
-            reason: UnavailableReason::DeviceAsleep,
-        });
-    }
-    if pct > 100 {
-        return None;
-    }
-    let charging = match resp[3] {
-        1 => ChargingState::Charging,
-        0 => ChargingState::Discharging,
-        _ => ChargingState::Unknown,
-    };
-    Some(PowerState::Available(BatteryReport::single(
-        f32::from(pct),
-        charging,
-        ReadSource::Vendor("steelseries".into()),
-    )))
 }
 
-/// Parses a SteelSeries Nova (`0x06 0xB0`) response (0..=4 discrete bars + charging byte).
+/// Request bytes for `family` (the leading byte is the Report ID; `00` means none).
 #[must_use]
-pub fn parse_nova_response(resp: &[u8]) -> Option<PowerState> {
-    if resp.len() < 5 || resp[0] != 0x06 || resp[1] != 0xB0 {
-        return None;
+pub fn build_query(family: Family) -> Vec<u8> {
+    match family {
+        Family::Arctis7 => vec![0x06, 0x18],
+        Family::Nova7Discrete | Family::Nova7Percent => vec![0x00, 0xb0],
+        Family::NovaPro => {
+            let mut pkt = vec![0u8; 31];
+            pkt[0] = 0x06;
+            pkt[1] = 0xb0;
+            pkt
+        }
     }
-    if resp[2] == 0 {
-        return Some(PowerState::Unavailable {
-            reason: UnavailableReason::DeviceAsleep,
-        });
-    }
-    let bars = resp[3].min(4);
-    let (pct, coarse) = match bars {
-        0 => (10.0, CoarseLevel::Critical),
-        1 => (25.0, CoarseLevel::Low),
-        2 => (50.0, CoarseLevel::Normal),
-        3 => (75.0, CoarseLevel::High),
-        _ => (100.0, CoarseLevel::Full),
-    };
-    let charging = match resp[4] {
-        1 => ChargingState::Charging,
-        3 => ChargingState::Discharging,
-        _ => ChargingState::Unknown,
-    };
-    Some(PowerState::Available(BatteryReport {
+}
+
+fn cell(pct: f32, charging: ChargingState) -> PowerState {
+    PowerState::Available(BatteryReport {
         cells: vec![BatteryCell {
             role: CellRole::Primary,
-            percentage: Some(pct),
-            coarse: Some(coarse),
+            percentage: Some(pct.clamp(0.0, 100.0)),
+            coarse: None,
             charging,
             voltage_mv: None,
         }],
-        source: ReadSource::Vendor("steelseries-nova".into()),
+        source: ReadSource::Vendor("steelseries".into()),
         updated_at: std::time::SystemTime::now(),
-    }))
+    })
 }
+
+/// Parses a status reply for `family`.
+#[must_use]
+pub fn parse_response(family: Family, resp: &[u8]) -> Option<PowerState> {
+    match family {
+        Family::Arctis7 => {
+            let pct = *resp.get(2)?;
+            Some(cell(f32::from(pct.min(100)), ChargingState::Unknown))
+        }
+        Family::Nova7Discrete | Family::Nova7Percent => {
+            let status = *resp.get(3)?;
+            if status == 0x00 {
+                return Some(asleep());
+            }
+            let raw = resp[2];
+            let pct = if family == Family::Nova7Discrete {
+                f32::from(raw.min(4)) * 25.0
+            } else {
+                f32::from(raw.min(100))
+            };
+            let charging = if matches!(status, 0x01 | 0x02) {
+                ChargingState::Charging
+            } else {
+                ChargingState::Discharging
+            };
+            Some(cell(pct, charging))
+        }
+        Family::NovaPro => {
+            let status = *resp.get(15)?;
+            if status == 0x01 {
+                return Some(asleep());
+            }
+            let pct = f32::from(resp[6].min(8)) * 12.5;
+            let charging = if status == 0x02 {
+                ChargingState::Charging
+            } else {
+                ChargingState::Discharging
+            };
+            Some(cell(pct, charging))
+        }
+    }
+}
+
+fn min_len(family: Family) -> usize {
+    match family {
+        Family::Arctis7 => 3,
+        Family::Nova7Discrete | Family::Nova7Percent => 4,
+        Family::NovaPro => 16,
+    }
+}
+
+/// Vendor driver for SteelSeries wireless headsets.
+#[derive(Debug, Default)]
+pub struct SteelSeriesDriver;
 
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 impl HidVendorDriver for SteelSeriesDriver {
@@ -109,38 +149,30 @@ impl HidVendorDriver for SteelSeriesDriver {
 
     fn matches(&self, info: &HidrawDeviceInfo) -> bool {
         info.vendor_id == VENDOR_ID
+            && family(info.product_id).is_some()
+            && info.has_vendor_collection()
     }
 
     fn read_power<'a>(
         &'a self,
-        _info: &'a HidrawDeviceInfo,
+        info: &'a HidrawDeviceInfo,
         dev: &'a HidrawDevice,
     ) -> BoxFuture<'a, Option<PowerState>> {
         Box::pin(async move {
-            for (subcmd, is_nova) in [(0x18u8, false), (0xB0u8, true)] {
-                match dev
-                    .exchange_report(build_query(subcmd), 64, Duration::from_millis(250))
-                    .await
-                {
-                    Ok(resp) => {
-                        let parsed = if is_nova {
-                            parse_nova_response(&resp)
-                        } else {
-                            parse_arctis_response(&resp)
-                        };
-                        if parsed.is_some() {
-                            return parsed;
-                        }
-                    }
-                    Err(Error::PermissionDenied { path }) => {
-                        return Some(PowerState::Unavailable {
-                            reason: UnavailableReason::PermissionDenied { path },
-                        });
-                    }
-                    Err(_) => continue,
-                }
+            let family = family(info.product_id)?;
+            let need = min_len(family);
+            match dev
+                .transact(
+                    build_query(family),
+                    OutputPath::Interrupt,
+                    TIMEOUT,
+                    move |r| r.len() >= need,
+                )
+                .await
+            {
+                Ok(resp) => parse_response(family, &resp),
+                Err(err) => permission_stub(&err),
             }
-            None
         })
     }
 }
@@ -150,14 +182,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_arctis_and_nova() {
-        let a = parse_arctis_response(&[0x06, 0x18, 92, 0x00]).unwrap();
+    fn parses_each_family() {
+        let a = parse_response(Family::Arctis7, &[0x06, 0x18, 92, 0, 0, 0, 0, 0]).unwrap();
         assert_eq!(a.report().unwrap().primary_percentage(), Some(92.0));
 
-        let n = parse_nova_response(&[0x06, 0xB0, 0x03, 3, 1]).unwrap();
-        let report = n.report().unwrap();
-        assert_eq!(report.primary_percentage(), Some(75.0));
-        assert_eq!(report.cells[0].coarse, Some(CoarseLevel::High));
-        assert_eq!(report.cells[0].charging, ChargingState::Charging);
+        // Nova 7 gen 1: 3 of 4 steps, charging.
+        let n = parse_response(Family::Nova7Discrete, &[0xb0, 0x00, 3, 0x01]).unwrap();
+        let r = n.report().unwrap();
+        assert_eq!(r.primary_percentage(), Some(75.0));
+        assert_eq!(r.cells[0].charging, ChargingState::Charging);
+        assert!(
+            parse_response(Family::Nova7Percent, &[0xb0, 0, 80, 0x00])
+                .unwrap()
+                .is_stub()
+        );
+
+        let mut pro = [0u8; 16];
+        pro[6] = 4;
+        pro[15] = 0x08;
+        let p = parse_response(Family::NovaPro, &pro).unwrap();
+        assert_eq!(p.report().unwrap().primary_percentage(), Some(50.0));
+
+        assert_eq!(family(0x1724), None, "mice and keyboards are never probed");
+        assert_eq!(build_query(Family::Nova7Discrete), vec![0x00, 0xb0]);
     }
 }
