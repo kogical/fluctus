@@ -10,20 +10,52 @@
 
 #[cfg(feature = "vendor-apple-airpods")]
 pub mod apple_airpods;
+#[cfg(feature = "vendor-asus-rog")]
+pub mod asus_rog;
+#[cfg(feature = "vendor-audeze")]
+pub mod audeze;
 #[cfg(feature = "vendor-bose")]
 pub mod bose;
+#[cfg(feature = "vendor-compx")]
+pub mod compx;
 #[cfg(feature = "vendor-corsair")]
 pub mod corsair;
+#[cfg(feature = "vendor-endgame-gear")]
+pub mod endgame_gear;
+#[cfg(feature = "vendor-epos")]
+pub mod epos;
+#[cfg(feature = "vendor-glorious")]
+pub mod glorious;
+#[cfg(feature = "vendor-huawei-freebuds")]
+pub mod huawei_freebuds;
+#[cfg(feature = "vendor-hyperx")]
+pub mod hyperx;
+#[cfg(feature = "vendor-jabra")]
+pub mod jabra;
 #[cfg(feature = "vendor-keychron")]
 pub mod keychron;
 #[cfg(feature = "vendor-logitech")]
 pub mod logitech;
+#[cfg(feature = "vendor-nothing-ear")]
+pub mod nothing_ear;
+#[cfg(feature = "vendor-nuphy")]
+pub mod nuphy;
+#[cfg(feature = "vendor-oneplus-buds")]
+pub mod oneplus_buds;
+#[cfg(feature = "vendor-pixel-buds")]
+pub mod pixel_buds;
+#[cfg(feature = "vendor-pulsar")]
+pub mod pulsar;
 #[cfg(feature = "vendor-razer")]
 pub mod razer;
 #[cfg(feature = "vendor-samsung-buds")]
 pub mod samsung_buds;
 #[cfg(feature = "vendor-sony-audio")]
 pub mod sony_audio;
+#[cfg(feature = "vendor-sony-hid")]
+pub mod sony_hid;
+#[cfg(feature = "vendor-soundcore")]
+pub mod soundcore;
 #[cfg(feature = "vendor-steelseries")]
 pub mod steelseries;
 
@@ -75,7 +107,7 @@ pub trait HidVendorDriver: Send + Sync {
     }
 }
 
-/// Async driver for a proprietary Bluetooth device (passive BLE advertisements or RFCOMM).
+/// Async driver for a proprietary Bluetooth device (passive BLE advertisements, RFCOMM, or L2CAP).
 #[cfg(feature = "bluez")]
 pub trait BluetoothVendorDriver: Send + Sync {
     /// Human-readable driver identifier (e.g. `"apple-airpods"`).
@@ -106,6 +138,28 @@ pub fn hid_drivers() -> Vec<Box<dyn HidVendorDriver>> {
         Box::new(corsair::CorsairDriver),
         #[cfg(feature = "vendor-steelseries")]
         Box::new(steelseries::SteelSeriesDriver),
+        #[cfg(feature = "vendor-hyperx")]
+        Box::new(hyperx::HyperXDriver),
+        #[cfg(feature = "vendor-jabra")]
+        Box::new(jabra::JabraDriver),
+        #[cfg(feature = "vendor-epos")]
+        Box::new(epos::EposDriver),
+        #[cfg(feature = "vendor-audeze")]
+        Box::new(audeze::AudezeDriver),
+        #[cfg(feature = "vendor-sony-hid")]
+        Box::new(sony_hid::SonyHidDriver),
+        #[cfg(feature = "vendor-compx")]
+        Box::new(compx::CompXDriver),
+        #[cfg(feature = "vendor-glorious")]
+        Box::new(glorious::GloriousDriver),
+        #[cfg(feature = "vendor-asus-rog")]
+        Box::new(asus_rog::AsusRogDriver),
+        #[cfg(feature = "vendor-endgame-gear")]
+        Box::new(endgame_gear::EndgameGearDriver),
+        #[cfg(feature = "vendor-pulsar")]
+        Box::new(pulsar::PulsarDriver),
+        #[cfg(feature = "vendor-nuphy")]
+        Box::new(nuphy::NuphyDriver),
     ]
 }
 
@@ -122,5 +176,15 @@ pub fn bluetooth_drivers() -> Vec<Box<dyn BluetoothVendorDriver>> {
         Box::new(samsung_buds::SamsungBudsDriver),
         #[cfg(feature = "vendor-bose")]
         Box::new(bose::BoseBmapDriver),
+        #[cfg(feature = "vendor-soundcore")]
+        Box::new(soundcore::SoundcoreDriver),
+        #[cfg(feature = "vendor-nothing-ear")]
+        Box::new(nothing_ear::NothingEarDriver),
+        #[cfg(feature = "vendor-pixel-buds")]
+        Box::new(pixel_buds::PixelBudsDriver),
+        #[cfg(feature = "vendor-oneplus-buds")]
+        Box::new(oneplus_buds::OnePlusBudsDriver),
+        #[cfg(feature = "vendor-huawei-freebuds")]
+        Box::new(huawei_freebuds::HuaweiFreeBudsDriver),
     ]
 }

@@ -39,3 +39,6 @@ Adaptive Liquid Glass battery monitor plasmoid powered by `scintilla` and `Kogic
 - [libs/liquidglass](../libs/liquidglass/README.md): the `Kogical.LiquidGlass` Qt Quick material.
 - [crates/liquidglass](../crates/liquidglass/README.md): the Rust rendering engine
   (`just liquidglass doc` for the API reference).
+- [crates/scintilla](../crates/scintilla/README.md): async connected-device discovery and battery
+  reading ([tested hardware & compatibility](../crates/scintilla/docs/device-compatibility.md),
+  [Hall of Shame](../crates/scintilla/HALL-OF-SHAME.md)).

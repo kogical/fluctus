@@ -5,8 +5,16 @@
 
 #[cfg(feature = "bluez")]
 pub mod bluez;
+#[cfg(feature = "gsconnect")]
+pub mod gsconnect;
 #[cfg(feature = "hidraw")]
 pub mod hidraw;
+#[cfg(feature = "kdeconnect")]
+pub mod kdeconnect;
+#[cfg(feature = "l2cap")]
+pub mod l2cap;
+#[cfg(feature = "nut")]
+pub mod nut;
 #[cfg(feature = "rfcomm")]
 pub mod rfcomm;
 #[cfg(feature = "sysfs")]
