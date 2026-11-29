@@ -3,6 +3,8 @@
 
 #include "FluctusGlass/GlassMaterialWidget.hpp"
 
+#include <QAbstractButton>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QFormLayout>
@@ -10,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QSizePolicy>
 #include <QSlider>
 #include <QVBoxLayout>
 
@@ -20,6 +23,19 @@ namespace fluctus::glass {
 
 namespace {
 
+struct MaterialPresetEntry {
+    const char *id;
+    const char *label;
+};
+
+constexpr MaterialPresetEntry kMaterialPresets[] = {
+    {"default", "Default"},
+    {"light", "Light"},
+    {"medium", "Medium"},
+    {"full", "Full"},
+    {"crystal", "Crystal"},
+};
+
 int pct(qreal v) {
     return static_cast<int>(std::lround(v * 100.0));
 }
@@ -28,12 +44,69 @@ int px(qreal v) {
     return static_cast<int>(std::lround(v));
 }
 
+GlassParameters parametersForPreset(QStringView presetId) {
+    if (presetId == u"default") {
+        return GlassParameters::globalFallback();
+    }
+    return GlassParameters::preset(presetId);
+}
+
+bool matchesVisibleParameters(const GlassParameters &a, const GlassParameters &b) {
+    const bool aPointer = a.pointerLight > 0.001 || a.pointerBulge > 0.001;
+    const bool bPointer = b.pointerLight > 0.001 || b.pointerBulge > 0.001;
+    QColor aTint = a.tint;
+    aTint.setAlphaF(1.0F);
+    QColor bTint = b.tint;
+    bTint.setAlphaF(1.0F);
+    return std::clamp(pct(a.intensity), 0, 200) == std::clamp(pct(b.intensity), 0, 200)
+        && std::clamp(px(a.refraction), 0, 128) == std::clamp(px(b.refraction), 0, 128)
+        && std::clamp(px(a.bezel), 0, 128) == std::clamp(px(b.bezel), 0, 128)
+        && std::clamp(pct(a.magnify), 0, 30) == std::clamp(pct(b.magnify), 0, 30)
+        && std::clamp(pct(a.dispersion), 0, 100) == std::clamp(pct(b.dispersion), 0, 100)
+        && std::clamp(pct(a.frost), 0, 100) == std::clamp(pct(b.frost), 0, 100)
+        && std::clamp(pct(a.saturation), 0, 300) == std::clamp(pct(b.saturation), 0, 300)
+        && std::clamp(pct(a.brightness), 50, 200) == std::clamp(pct(b.brightness), 50, 200)
+        && aTint == bTint
+        && std::clamp(pct(a.tint.alphaF()), 0, 100) == std::clamp(pct(b.tint.alphaF()), 0, 100)
+        && std::clamp(pct(a.highlight), 0, 200) == std::clamp(pct(b.highlight), 0, 200)
+        && std::clamp(pct(a.edgeShade), 0, 100) == std::clamp(pct(b.edgeShade), 0, 100)
+        && std::clamp(pct(a.sheen), 0, 100) == std::clamp(pct(b.sheen), 0, 100)
+        && aPointer == bPointer
+        && (!aPointer || std::clamp(px(a.pointerBulge), 0, 32) == std::clamp(px(b.pointerBulge), 0, 32));
+}
+
 } // namespace
 
 GlassMaterialWidget::GlassMaterialWidget(QWidget *parent)
     : QWidget(parent) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+
+    m_presetGroup = new QGroupBox(tr("Preset"), this);
+    auto *presetRow = new QHBoxLayout(m_presetGroup);
+    m_presetButtons = new QButtonGroup(this);
+    m_presetButtons->setExclusive(true);
+
+    int presetIndex = 0;
+    for (const MaterialPresetEntry &entry : kMaterialPresets) {
+        auto *button = new QPushButton(tr(entry.label), m_presetGroup);
+        button->setCheckable(true);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setProperty("presetId", QString::fromLatin1(entry.id));
+        m_presetButtons->addButton(button, presetIndex++);
+        presetRow->addWidget(button);
+    }
+
+    connect(m_presetButtons, &QButtonGroup::idClicked, this, [this](int id) {
+        if (m_updating) {
+            return;
+        }
+        if (QAbstractButton *btn = m_presetButtons->button(id)) {
+            applyPreset(btn->property("presetId").toString());
+        }
+    });
+    m_presetGroup->setVisible(false);
+    layout->addWidget(m_presetGroup);
 
     m_materialGroup = new QGroupBox(tr("Material"), this);
     auto *materialForm = new QFormLayout(m_materialGroup);
@@ -137,6 +210,7 @@ void GlassMaterialWidget::setParameters(const GlassParameters &parameters) {
     m_pointerBulge.readout->setEnabled(pointerOn);
     m_pointerBulge.slider->setValue(std::clamp(px(parameters.pointerBulge), 0, 32));
 
+    updatePresetSelection();
     m_updating = false;
 }
 
@@ -162,12 +236,43 @@ GlassParameters GlassMaterialWidget::parameters() const {
     return m;
 }
 
+void GlassMaterialWidget::setPresetsVisible(bool visible) {
+    m_presetGroup->setVisible(visible);
+    if (visible) {
+        updatePresetSelection();
+    }
+}
+
+bool GlassMaterialWidget::presetsVisible() const {
+    return !m_presetGroup->isHidden();
+}
+
+void GlassMaterialWidget::setPresetGroupTitle(const QString &title) {
+    m_presetGroup->setTitle(title);
+}
+
 void GlassMaterialWidget::setMaterialGroupTitle(const QString &title) {
     m_materialGroup->setTitle(title);
 }
 
 void GlassMaterialWidget::setPointerGroupTitle(const QString &title) {
     m_pointerGroup->setTitle(title);
+}
+
+void GlassMaterialWidget::applyPreset(const QString &presetId) {
+    setParameters(parametersForPreset(presetId));
+    Q_EMIT parametersChanged(parameters());
+}
+
+QString GlassMaterialWidget::activePreset() const {
+    const GlassParameters current = parameters();
+    for (const MaterialPresetEntry &entry : kMaterialPresets) {
+        const QString id = QString::fromLatin1(entry.id);
+        if (matchesVisibleParameters(current, parametersForPreset(id))) {
+            return id;
+        }
+    }
+    return {};
 }
 
 void GlassMaterialWidget::updateTintButton() {
@@ -180,8 +285,28 @@ void GlassMaterialWidget::updateTintButton() {
         .arg(m_tintColor.name(QColor::HexRgb), textColor));
 }
 
+void GlassMaterialWidget::updatePresetSelection() {
+    const QString active = activePreset();
+    bool matched = false;
+    for (QAbstractButton *btn : m_presetButtons->buttons()) {
+        if (!active.isEmpty() && btn->property("presetId").toString() == active) {
+            btn->setChecked(true);
+            matched = true;
+            break;
+        }
+    }
+    if (!matched) {
+        m_presetButtons->setExclusive(false);
+        for (QAbstractButton *btn : m_presetButtons->buttons()) {
+            btn->setChecked(false);
+        }
+        m_presetButtons->setExclusive(true);
+    }
+}
+
 void GlassMaterialWidget::emitIfInteractive() {
     if (!m_updating) {
+        updatePresetSelection();
         Q_EMIT parametersChanged(parameters());
     }
 }

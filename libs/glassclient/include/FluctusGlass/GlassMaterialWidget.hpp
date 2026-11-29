@@ -10,6 +10,7 @@
 #include <QColor>
 #include <QWidget>
 
+class QButtonGroup;
 class QCheckBox;
 class QFormLayout;
 class QGroupBox;
@@ -29,8 +30,14 @@ public:
     void setParameters(const GlassParameters &parameters);
     [[nodiscard]] GlassParameters parameters() const;
 
+    void setPresetsVisible(bool visible);
+    [[nodiscard]] bool presetsVisible() const;
+    void setPresetGroupTitle(const QString &title);
     void setMaterialGroupTitle(const QString &title);
     void setPointerGroupTitle(const QString &title);
+
+    void applyPreset(const QString &presetId);
+    [[nodiscard]] QString activePreset() const;
 
 Q_SIGNALS:
     void parametersChanged(const fluctus::glass::GlassParameters &parameters);
@@ -43,9 +50,12 @@ private:
 
     SliderRow addSliderRow(QFormLayout *form, const QString &label, int min, int max, const QString &suffix);
     void updateTintButton();
+    void updatePresetSelection();
     void emitIfInteractive();
 
     GlassParameters m_base;
+    QGroupBox *m_presetGroup{nullptr};
+    QButtonGroup *m_presetButtons{nullptr};
     QGroupBox *m_materialGroup{nullptr};
     QGroupBox *m_pointerGroup{nullptr};
 
