@@ -7,10 +7,21 @@
 
 use core::ffi::{c_char, c_void};
 
+#[cfg(feature = "gl")]
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
 use crate::core::{
-    expand_for_iterations, kawase_for_strength, strength_for_frost, LgMaterial, LgRenderParams,
-    LgStatus,
+    expand_for_iterations, kawase_for_strength, strength_for_frost, LgKawaseStep, LgMaterial,
 };
+#[cfg(feature = "gl")]
+use crate::core::{LgRenderParams, LgStatus};
+
+/// Runs `f`, turning a Rust panic into `LgStatus::Internal`: unwinding across `extern "C"` would
+/// abort the host process (for KWin, the whole session).
+#[cfg(feature = "gl")]
+fn guarded(f: impl FnOnce() -> LgStatus) -> LgStatus {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or(LgStatus::Internal)
+}
 
 /// Opaque handle to a zero-copy OpenGL / OpenGL ES Liquid Glass renderer.
 #[repr(C)]
@@ -65,6 +76,26 @@ pub extern "C" fn lg_kawase_expand_for_frost(frost: f32, scale: f32) -> u32 {
     expand_for_iterations(step.iterations)
 }
 
+/// Maps `frost` (`0..1`) to a KWin blur strength (`0` = sharp, `1..=15`).
+#[unsafe(no_mangle)]
+pub extern "C" fn lg_strength_for_frost(frost: f32) -> u32 {
+    strength_for_frost(frost)
+}
+
+/// Resolves a KWin blur strength (`0..=15`) at a HiDPI `scale` into Dual Kawase iterations + offset
+/// (KWin Blur's own table; `strength == 0` gives zero iterations).
+#[unsafe(no_mangle)]
+pub extern "C" fn lg_kawase_for_strength(strength: u32, scale: f32) -> LgKawaseStep {
+    let step = kawase_for_strength(strength, scale);
+    LgKawaseStep { iterations: step.iterations as u32, offset: step.offset }
+}
+
+/// Minimum backdrop expansion (device px) that `iterations` Dual Kawase passes sample beyond a rect.
+#[unsafe(no_mangle)]
+pub extern "C" fn lg_kawase_expand_for_iterations(iterations: u32) -> u32 {
+    expand_for_iterations(iterations as usize)
+}
+
 /// Creates a zero-copy OpenGL / GLES Liquid Glass renderer on the currently active GL context.
 ///
 /// # Safety
@@ -87,23 +118,24 @@ pub unsafe extern "C" fn lg_gl_create(
         return LgStatus::NullPointer;
     };
 
-    let res = unsafe {
-        crate::gl_backend::GlRenderer::new(|symbol: &str| {
-            let Ok(cstr) = CString::new(symbol) else {
-                return core::ptr::null();
-            };
-            loader_fn(cstr.as_ptr(), user_data)
-        })
-    };
-
-    match res {
-        Ok(renderer) => {
-            let boxed = Box::new(renderer);
-            unsafe { *out_renderer = Box::into_raw(boxed).cast::<LgGlRenderer>() };
-            LgStatus::Ok
+    guarded(|| {
+        let res = unsafe {
+            crate::gl_backend::GlRenderer::new(|symbol: &str| {
+                let Ok(cstr) = CString::new(symbol) else {
+                    return core::ptr::null();
+                };
+                loader_fn(cstr.as_ptr(), user_data)
+            })
+        };
+        match res {
+            Ok(renderer) => {
+                let boxed = Box::new(renderer);
+                unsafe { *out_renderer = Box::into_raw(boxed).cast::<LgGlRenderer>() };
+                LgStatus::Ok
+            }
+            Err(status) => status,
         }
-        Err(status) => status,
-    }
+    })
 }
 
 /// Renders one frame of Liquid Glass shapes from a borrowed backdrop texture into a borrowed target FBO.
@@ -123,7 +155,7 @@ pub unsafe extern "C" fn lg_gl_render(
     }
     let r = unsafe { &mut *renderer.cast::<crate::gl_backend::GlRenderer>() };
     let p = unsafe { &*params };
-    unsafe { r.render(p) }
+    guarded(|| unsafe { r.render(p) })
 }
 
 /// Releases pooled internal scratch blur textures/FBOs without destroying compiled shaders.
@@ -137,7 +169,10 @@ pub unsafe extern "C" fn lg_gl_invalidate_caches(renderer: *mut LgGlRenderer) {
         return;
     }
     let r = unsafe { &mut *renderer.cast::<crate::gl_backend::GlRenderer>() };
-    unsafe { r.invalidate_caches() };
+    let _ = guarded(|| {
+        unsafe { r.invalidate_caches() };
+        LgStatus::Ok
+    });
 }
 
 /// Destroys all owned GL resources and frees the renderer handle.
@@ -152,5 +187,8 @@ pub unsafe extern "C" fn lg_gl_destroy(renderer: *mut LgGlRenderer) {
         return;
     }
     let boxed = unsafe { Box::from_raw(renderer.cast::<crate::gl_backend::GlRenderer>()) };
-    unsafe { boxed.destroy() };
+    let _ = guarded(|| {
+        unsafe { boxed.destroy() };
+        LgStatus::Ok
+    });
 }

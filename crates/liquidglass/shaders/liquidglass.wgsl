@@ -23,7 +23,7 @@ struct GlassUniforms {
     inner_border: vec4<f32>,   // straight-alpha RGBA
     outer_border: vec4<f32>,   // straight-alpha RGBA
     shadow_color: vec4<f32>,   // straight-alpha RGBA
-    tex_and_blur: vec4<f32>,   // (tex_w, tex_h, blur_half_x, blur_half_y)
+    tex_and_blur: vec4<f32>,   // (tex_w, tex_h, blur_half_x, blur_half_y); blur half-pixels unused since the full-res upsample
     optics_a: vec4<f32>,       // (radius, bezel, refraction, dispersion)
     optics_b: vec4<f32>,       // (magnify, edge_bend, saturation, brightness)
     rim_params: vec4<f32>,     // (rim_light, rim_width, light_dir_x, light_dir_y)
@@ -136,21 +136,15 @@ fn to_uv(p: vec2<f32>) -> vec2<f32> {
     return clamp(uv, u.uv_clamp.xy, u.uv_clamp.zw);
 }
 
+// The host's blur chain ends with a full-resolution Kawase upsample, so the blurred backdrop is a
+// single tap here (the 5 dispersion samples used to re-run the 8-tap upsample each). Every lookup uses
+// level 0 explicitly: they sit in non-uniform control flow, where implicit derivatives are undefined.
 fn sample_backdrop_blur(p: vec2<f32>) -> vec4<f32> {
     let uv = to_uv(p);
     if (u.pointer_b.w < 0.5) {
-        return textureSample(sharp_tex, sharp_samp, uv);
+        return textureSampleLevel(sharp_tex, sharp_samp, uv, 0.0);
     }
-    let h = u.tex_and_blur.zw * u.misc.x;
-    var sum = textureSample(blur_tex, blur_samp, uv + vec2<f32>(-h.x * 2.0, 0.0));
-    sum += textureSample(blur_tex, blur_samp, uv + vec2<f32>(-h.x, h.y)) * 2.0;
-    sum += textureSample(blur_tex, blur_samp, uv + vec2<f32>(0.0, h.y * 2.0));
-    sum += textureSample(blur_tex, blur_samp, uv + vec2<f32>(h.x, h.y)) * 2.0;
-    sum += textureSample(blur_tex, blur_samp, uv + vec2<f32>(h.x * 2.0, 0.0));
-    sum += textureSample(blur_tex, blur_samp, uv + vec2<f32>(h.x, -h.y)) * 2.0;
-    sum += textureSample(blur_tex, blur_samp, uv + vec2<f32>(0.0, -h.y * 2.0));
-    sum += textureSample(blur_tex, blur_samp, uv + vec2<f32>(-h.x, -h.y)) * 2.0;
-    return sum / 12.0;
+    return textureSampleLevel(blur_tex, blur_samp, uv, 0.0);
 }
 
 fn sample_backdrop(p: vec2<f32>, clarity: f32) -> vec4<f32> {
@@ -158,7 +152,7 @@ fn sample_backdrop(p: vec2<f32>, clarity: f32) -> vec4<f32> {
     if (u.pointer_b.w < 0.5 || clarity <= 0.001) {
         return blurred;
     }
-    let sharp = textureSample(sharp_tex, sharp_samp, to_uv(p));
+    let sharp = textureSampleLevel(sharp_tex, sharp_samp, to_uv(p), 0.0);
     return mix(blurred, sharp, clarity);
 }
 

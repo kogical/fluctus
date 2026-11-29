@@ -5,6 +5,8 @@
 
 #include "FluctusGlass/GlassProtocol.hpp"
 
+#include <liquidglass.h>
+
 #include <QVariantList>
 
 #include <algorithm>
@@ -239,18 +241,25 @@ Material Material::scaled() const {
     return m;
 }
 
+// The margins come from the renderer itself (crates/liquidglass), so the capture and draw bounds can
+// never drift from what its shader samples and draws.
 qreal Material::sampleMargin() const {
-    // Two-zone bezel refraction (including outer lip fold), dispersion spread, and pointer bulge
-    // can all sample outside the shape silhouette.
-    return std::ceil(refraction * (1.75 + 0.70 * edgeBend) * (1.0 + dispersion) + pointerBulge * 1.5 + 8.0);
+    LgMaterial m = lg_material_default();
+    m.refraction = static_cast<float>(refraction);
+    m.edge_bend = static_cast<float>(edgeBend);
+    m.dispersion = static_cast<float>(dispersion);
+    m.pointer_bulge = static_cast<float>(pointerBulge);
+    return lg_material_sample_margin(&m);
 }
 
 qreal Material::drawMargin() const {
-    qreal margin = borderWidth + 2.0;
-    if (shadowColor.alphaF() > 0.001F) {
-        margin = std::max(margin, shadowBlur + std::max(std::abs(shadowOffsetX), std::abs(shadowOffsetY)));
-    }
-    return std::ceil(margin);
+    LgMaterial m = lg_material_default();
+    m.border_width = static_cast<float>(borderWidth);
+    m.shadow_color.a = shadowColor.alphaF();
+    m.shadow_blur = static_cast<float>(shadowBlur);
+    m.shadow_offset_x = static_cast<float>(shadowOffsetX);
+    m.shadow_offset_y = static_cast<float>(shadowOffsetY);
+    return lg_material_draw_margin(&m);
 }
 
 bool Material::reactsToPointer() const {

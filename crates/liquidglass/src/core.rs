@@ -39,6 +39,8 @@ pub enum LgStatus {
     GlCompileError = 3,
     GlFramebufferError = 4,
     Unsupported = 5,
+    /// The renderer hit an internal error (a Rust panic caught at the FFI boundary).
+    Internal = 6,
 }
 
 /// Straight-alpha RGBA color in the output color space (SDR `0..1`, or HDR linear/mapped).
@@ -423,6 +425,14 @@ pub struct LgRenderParams {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KawaseStep {
     pub iterations: usize,
+    pub offset: f32,
+}
+
+/// C ABI form of [`KawaseStep`]: Dual Kawase iteration count and sample offset.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LgKawaseStep {
+    pub iterations: u32,
     pub offset: f32,
 }
 

@@ -64,71 +64,42 @@ constexpr std::chrono::milliseconds kPointerFade{140};
 constexpr qreal kPointerHitMargin = 24.0;
 constexpr qreal kShapeInsetLimit = 64.0;
 
-/// KWin blur's strength table (1..15 → Dual Kawase iterations + offset) and the minimum
-/// expansion each iteration needs so it never samples past the captured backdrop.
+/// KWin Blur's strength table (strength 1..15 -> Dual Kawase iterations + offset) and the minimum
+/// expansion each iteration needs, from the renderer (crates/liquidglass) so both sides agree.
 struct KawaseStep {
     std::size_t iterations;
     float offset;
 };
-struct KawaseLevel {
-    float minOffset;
-    float maxOffset;
-    int expandSize;
-};
-constexpr std::array<KawaseLevel, 4> kKawaseLevels{{
-    {1.0F, 2.0F, 10},
-    {2.0F, 3.0F, 20},
-    {2.0F, 5.0F, 50},
-    {3.0F, 8.0F, 150},
-}};
 
-const std::vector<KawaseStep> &kawaseSteps() {
-    static const std::vector<KawaseStep> steps = [] {
-        std::vector<KawaseStep> out;
-        constexpr int kSteps = 15;
-        float sum = 0.0F;
-        for (const KawaseLevel &level : kKawaseLevels) {
-            sum += level.maxOffset - level.minOffset;
-        }
-        int remaining = kSteps;
-        for (std::size_t i = 0; i < kKawaseLevels.size(); ++i) {
-            const float span = kKawaseLevels[i].maxOffset - kKawaseLevels[i].minOffset;
-            int count = static_cast<int>(std::ceil(span / sum * static_cast<float>(kSteps)));
-            remaining -= count;
-            if (remaining < 0) {
-                count += remaining;
-            }
-            for (int j = 1; j <= count; ++j) {
-                out.push_back({i + 1, kKawaseLevels[i].minOffset + span / static_cast<float>(count) * static_cast<float>(j)});
-            }
-        }
-        return out;
-    }();
-    return steps;
-}
-
-/// strength 1..15 (KWin units). Device-resolution captures need one more iteration on HiDPI
-/// to blur as far as KWin's logical-resolution blur does.
+/// strength 1..15 (KWin units; 0 = no blur). Device-resolution captures get one more iteration on
+/// HiDPI to blur as far as KWin's logical-resolution blur does.
 KawaseStep kawaseForStrength(int strength, qreal scale) {
-    const auto &steps = kawaseSteps();
-    KawaseStep step = steps[static_cast<std::size_t>(std::clamp(strength, 1, static_cast<int>(steps.size())) - 1)];
-    if (scale >= 1.5 && step.iterations < kKawaseLevels.size()) {
-        ++step.iterations;
-    }
-    return step;
+    const LgKawaseStep step = lg_kawase_for_strength(static_cast<uint32_t>(std::max(strength, 0)), static_cast<float>(scale));
+    return {.iterations = step.iterations, .offset = step.offset};
 }
 
-/// Frost 0..1 → KWin strength (0 = sharp, no blur). Eased so the light frost of Liquid Glass
-/// (~0.15) stays a soft veil while Frosted / Acrylic (0.75+) reach stock blur strength.
+/// Frost 0..1 -> KWin strength (0 = sharp, no blur), eased so the light frost of Liquid Glass stays
+/// a soft veil while Frosted / Acrylic (0.75+) reach stock blur strength.
 int strengthForFrost(qreal frost) {
-    if (frost < 0.01) {
-        return 0;
-    }
-    return std::clamp(static_cast<int>(std::lround(15.0 * std::pow(frost, 1.5))), 1, 15);
+    return static_cast<int>(lg_strength_for_frost(static_cast<float>(frost)));
 }
 
 int expandForIterations(std::size_t iterations) {
-    return iterations == 0 ? 0 : kKawaseLevels[std::min(iterations, kKawaseLevels.size()) - 1].expandSize;
+    return static_cast<int>(lg_kawase_expand_for_iterations(static_cast<uint32_t>(iterations)));
+}
+
+/// Capture slack: grow the captured area by this fraction per side (at least kCaptureSlackMin
+/// logical px) so it can follow a growing or moving shape for a while without reallocating.
+constexpr qreal kCaptureSlack = 0.125;
+constexpr qreal kCaptureSlackMin = 32.0;
+/// A capture this many times larger than needed is reallocated smaller.
+constexpr qreal kCaptureMaxOversize = 2.5;
+/// Capture textures of windows not drawn for this long are freed.
+constexpr std::chrono::seconds kRenderDataIdle{5};
+
+bool isAppWindow(const EffectWindow *w) {
+    return !(w->isDock() || w->isMenu() || w->isPopupMenu() || w->isDropdownMenu() || w->isTooltip()
+        || w->isPopupWindow() || w->isNotification() || w->isCriticalNotification() || w->isOnScreenDisplay());
 }
 
 QMatrix4x4 saturationMatrix(qreal saturation) {
@@ -390,6 +361,7 @@ void GlassEffect::reconfigure(ReconfigureFlags) {
     m_menuRadius = config->menuRadius();
     m_panelRadius = config->panelRadius();
     m_pointerEffects = config->pointerEffects();
+    m_pointerEffectsOnWindows = config->pointerEffectsOnWindows();
 
     Material m;
     m.refraction = config->refraction();
@@ -451,9 +423,13 @@ void GlassEffect::slotWindowAdded(EffectWindow *w) {
     if (QWindow *internal = w->internalWindow()) {
         internal->installEventFilter(this);
     }
-    // Refraction samples beyond our own window: changes there must repaint the glass too.
+    // Refraction samples beyond our own window: changes there must repaint the glass too. The
+    // signal carries no region, so only note the window; refreshBackdrops() checks what it really
+    // repainted once the frame's damage is known.
     connections.push_back(connect(w, &EffectWindow::windowDamaged, this, [this, w]() {
-        backdropChanged(w);
+        if (!m_windows.empty()) {
+            m_damagedWindows[w] = ++m_damageSerial;
+        }
     }));
     auto watchDecoration = [this, w, &connections]() {
         if (KDecoration3::Decoration *decoration = w->decoration()) {
@@ -490,6 +466,7 @@ void GlassEffect::slotWindowDeleted(EffectWindow *w) {
         m_windowConnections.erase(it);
     }
     const QUuid id = w->internalId();
+    m_damagedWindows.erase(w);
     releaseWindow(w);
     backdropChanged(w);
     m_service.unbindWindow(id);
@@ -504,6 +481,7 @@ void GlassEffect::slotViewRemoved(RenderView *view) {
     for (auto &[window, state] : m_windows) {
         state.render.erase(view);
     }
+    m_viewDamageSerial.erase(view);
 }
 
 bool GlassEffect::eventFilter(QObject *watched, QEvent *event) {
@@ -647,6 +625,7 @@ void GlassEffect::rebuildShapes(EffectWindow *w, WindowState &state) {
     const QRectF oldBounds = state.effectBounds;
     state.shapes.clear();
     state.plainRects.clear();
+    state.lgMaterials.clear();
 
     const RegionF content = blurRegion(w, state);
     std::vector<QRectF> contentRects;
@@ -723,12 +702,19 @@ void GlassEffect::rebuildShapes(EffectWindow *w, WindowState &state) {
         }
     }
 
-    // Global mode: every remaining blur island becomes glass.
+    // Global mode: every remaining blur island becomes glass. The pointer response redraws the
+    // whole shape on every pointer move, so by default it is kept to docks, panels, menus and
+    // notifications rather than (often large) application windows.
+    Material globalMaterial = m_globalMaterial;
+    if (!m_pointerEffectsOnWindows && isAppWindow(w)) {
+        globalMaterial.pointerLight = 0.0;
+        globalMaterial.pointerBulge = 0.0;
+    }
     if (state.global || state.forced) {
         for (std::size_t i = 0; i < islands.size(); ++i) {
             if (!claimed[i]) {
                 claimed[i] = true;
-                addShape(islands[i].rect, globalRadius(w, islands[i]), m_globalMaterial);
+                addShape(islands[i].rect, globalRadius(w, islands[i]), globalMaterial);
             }
         }
     }
@@ -736,7 +722,7 @@ void GlassEffect::rebuildShapes(EffectWindow *w, WindowState &state) {
     // Decoration blur.
     if (state.frame.has_value() && !state.frame->isEmpty()) {
         if ((state.global || state.forced) && m_globalDecorations) {
-            Material material = m_globalMaterial;
+            Material material = globalMaterial;
             material.pointerBulge = 0.0;
             std::vector<QRectF> frameRects;
             for (const RectF &rect : state.frame->rects()) {
@@ -973,7 +959,77 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data) {
 
 bool GlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) {
     m_frameDamage = deviceRegion;
-    return effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    const bool painted = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    refreshBackdrops(viewport, deviceRegion);
+    return painted;
+}
+
+void GlassEffect::refreshBackdrops(const RenderViewport &viewport, const Region &deviceRegion) {
+    quint64 &seen = m_viewDamageSerial[m_currentView];
+    const quint64 since = seen;
+    seen = m_damageSerial;
+    if (m_windows.empty() || m_damagedWindows.empty()) {
+        m_damagedWindows.clear();
+        return;
+    }
+
+    // What this output really repainted, in logical px. A window's damage signal says nothing about
+    // where it changed, so a blinking cursor at the far end of a maximized window used to repaint
+    // every glass surface whose margin the window overlaps. The glass is redrawn on the next frame:
+    // one frame of lag on content seen only through the refraction margin.
+    const Region damage = deviceRegion == Region::infinite()
+        ? Region(viewport.renderRect().roundedOut())
+        : viewport.mapFromDeviceCoordinatesAligned(deviceRegion);
+    for (const auto &[other, serial] : m_damagedWindows) {
+        if (serial <= since) {
+            continue;
+        }
+        const Region changed = damage & other->expandedGeometry().roundedOut();
+        if (changed.isEmpty()) {
+            continue;
+        }
+        for (auto &[w, state] : m_windows) {
+            if (w == other || state.sampleBounds.isEmpty()) {
+                continue;
+            }
+            // Only the margin beyond our own window: inside it KWin repaints us anyway.
+            const Rect sample = toRectF(state.sampleBounds.translated(w->pos())).roundedOut();
+            const Region margin = Region(sample) - w->frameGeometry().roundedIn();
+            if (changed.intersects(margin)) {
+                repaintShapes(w, state);
+            }
+        }
+    }
+
+    // Forget damage every view has seen.
+    quint64 oldest = m_damageSerial;
+    for (const auto &[view, serial] : m_viewDamageSerial) {
+        oldest = std::min(oldest, serial);
+    }
+    std::erase_if(m_damagedWindows, [oldest](const auto &entry) {
+        return entry.second <= oldest;
+    });
+}
+
+void GlassEffect::releaseIdleRenderData() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - m_lastIdleSweep < std::chrono::seconds(1)) {
+        return;
+    }
+    m_lastIdleSweep = now;
+    bool current = false;
+    for (auto &[w, state] : m_windows) {
+        std::erase_if(state.render, [&](auto &entry) {
+            if (now - entry.second.lastUsed < kRenderDataIdle) {
+                return false;
+            }
+            if (!current) {
+                effects->makeOpenGLContextCurrent(); // the textures are deleted below
+                current = true;
+            }
+            return true;
+        });
+    }
 }
 
 void GlassEffect::backdropChanged(EffectWindow *other, const QRectF &extraArea) {
@@ -1007,6 +1063,7 @@ void GlassEffect::postPaintScreen() {
         // Idle: forget the clock so the next fade starts from a fresh timestamp.
         m_lastFrame = {};
     }
+    releaseIdleRenderData();
     effects->postPaintScreen();
 }
 
@@ -1036,28 +1093,52 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
-bool GlassEffect::ensureCapture(RenderData &data, const QSize &size, unsigned int format) {
-    if (data.capture && data.capture->size() == size && data.capture->internalFormat() == format) {
+bool GlassEffect::ensureCapture(RenderData &data, const Rect &rect, const Rect &scaledRect, unsigned int format, Region &uncached) {
+    const QSize size(scaledRect.width(), scaledRect.height());
+    if (data.capture && data.captureRect == rect && data.capture->size() == size && data.capture->internalFormat() == format) {
+        uncached = Region();
         return true;
     }
-    data.plain = {};
-    data.captureFramebuffer.reset();
-    data.capture = GLTexture::allocate(format, size);
-    if (!data.capture) {
+    auto capture = GLTexture::allocate(format, size);
+    if (!capture) {
         return false;
     }
-    data.capture->setFilter(GL_LINEAR);
-    data.capture->setWrapMode(GL_CLAMP_TO_EDGE);
-    data.captureFramebuffer = std::make_unique<GLFramebuffer>(data.capture.get());
-    if (!data.captureFramebuffer->valid()) {
-        data.captureFramebuffer.reset();
-        data.capture.reset();
+    capture->setFilter(GL_LINEAR);
+    capture->setWrapMode(GL_CLAMP_TO_EDGE);
+    auto framebuffer = std::make_unique<GLFramebuffer>(capture.get());
+    if (!framebuffer->valid()) {
         return false;
     }
-    EglContext::currentContext()->pushFramebuffer(data.captureFramebuffer.get());
+    EglContext::currentContext()->pushFramebuffer(framebuffer.get());
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
     EglContext::currentContext()->popFramebuffer();
+
+    // The capture is registered to the screen, so whatever the old one held where the two overlap is
+    // still the backdrop there: carry it over instead of starting from transparent black.
+    uncached = Region(rect);
+    if (data.captureFramebuffer && data.capture && data.capture->internalFormat() == format) {
+        const Rect overlap = data.captureRect.intersected(rect);
+        const qreal sx = static_cast<qreal>(data.capture->width()) / std::max(1, data.captureRect.width());
+        const qreal sy = static_cast<qreal>(data.capture->height()) / std::max(1, data.captureRect.height());
+        const qreal dx = static_cast<qreal>(size.width()) / std::max(1, rect.width());
+        const qreal dy = static_cast<qreal>(size.height()) / std::max(1, rect.height());
+        if (!overlap.isEmpty() && qFuzzyCompare(sx, dx) && qFuzzyCompare(sy, dy)) {
+            const Rect source = RectF((overlap.x() - data.captureRect.x()) * sx, (overlap.y() - data.captureRect.y()) * sy,
+                overlap.width() * sx, overlap.height() * sy).rounded();
+            const Rect destination = RectF((overlap.x() - rect.x()) * dx, (overlap.y() - rect.y()) * dy,
+                overlap.width() * dx, overlap.height() * dy).rounded();
+            GLFramebuffer::pushFramebuffer(data.captureFramebuffer.get());
+            framebuffer->blitFromFramebuffer(source, destination, GL_NEAREST);
+            GLFramebuffer::popFramebuffer();
+            uncached = uncached - overlap;
+        }
+    }
+
+    data.plain = {};
+    data.captureFramebuffer = std::move(framebuffer);
+    data.capture = std::move(capture);
+    data.captureRect = rect;
     return true;
 }
 
@@ -1153,10 +1234,29 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
         const QRectF grown = rect.translated(origin).adjusted(-margin, -margin, margin, margin);
         wanted = wanted.isNull() ? grown : wanted.united(grown);
     }
-    // Capture beyond our window too (deep refraction); backdropChanged() keeps that area fresh.
-    const Rect captureRect = toRectF(wanted.intersected(toQRectF(viewport.renderRect()))).roundedOut();
-    if (captureRect.isEmpty()) {
+    // Capture beyond our window too (deep refraction); refreshBackdrops() keeps that area fresh.
+    const RectF renderRect = viewport.renderRect();
+    const Rect needed = toRectF(wanted.intersected(toQRectF(renderRect))).roundedOut();
+    if (needed.isEmpty()) {
         return false;
+    }
+    RenderData &rd = state.render[m_currentView];
+    rd.lastUsed = std::chrono::steady_clock::now();
+    // Keep the current capture while it still covers what the shaders need and is not much larger:
+    // a growing dock pill or a moving window then reuses its textures instead of reallocating them
+    // (and the Rust blur chain sized from them) on every frame.
+    Rect captureRect = rd.captureRect;
+    const auto area = [](const Rect &r) {
+        return static_cast<qreal>(r.width()) * static_cast<qreal>(r.height());
+    };
+    if (!rd.capture || !captureRect.contains(needed) || !renderRect.contains(RectF(captureRect))
+        || area(captureRect) > kCaptureMaxOversize * area(needed)) {
+        const qreal mx = std::max(kCaptureSlackMin, needed.width() * kCaptureSlack);
+        const qreal my = std::max(kCaptureSlackMin, needed.height() * kCaptureSlack);
+        captureRect = RectF(needed.x() - mx, needed.y() - my, needed.width() + 2 * mx, needed.height() + 2 * my)
+                          .intersected(renderRect)
+                          .roundedIn();
+        captureRect = captureRect.united(needed); // roundedIn() must never cut into what is needed
     }
     const Rect scaledCapture = captureRect.scaled(scale).rounded();
     const Rect deviceCapture = viewport.mapToDeviceCoordinates(RectF(captureRect)).rounded();
@@ -1167,7 +1267,8 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
 
     // Paint-region clip in capture-local device px (same convention as KWin's blur).
     const bool infinite = deviceRegion == Region::infinite();
-    std::vector<RectF> clips;
+    std::vector<RectF> &clips = m_scratchDeviceClips;
+    clips.clear();
     if (!infinite) {
         for (const Rect &clip : deviceRegion.rects()) {
             const RectF local = RectF(clip).translated(-deviceCapture.x(), -deviceCapture.y());
@@ -1184,8 +1285,8 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     if (renderTarget.texture()) {
         format = renderTarget.texture()->internalFormat();
     }
-    RenderData &rd = state.render[m_currentView];
-    if (!ensureCapture(rd, texSize, format)
+    Region uncached;
+    if (!ensureCapture(rd, captureRect, scaledCapture, format, uncached)
         || !ensureChain(rd.plain, texSize, state.plainRects.empty() ? 0 : plainStep.iterations, format)) {
         qCWarning(FLUCTUS_GLASS) << "Failed to allocate offscreen textures";
         state.render.erase(m_currentView);
@@ -1194,11 +1295,21 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
 
     // Fetch the backdrop behind us. Everything repainted this frame (not just our own paint
     // region) already holds the windows below us; the rest of the capture is the cache from
-    // earlier frames, kept fresh by BackgroundEffectItem (inside the window) and backdropChanged().
-    const Region dirty = viewport.mapFromDeviceCoordinatesContained(m_frameDamage) & captureRect;
+    // earlier frames, kept fresh by BackgroundEffectItem (inside the window) and refreshBackdrops().
+    const Region frameDirty = viewport.mapFromDeviceCoordinatesContained(m_frameDamage);
+    const Region dirty = frameDirty & captureRect;
     for (const Rect &dirtyRect : dirty.rects()) {
         const Rect destination = dirtyRect.scaled(scale).rounded().translated(-scaledCapture.x(), -scaledCapture.y());
         rd.captureFramebuffer->blitFromRenderTarget(renderTarget, viewport, dirtyRect, destination);
+    }
+    // Pixels the cache cannot vouch for: a fresh capture's area without carried-over pixels, and
+    // spare capture area the shaders start sampling now (it was not kept fresh while unused).
+    // Repaint them so the next frame captures them; this frame uses what the cache has.
+    Region stale = uncached | (Region(needed) - rd.lastNeeded);
+    stale = stale - frameDirty;
+    rd.lastNeeded = needed;
+    if (!stale.isEmpty()) {
+        effects->addRepaint(stale);
     }
 
     const QSizeF texSizeF(texSize);
@@ -1215,7 +1326,8 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
 
     // Plain frosted blur (stock look) for the rest of the blur region.
     if (!state.plainRects.empty() && !rd.plain.textures.empty()) {
-        std::vector<GLVertex2D> vertices;
+        std::vector<GLVertex2D> &vertices = m_scratchVertices;
+        vertices.clear();
         appendQuad(vertices, RectF(0, 0, texSize.width(), texSize.height()), texSizeF);
         const int plainStart = static_cast<int>(vertices.size());
         for (const QRectF &rect : state.plainRects) {
@@ -1260,9 +1372,20 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
         const QVector3D white = mappedColor(Qt::white, targetDesc).toVector3D();
         const auto s = static_cast<float>(scale);
 
+        // Color-space mapping of the material colors only changes with the shapes or the output.
+        if (state.lgMaterials.size() != state.shapes.size() || !(state.lgSpace == renderTarget.colorDescription())) {
+            state.lgMaterials.clear();
+            state.lgMaterials.reserve(state.shapes.size());
+            for (const ResolvedShape &shape : state.shapes) {
+                state.lgMaterials.push_back(toLgMaterial(shape.material, targetDesc));
+            }
+            state.lgSpace = renderTarget.colorDescription();
+        }
+
         m_scratchShapes.clear();
         m_scratchShapes.reserve(state.shapes.size());
-        for (const ResolvedShape &shape : state.shapes) {
+        for (std::size_t i = 0; i < state.shapes.size(); ++i) {
+            const ResolvedShape &shape = state.shapes[i];
             const QRectF global = shape.rect.translated(origin);
             const QRectF local(global.x() * scale - captureOrigin.x(), global.y() * scale - captureOrigin.y(),
                 global.width() * scale, global.height() * scale);
@@ -1277,7 +1400,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
                 .radius = static_cast<float>(shape.radius) * s,
                 .opacity = opacity,
                 .scale = s,
-                .material = toLgMaterial(shape.material, targetDesc),
+                .material = state.lgMaterials[i],
                 .pointer = LgPointerState{
                     .x = static_cast<float>(pointer.x()),
                     .y = static_cast<float>(pointer.y()),

@@ -3,7 +3,7 @@
 #include <QIcon>
 #include <QPixmap>
 #include <QQuickWindow>
-#include <QSGSimpleTextureNode>
+#include <QSGImageNode>
 
 #include <algorithm>
 #include <cmath>
@@ -263,9 +263,10 @@ QImage DockIconItem::resampleLanczos3(const QImage &src, int targetWidth, int ta
 
 QImage DockIconItem::loadHighResSource(int targetPhysicalPx) const {
     const QIcon::Mode mode = m_active ? QIcon::Active : QIcon::Normal;
-    // Always request high-resolution artwork (at least 128 px, up to 256 px) so QIcon
-    // never hands back a small pre-downscaled 22 px bitmap when higher-res art or SVG exists.
-    const int requestPx = std::clamp(std::max(128, targetPhysicalPx * 4), 128, 256);
+    // Request high-resolution artwork so QIcon never hands back a small pre-downscaled 22 px
+    // bitmap when higher-res art or SVG exists: up to 4x oversampling for small icons, and never
+    // less than the target itself (large icons on HiDPI were upscaled from 256 px and looked soft).
+    const int requestPx = std::clamp(std::max(std::min(targetPhysicalPx * 4, 256), targetPhysicalPx), 128, 1024);
 
     auto fromQIcon = [&](const QIcon &icon) -> QImage {
         if (icon.isNull()) {
@@ -340,23 +341,26 @@ QSGNode *DockIconItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *da
         return nullptr;
     }
 
-    auto *node = static_cast<QSGSimpleTextureNode *>(oldNode);
+    auto *node = static_cast<QSGImageNode *>(oldNode);
     if (!node) {
-        node = new QSGSimpleTextureNode();
+        node = window()->createImageNode();
         node->setOwnsTexture(true);
         m_textureDirty = true;
     }
 
     if (m_textureDirty || !node->texture()) {
+        // The image is rendered at the magnified size and drawn scaled down at rest (delegates have
+        // a fixed size and are scaled per frame), so mipmaps keep resting icons from aliasing.
         QSGTexture *tex = window()->createTextureFromImage(
             m_cachedImage,
-            QQuickWindow::TextureHasAlphaChannel
+            QQuickWindow::CreateTextureOptions(QQuickWindow::TextureHasAlphaChannel) | QQuickWindow::TextureHasMipmaps
         );
         node->setTexture(tex);
         m_textureDirty = false;
     }
 
     node->setFiltering(m_exactPixelSampling ? QSGTexture::Nearest : QSGTexture::Linear);
+    node->setMipmapFiltering(m_exactPixelSampling ? QSGTexture::None : QSGTexture::Linear);
     node->setRect(QRectF(0.0, 0.0, width(), height()));
     return node;
 }

@@ -21,3 +21,9 @@ repository = "https://github.com/kogical/fluctus"
 lto = "thin"
 codegen-units = 1
 panic = "abort"
+
+# The KWin effect links liquidglass as a staticlib. Its FFI catches Rust panics and returns an
+# error instead; with panic = "abort" a panic would take down KWin (and the session) instead.
+[profile.release-ffi]
+inherits = "release"
+panic = "unwind"

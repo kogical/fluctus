@@ -221,6 +221,10 @@ private:
     double m_pointerCanonical{0.0};
     bool m_hasPointerCanonical{false};
     bool m_dirty{true};
+    // Container of the last step(): isSettled() resolves the same metrics (and so the same settle
+    // thresholds) as step(), or the driver could stop with the hover spring just short of rest.
+    double m_lastContainerWidth{0.0};
+    double m_lastContainerHeight{0.0};
 };
 
 } // namespace fluctus::core

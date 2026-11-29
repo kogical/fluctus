@@ -67,12 +67,6 @@ QDBusMessage effectsCall(const QString &method, const QString &id) {
     return message;
 }
 
-bool effectLoaded(const QString &id) {
-    constexpr int kTimeoutMs = 500;
-    const QDBusReply<bool> reply = QDBusConnection::sessionBus().call(effectsCall(QStringLiteral("isEffectLoaded"), id), QDBus::Block, kTimeoutMs);
-    return reply.isValid() && reply.value();
-}
-
 /// (state, provider) from what is installed and loaded, in detection order.
 std::pair<int, QString> detectGlass(bool fluctusLoaded, bool thirdPartyLoaded) {
     if (fluctusLoaded) {
@@ -166,12 +160,15 @@ void FluctusApplet::init() {
         QDBusConnection::sessionBus(),
         QDBusServiceWatcher::WatchForOwnerChange);
     connect(m_fluctusGlassWatcher.get(), &QDBusServiceWatcher::serviceOwnerChanged, this, &FluctusApplet::refreshGlassEffectState);
-    // First check is synchronous (bounded) so a Liquid Glass dock never starts as Frosted.
-    const auto [state, provider] = detectGlass(
-        fluctus::glass::GlassRequest::serviceRegistered(),
-        effectInstalled(kThirdPartyGlassId) && effectLoaded(kThirdPartyGlassId));
+    // Seed from what is answered locally (Fluctus Glass owns a bus name, so a Fluctus Glass dock never
+    // starts as Frosted), then ask KWin about third-party glass asynchronously: a blocking call here
+    // stalled plasmashell's startup for up to half a second.
+    const auto [state, provider] = detectGlass(fluctus::glass::GlassRequest::serviceRegistered(), false);
     m_glassEffectState = state;
     m_glassProvider = provider;
+    if (state != 2) {
+        refreshGlassEffectState();
+    }
     // The containment can finish wiring its applets after init(); re-check once settled.
     QTimer::singleShot(0, this, &FluctusApplet::attachContainment);
 }
