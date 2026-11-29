@@ -40,6 +40,8 @@ class BatteryDeviceModel final : public QAbstractListModel {
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY refreshingChanged)
     /// Devices whose battery needs a udev rule to be read (see the Devices settings page).
     Q_PROPERTY(QStringList permissionNeededNames READ permissionNeededNames NOTIFY summaryChanged)
+    /// All candidate discovered devices (including user-hidden ones) for the Devices settings page.
+    Q_PROPERTY(QVariantList allDevices READ allDevices NOTIFY summaryChanged)
 
 public:
     enum Roles : int {
@@ -110,6 +112,7 @@ public:
     [[nodiscard]] int chargingCount() const noexcept { return static_cast<int>(m_summary.chargingCount); }
     [[nodiscard]] bool refreshing() const noexcept { return m_refreshing; }
     [[nodiscard]] QStringList permissionNeededNames() const { return m_permissionNeeded; }
+    [[nodiscard]] QVariantList allDevices() const { return m_allDevices; }
 
 Q_SIGNALS:
     void summaryChanged();
@@ -126,6 +129,7 @@ private:
     core::BatterySummary m_summary;
     bool m_refreshing{false};
     QStringList m_permissionNeeded;
+    QVariantList m_allDevices;
 };
 
 } // namespace fluctus::battery::backend

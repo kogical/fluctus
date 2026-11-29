@@ -45,6 +45,7 @@ target_link_libraries(fluctus_battery_model
 set(FLUCTUS_BATTERY_QML_SOURCES
     package/contents/ui/main.qml
     package/contents/ui/Style.js
+    package/contents/ui/PanelContent.qml
     package/contents/ui/CompactView.qml
     package/contents/ui/FullView.qml
     package/contents/ui/ListStyleView.qml

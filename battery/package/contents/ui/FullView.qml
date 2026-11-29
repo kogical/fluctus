@@ -55,6 +55,23 @@ Item {
         sourceComponent: fullView.rings ? ringsComponent : listComponent
     }
 
+    function hideDevice(id) {
+        if (!id || id.length === 0) {
+            return;
+        }
+        const current = Plasmoid.configuration.hiddenDeviceIds || [];
+        const next = [];
+        for (let i = 0; i < current.length; ++i) {
+            const existing = String(current[i]);
+            if (existing === id) {
+                return;
+            }
+            next.push(existing);
+        }
+        next.push(id);
+        Plasmoid.configuration.hiddenDeviceIds = next;
+    }
+
     function openSettings() {
         const action = Plasmoid.internalAction("configure");
         if (action) {
@@ -70,6 +87,7 @@ Item {
             heroMode: fullView.tiny
             onRefreshRequested: Plasmoid.refresh()
             onPinRequested: function(id) { Plasmoid.configuration.preferredDeviceId = id; }
+            onHideRequested: function(id) { fullView.hideDevice(id); }
             onSettingsRequested: fullView.openSettings()
         }
     }
@@ -83,6 +101,8 @@ Item {
             minimumSlots: fullView.ringColumns === 2 ? 4 : fullView.ringColumns
             showLabels: !fullView.tiny
             fitHeight: !fullView.inPanel
+            onPinRequested: function(id) { Plasmoid.configuration.preferredDeviceId = id; }
+            onHideRequested: function(id) { fullView.hideDevice(id); }
             onSettingsRequested: fullView.openSettings()
         }
     }
