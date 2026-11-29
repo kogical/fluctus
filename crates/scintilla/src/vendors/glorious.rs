@@ -11,9 +11,7 @@
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::model::{
-    BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason,
-};
+use crate::model::{BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::hidraw::HidrawDevice;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]

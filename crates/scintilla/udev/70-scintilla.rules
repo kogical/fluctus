@@ -1,59 +1,60 @@
 # SPDX-FileCopyrightText: 2026 Kogical
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# Grant active desktop sessions unprivileged hidraw access for scintilla's
-# proprietary HID battery drivers. Install to /etc/udev/rules.d/70-scintilla.rules
-# and run: sudo udevadm control --reload-rules && sudo udevadm trigger
+# Lets the active desktop session read and write the vendor HID interfaces scintilla's
+# battery drivers talk to. Packaged as /usr/lib/udev/rules.d/70-scintilla.rules; rules a user
+# adds go to /etc/udev/rules.d/71-scintilla-local.rules so they never shadow this file.
+# Reload with: sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw
+#
+# Two steps, because udev needs all ATTRS keys of one rule to match the same parent device
+# (idVendor is on the USB device, bInterfaceProtocol on the USB interface):
+#   1. mark hidraw nodes of supported vendors with SCINTILLA_HID=1;
+#   2. grant access to marked nodes whose interface is not a boot keyboard (protocol 01),
+#      so no session process can read raw keystrokes through these rules.
 
-# Keychron (0x3434)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", TAG+="uaccess"
+# Keychron
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", ENV{SCINTILLA_HID}="1"
+# Logitech
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ENV{SCINTILLA_HID}="1"
+# Razer
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ENV{SCINTILLA_HID}="1"
+# Corsair
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ENV{SCINTILLA_HID}="1"
+# SteelSeries
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", ENV{SCINTILLA_HID}="1"
+# HyperX (HP)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="098d|0696|018b", ENV{SCINTILLA_HID}="1"
+# Jabra
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b0e", ENV{SCINTILLA_HID}="1"
+# EPOS / Sennheiser
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1395", ENV{SCINTILLA_HID}="1"
+# Audeze
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3329", ENV{SCINTILLA_HID}="1"
+# Sony PULSE 3D
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0d5e", ENV{SCINTILLA_HID}="1"
+# CompX / VXE / VGN / ATK
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", ENV{SCINTILLA_HID}="1"
+# Lamzu
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373b", ENV{SCINTILLA_HID}="1"
+# Glorious
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="320f", ENV{SCINTILLA_HID}="1"
+# Glorious / AULA (Sino Wealth)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ENV{SCINTILLA_HID}="1"
+# Glorious (PixArt)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="093a", ENV{SCINTILLA_HID}="1"
+# ASUS ROG / TUF
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b05", ENV{SCINTILLA_HID}="1"
+# Endgame Gear
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3367", ENV{SCINTILLA_HID}="1"
+# Pulsar
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3710", ENV{SCINTILLA_HID}="1"
+# NuPhy
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="19f5", ENV{SCINTILLA_HID}="1"
+# MonsGeek / Akko
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", ENV{SCINTILLA_HID}="1"
 
-# Logitech (0x046d)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", TAG+="uaccess"
+# Grant (vendor-defined or boot-mouse interfaces only)
+SUBSYSTEM=="hidraw", ENV{SCINTILLA_HID}=="1", ATTRS{bInterfaceProtocol}=="00|02", TAG+="uaccess"
 
-# Razer (0x1532)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", TAG+="uaccess"
-
-# Corsair (0x1b1c)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", TAG+="uaccess"
-
-# SteelSeries (0x1038)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", TAG+="uaccess"
-
-# HyperX (Kingston 0x0951 / HP 0x03f0)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0951", TAG+="uaccess"
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="03f0", TAG+="uaccess"
-
-# Jabra (0x0b0e)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b0e", TAG+="uaccess"
-
-# EPOS / Sennheiser (0x1395)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1395", TAG+="uaccess"
-
-# Audeze (0x3329)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3329", TAG+="uaccess"
-
-# Sony PULSE 3D / INZONE (0x054c)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", TAG+="uaccess"
-
-# CompX / Lamzu / VXE / VGN / ATK (0x3554 / 0x373b)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", TAG+="uaccess"
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373b", TAG+="uaccess"
-
-# Glorious (0x320f / 0x258a / 0x093a)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="320f", TAG+="uaccess"
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", TAG+="uaccess"
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="093a", TAG+="uaccess"
-
-# ASUS ROG / TUF (0x0b05)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b05", TAG+="uaccess"
-
-# Endgame Gear (0x3367)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3367", TAG+="uaccess"
-
-# Pulsar (0x3710)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3710", TAG+="uaccess"
-
-# NuPhy / MonsGeek / Akko (0x19f5 / 0x3151)
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="19f5", TAG+="uaccess"
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", TAG+="uaccess"
+# EPOS / Sennheiser GSP 370 reports its battery over its USB serial port
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1395", ATTRS{idProduct}=="009a", TAG+="uaccess"

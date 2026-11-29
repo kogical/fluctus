@@ -15,8 +15,6 @@ use crate::model::{
 };
 #[cfg(feature = "bluez")]
 use crate::providers::bluez::BluezDeviceSnapshot;
-#[cfg(feature = "rfcomm")]
-use crate::providers::rfcomm::rfcomm_exchange;
 #[cfg(feature = "bluez")]
 use crate::vendors::{BluetoothVendorDriver, BoxFuture};
 
@@ -52,7 +50,8 @@ pub fn build_state_request() -> Vec<u8> {
 ///
 /// Supports both:
 /// - Single-battery headphones (`cmd = [0x01, 0x01]`, `payload = [level, charging, ...]`)
-/// - Dual-battery TWS earbuds (`cmd = [0x01, 0x01]` with `payload[0..=3] = [left_lvl, right_lvl, left_chg, right_chg]`)
+/// - Dual-battery TWS earbuds (`cmd = [0x01, 0x01]`, `payload = [host_device, tws_status,
+///   left_lvl, right_lvl, left_chg, right_chg, ...]`, as OpenSCQ30 decodes it)
 #[must_use]
 pub fn parse_state_response(frame: &[u8], is_tws: bool) -> Option<BatteryReport> {
     let pos = frame
@@ -75,10 +74,10 @@ pub fn parse_state_response(frame: &[u8], is_tws: bool) -> Option<BatteryReport>
     let payload = &slice[9..total_len - 1];
     let mut cells = Vec::new();
 
-    if is_tws && payload.len() >= 4 {
+    if is_tws && payload.len() >= 6 {
         for (role, lvl, chg) in [
-            (CellRole::Left, payload[0], payload[2]),
-            (CellRole::Right, payload[1], payload[3]),
+            (CellRole::Left, payload[2], payload[4]),
+            (CellRole::Right, payload[3], payload[5]),
         ] {
             if let Some(cell) = decode_cell(role, lvl, chg) {
                 cells.push(cell);
@@ -155,7 +154,7 @@ impl BluetoothVendorDriver for SoundcoreDriver {
             #[cfg(feature = "rfcomm")]
             {
                 let lower = snap.name.to_ascii_lowercase();
-                let is_tws = lower.contains("liberty")
+                let tws = lower.contains("liberty")
                     || lower.contains("a40")
                     || lower.contains("p2")
                     || lower.contains("p3")
@@ -163,15 +162,22 @@ impl BluetoothVendorDriver for SoundcoreDriver {
                     || lower.contains("life p")
                     || lower.contains("life a")
                     || lower.contains("sport x");
-                let req = build_state_request();
-                for ch in [1u8, 2, 12] {
-                    if let Ok(resp) =
-                        rfcomm_exchange(snap.mac, ch, req.clone(), 256, Duration::from_millis(600))
-                            .await
-                        && let Some(report) = parse_state_response(&resp, is_tws)
-                    {
-                        return Some(PowerState::Available(report));
-                    }
+                let parse: fn(&[u8]) -> Option<BatteryReport> = if tws {
+                    |b| parse_state_response(b, true)
+                } else {
+                    |b| parse_state_response(b, false)
+                };
+                let report = crate::vendors::rfcomm_query(
+                    snap.mac,
+                    &[],
+                    &[1, 2, 12],
+                    &[&build_state_request()],
+                    Duration::from_millis(1500),
+                    parse,
+                )
+                .await;
+                if let Some(report) = report {
+                    return Some(PowerState::Available(report));
                 }
             }
             let _ = snap;
@@ -191,12 +197,13 @@ mod tests {
         assert_eq!(&req[..5], &HOST_HEADER);
         assert_eq!(req[9], checksum(&req[..9]));
 
-        // TWS response: Left=4 (80%), Right=5 (100%), Left not charging, Right charging
+        // TWS response: host device, TWS status, then Left=4 (80%), Right=5 (100%),
+        // Left not charging, Right charging.
         let mut resp = Vec::new();
         resp.extend_from_slice(&DEVICE_HEADER);
         resp.extend_from_slice(&[0x01, 0x01]);
-        resp.extend_from_slice(&14u16.to_le_bytes());
-        resp.extend_from_slice(&[4, 5, 0, 1]);
+        resp.extend_from_slice(&16u16.to_le_bytes());
+        resp.extend_from_slice(&[0x00, 0x01, 4, 5, 0, 1]);
         resp.push(checksum(&resp));
 
         let report = parse_state_response(&resp, true).unwrap();

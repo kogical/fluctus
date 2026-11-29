@@ -4,7 +4,7 @@
 
 # Fluctus
 
-**A fluid dock and real Liquid Glass for KDE Plasma 6.8+**
+**A fluid dock, a battery widget and real Liquid Glass for KDE Plasma 6.8+**
 
 [![CI](https://github.com/kogical/fluctus/actions/workflows/ci.yml/badge.svg)](https://github.com/kogical/fluctus/actions/workflows/ci.yml)
 [![KDE Plasma](https://img.shields.io/badge/KDE%20Plasma-6.8%2B-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
@@ -19,10 +19,12 @@ smoothly and looks like it is made of glass, without costing you a single idle C
 | | What it is | Read more |
 | --- | --- | --- |
 | **Fluctus Dock** | A task manager for your panel with macOS-style magnification, bounce, badges, previews and glass backgrounds. | [dock/](dock/README.md) |
+| **Fluctus Battery** | A battery widget for your laptop, phone, earbuds, mice, keyboards and controllers, including multi-cell devices (left/right/case), on Liquid Glass. | [battery/](battery/README.md) |
 | **Fluctus Glass** | A KWin effect that renders true Liquid Glass (refraction, lensing, dispersion) behind the windows that ask for it, or in place of blur everywhere. | [glass/](glass/README.md) |
 | **Glass client** | A tiny Qt/QML library so *any* app or widget can ask for glass on its own terms. | [libs/glassclient/](libs/glassclient/README.md) |
 | **Kogical.LiquidGlass** | A drop-in Qt Quick glass material, for apps that draw glass themselves. | [libs/liquidglass/](libs/liquidglass/README.md) |
 | **liquidglass** | The Rust rendering engine behind Fluctus Glass. | [crates/liquidglass/](crates/liquidglass/README.md) |
+| **scintilla** | A standalone async Rust crate that finds connected devices and reads their batteries (sysfs, UPower, BlueZ, KDE Connect, NUT, HID, vendor protocols). Powers Fluctus Battery. | [crates/scintilla/](crates/scintilla/README.md) |
 
 ## Install
 
@@ -44,7 +46,11 @@ just install          # builds and installs everything (asks for sudo)
 just glass enable     # turns on Fluctus Glass
 ```
 
-Now right-click your panel → **Add Widgets…** → **Fluctus Dock**.
+Now right-click your panel → **Add Widgets…** → **Fluctus Dock** or **Fluctus Battery**.
+
+`just install` also installs a udev rule so Fluctus Battery can read the battery of USB and
+2.4 GHz receivers from vendors that skip the standard interfaces (see
+[battery/](battery/README.md#receivers-that-need-permission)).
 
 Not sure everything is in place? `just doctor` checks your tools. No KWin development files?
 `just install` still installs the dock and tells you it skipped the glass effect.
@@ -57,6 +63,8 @@ just update           # rebuild, reinstall and restart plasmashell
 just test             # run every test
 just uninstall        # remove everything Fluctus installed
 just dock update      # just the dock
+just battery update   # just the battery widget
+just battery preview  # the installed battery widget in its own window
 just glass nested     # try the glass effect in a throwaway nested KWin
 ```
 
@@ -73,5 +81,6 @@ in [docs/](docs/README.md).
 ## License
 
 Everything is [Apache-2.0](LICENSE), except **Fluctus Glass** (`glass/`), which is
-[GPL-3.0-or-later](glass/LICENSE) because it links KWin. The glass client and the rendering
-engine stay Apache-2.0, so any app can use them.
+[GPL-3.0-or-later](glass/LICENSE) because it links KWin, and **scintilla**
+(`crates/scintilla/`), which is Apache-2.0 OR MIT. The glass client and the rendering engine
+stay Apache-2.0, so any app can use them.

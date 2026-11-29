@@ -10,15 +10,15 @@
 //! 2. **Passive BLE Continuity advertisements** (Manufacturer ID `0x004C`,
 //!    type `0x07`) — fallback reading BlueZ's cached `ManufacturerData` (10% steps).
 
+#[cfg(feature = "l2cap")]
+use std::time::Instant;
 use std::time::{Duration, SystemTime};
 
-use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource,
-};
+use crate::model::{BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource};
 #[cfg(feature = "bluez")]
 use crate::providers::bluez::BluezDeviceSnapshot;
 #[cfg(feature = "l2cap")]
-use crate::providers::l2cap::l2cap_exchange;
+use crate::providers::l2cap::with_l2cap;
 #[cfg(feature = "bluez")]
 use crate::vendors::{BluetoothVendorDriver, BoxFuture};
 
@@ -33,9 +33,17 @@ pub const AACP_HANDSHAKE: &[u8] = &[
     0x00, 0x00, 0x04, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
+/// AACP feature-flags packet newer firmware expects before it sends notifications.
+pub const AACP_SET_FEATURE_FLAGS: &[u8] = &[
+    0x04, 0x00, 0x04, 0x00, 0x4D, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
+
 /// AACP notification subscription packet (enables battery & status notifications).
 pub const AACP_SUBSCRIBE_NOTIFICATIONS: &[u8] =
-    &[0x04, 0x00, 0x04, 0x00, 0x0F, 0x00, 0xFF, 0xFF, 0xFF, 0xFF];
+    &[0x04, 0x00, 0x04, 0x00, 0x0F, 0x00, 0xFF, 0xFF, 0xFE, 0xFF];
+
+/// How long to wait for the battery notification after subscribing.
+const AACP_TIMEOUT: Duration = Duration::from_millis(2000);
 
 const AACP_BATTERY_HEADER: [u8; 6] = [0x04, 0x00, 0x04, 0x00, 0x04, 0x00];
 
@@ -120,23 +128,25 @@ pub fn parse_continuity_payload(data: &[u8]) -> Option<BatteryReport> {
         return None;
     }
 
+    // Same decoding as OpenPods' PodsStatus.java: `isFlipped` is bit 1 of the status high
+    // nibble; unflipped, the left pod is the LOW nibble of byte 6.
     let flipped = (data[5] & 0x20) == 0;
-    let bud1_raw = (data[6] >> 4) & 0x0F;
-    let bud2_raw = data[6] & 0x0F;
+    let high_raw = (data[6] >> 4) & 0x0F;
+    let low_raw = data[6] & 0x0F;
     let case_raw = data[7] & 0x0F;
     let chg_flags = (data[7] >> 4) & 0x0F;
 
     let (left_raw, right_raw, left_chg, right_chg) = if flipped {
         (
-            bud2_raw,
-            bud1_raw,
+            high_raw,
+            low_raw,
             (chg_flags & 0x02) != 0,
             (chg_flags & 0x01) != 0,
         )
     } else {
         (
-            bud1_raw,
-            bud2_raw,
+            low_raw,
+            high_raw,
             (chg_flags & 0x01) != 0,
             (chg_flags & 0x02) != 0,
         )
@@ -184,9 +194,13 @@ impl BluetoothVendorDriver for AppleAirPodsDriver {
 
     fn matches(&self, snap: &BluezDeviceSnapshot) -> bool {
         let lower = snap.name.to_ascii_lowercase();
-        lower.contains("airpods")
-            || lower.contains("beats")
-            || snap.manufacturer_data.contains_key(&APPLE_COMPANY_ID)
+        // AirPods/Beats product IDs live in Apple's 0x20xx Bluetooth range; iPhones, Macs and
+        // Magic peripherals do not.
+        let apple_audio = snap
+            .modalias
+            .as_deref()
+            .is_some_and(|m| m.to_ascii_lowercase().starts_with("bluetooth:v004cp20"));
+        apple_audio || lower.contains("airpods") || lower.contains("beats")
     }
 
     fn read_power<'a>(
@@ -197,19 +211,23 @@ impl BluetoothVendorDriver for AppleAirPodsDriver {
             // 1. Prefer active L2CAP AACP for 1% precision while connected.
             #[cfg(feature = "l2cap")]
             {
-                let reqs = vec![
-                    AACP_HANDSHAKE.to_vec(),
-                    AACP_SUBSCRIBE_NOTIFICATIONS.to_vec(),
-                ];
-                if let Ok(resp) =
-                    l2cap_exchange(snap.mac, AACP_PSM, reqs, 256, Duration::from_millis(600)).await
-                    && let Some(report) = parse_aacp_battery_packet(&resp)
-                {
+                // Handshake, feature flags, subscribe; then the AirPods send several
+                // notifications (ear detection, noise control, …) before the battery one.
+                let result = with_l2cap(snap.mac, AACP_PSM, AACP_TIMEOUT, |sock| {
+                    sock.send(AACP_HANDSHAKE)?;
+                    sock.send(AACP_SET_FEATURE_FLAGS)?;
+                    sock.send(AACP_SUBSCRIBE_NOTIFICATIONS)?;
+                    sock.recv_packet_until(Instant::now() + AACP_TIMEOUT, parse_aacp_battery_packet)
+                })
+                .await;
+                if let Ok(report) = result {
                     return Some(PowerState::Available(report));
                 }
             }
 
-            // 2. Fallback to passive BLE Continuity advertisements (10% steps).
+            // 2. Fallback to passive BLE Continuity advertisements (10% steps). AirPods
+            //    advertise from rotating random addresses, so this only works when BlueZ
+            //    attributed an advertisement to the connected device itself.
             let payload = snap.manufacturer_data.get(&APPLE_COMPANY_ID)?;
             parse_continuity_payload(payload).map(PowerState::Available)
         })
@@ -242,18 +260,28 @@ mod tests {
 
     #[test]
     fn parses_airpods_continuity_payload() {
-        // Not flipped (bit 5 set = 0x20), bud1=9 (90%), bud2=8 (80%), case=6 (60%), case charging (bit 6 = 0x40)
-        let data = [
-            0x07, 0x19, 0x01, 0x02, 0x20, 0x20, 0x98, 0x46, 0x00, 0x00,
-        ];
+        // Not flipped (bit 5 set = 0x20): left = low nibble (8 → 80%), right = high nibble
+        // (9 → 90%), as OpenPods decodes it. Case = 6 (60%), case charging (0x40).
+        let data = [0x07, 0x19, 0x01, 0x02, 0x20, 0x20, 0x98, 0x46, 0x00, 0x00];
         let report = parse_continuity_payload(&data).unwrap();
         assert_eq!(report.cells.len(), 3);
         assert_eq!(report.cells[0].role, CellRole::Left);
-        assert_eq!(report.cells[0].percentage, Some(90.0));
+        assert_eq!(report.cells[0].percentage, Some(80.0));
         assert_eq!(report.cells[1].role, CellRole::Right);
-        assert_eq!(report.cells[1].percentage, Some(80.0));
+        assert_eq!(report.cells[1].percentage, Some(90.0));
         assert_eq!(report.cells[2].role, CellRole::Case);
         assert_eq!(report.cells[2].percentage, Some(60.0));
         assert_eq!(report.cells[2].charging, ChargingState::Charging);
+    }
+
+    #[test]
+    fn flipped_continuity_payload_puts_left_in_high_nibble() {
+        // Flipped (bit 5 clear): left = high nibble (9), left charging = bit 1 of the flags.
+        let data = [0x07, 0x19, 0x01, 0x02, 0x20, 0x00, 0x98, 0x26, 0x00, 0x00];
+        let report = parse_continuity_payload(&data).unwrap();
+        assert_eq!(report.cells[0].percentage, Some(90.0));
+        assert_eq!(report.cells[0].charging, ChargingState::Charging);
+        assert_eq!(report.cells[1].percentage, Some(80.0));
+        assert_eq!(report.cells[1].charging, ChargingState::Discharging);
     }
 }

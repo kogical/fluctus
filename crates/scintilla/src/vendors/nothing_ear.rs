@@ -10,19 +10,18 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::model::{
-    BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource,
-};
+use crate::model::{BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource};
 #[cfg(feature = "bluez")]
 use crate::providers::bluez::BluezDeviceSnapshot;
-#[cfg(feature = "rfcomm")]
-use crate::providers::rfcomm::rfcomm_exchange;
 #[cfg(feature = "bluez")]
 use crate::vendors::{BluetoothVendorDriver, BoxFuture};
 
 const FRAME_MAGIC: [u8; 3] = [0x55, 0x60, 0x01];
 const CMD_GET_BATTERY: [u8; 2] = [0x07, 0xC0];
 const CMD_BATTERY_RESP: [u8; 2] = [0x07, 0x40];
+
+/// Nothing's companion-app RFCOMM service UUID.
+pub const NOTHING_SPP_UUID: &str = "aeac4a03-dff5-498f-843a-34487cf133eb";
 
 /// Vendor driver for Nothing Ear and CMF Buds.
 #[derive(Debug, Default)]
@@ -150,15 +149,17 @@ impl BluetoothVendorDriver for NothingEarDriver {
         Box::pin(async move {
             #[cfg(feature = "rfcomm")]
             {
-                let req = build_battery_request(1);
-                for ch in [15u8, 1, 2] {
-                    if let Ok(resp) =
-                        rfcomm_exchange(snap.mac, ch, req.clone(), 128, Duration::from_millis(600))
-                            .await
-                        && let Some(report) = parse_battery_response(&resp)
-                    {
-                        return Some(PowerState::Available(report));
-                    }
+                let report = crate::vendors::rfcomm_query(
+                    snap.mac,
+                    &[NOTHING_SPP_UUID],
+                    &[15, 1, 2],
+                    &[&build_battery_request(1)],
+                    Duration::from_millis(1500),
+                    parse_battery_response,
+                )
+                .await;
+                if let Some(report) = report {
+                    return Some(PowerState::Available(report));
                 }
             }
             let _ = snap;
@@ -178,11 +179,21 @@ mod tests {
         assert_eq!(&req[..3], &FRAME_MAGIC);
 
         let mut resp = vec![
-            0x55, 0x60, 0x01, 0x07, 0x40, 0x07, 0x00, 0x01, // header
+            0x55,
+            0x60,
+            0x01,
+            0x07,
+            0x40,
+            0x07,
+            0x00,
+            0x01, // header
             0x03, // 3 cells
-            0x02, 90, // Left 90% discharging
-            0x03, 85, // Right 85% discharging
-            0x04, 0x80 | 60, // Case 60% charging
+            0x02,
+            90, // Left 90% discharging
+            0x03,
+            85, // Right 85% discharging
+            0x04,
+            0x80 | 60, // Case 60% charging
         ];
         let crc = crc16_modbus(&resp);
         resp.extend_from_slice(&crc.to_le_bytes());

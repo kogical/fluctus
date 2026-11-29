@@ -24,6 +24,15 @@ pub struct HidrawDeviceInfo {
     pub uniq: Option<String>,
     pub phys: Option<String>,
     pub interface_number: Option<u8>,
+    /// `bInterfaceProtocol` of the USB interface (`1` boot keyboard, `2` boot mouse, `0` other).
+    pub interface_protocol: Option<u8>,
+    /// Canonical `/sys/devices/...` path of the parent HID device (shared with any kernel
+    /// `power_supply` the device's driver registers).
+    pub hid_device_path: Option<PathBuf>,
+    /// `true` when a kernel driver already registered a `power_supply` for this HID device
+    /// (`hid-logitech-hidpp`, `hid-corsair-void`, `hid-steelseries`, …); vendor probing is then
+    /// pointless and is skipped.
+    pub has_kernel_battery: bool,
     /// Top-level application collections as `(usage_page, usage)`, read from the
     /// world-readable `sysfs` report descriptor (no hidraw permission needed).
     pub collections: Vec<(u16, u16)>,
@@ -34,6 +43,38 @@ impl HidrawDeviceInfo {
     #[must_use]
     pub fn has_usage_page(&self, usage_page: u16) -> bool {
         self.collections.iter().any(|&(page, _)| page == usage_page)
+    }
+
+    /// Returns `true` when the node exposes a vendor-defined (`0xFF00..=0xFFFF`) collection.
+    /// Drivers that send output reports must only talk to such nodes: writing a vendor
+    /// packet to a keyboard interface can land on its LED output report.
+    #[must_use]
+    pub fn has_vendor_collection(&self) -> bool {
+        self.collections.iter().any(|&(page, _)| page >= 0xFF00)
+    }
+
+    /// Returns `true` when the node exposes collection `(usage_page, usage)`.
+    #[must_use]
+    pub fn has_collection(&self, usage_page: u16, usage: u16) -> bool {
+        self.collections.contains(&(usage_page, usage))
+    }
+
+    /// Stable key for the physical device behind this node (all interfaces share it), used to
+    /// probe each device once.
+    #[must_use]
+    pub fn physical_key(&self) -> String {
+        let phys = self
+            .phys
+            .as_deref()
+            .map_or("", |p| p.split('/').next().unwrap_or(p));
+        format!(
+            "{:04x}:{:04x}:{:04x}:{}:{}",
+            self.bus_type,
+            self.vendor_id,
+            self.product_id,
+            self.uniq.as_deref().unwrap_or(""),
+            phys
+        )
     }
 }
 
@@ -62,6 +103,18 @@ pub(crate) async fn read_power_supply(path: &Path) -> Option<RawObservation> {
 
     // Skip mains/AC adapters unless we want them; focus on batteries & UPSes.
     if supply_type.eq_ignore_ascii_case("Mains") {
+        return None;
+    }
+
+    let capacity_file = path.join("capacity");
+    let level_file = path.join("capacity_level");
+    let is_battery =
+        supply_type.eq_ignore_ascii_case("Battery") || supply_type.eq_ignore_ascii_case("UPS");
+    // USB / USB-C (UCSI) / wireless-charger supplies are power sources, not batteries.
+    if !is_battery
+        && !fs::try_exists(&capacity_file).await.unwrap_or(false)
+        && !fs::try_exists(&level_file).await.unwrap_or(false)
+    {
         return None;
     }
 
@@ -96,8 +149,16 @@ pub(crate) async fn read_power_supply(path: &Path) -> Option<RawObservation> {
 
     let mut addresses = vec![DeviceAddress::SysfsPath(path.to_path_buf())];
 
+    // A battery registered by a HID driver sits under its HID device; the same directory is the
+    // parent of that device's hidraw node, which links the two (e.g. `hidpp_battery_0`).
+    let parent = fs::canonicalize(path.join("device")).await.ok();
+    let hid_bus = parent.as_deref().and_then(hid_bus_of);
+    if let Some(dir) = parent.clone().filter(|_| hid_bus.is_some()) {
+        addresses.push(DeviceAddress::SysfsPath(dir));
+    }
+
     // Kernel HID power supplies often encode the Bluetooth MAC in the directory name
-    // (e.g. `hid-aa:bb:cc:dd:ee:ff-battery`) or in `serial_number`.
+    // (`hid-aa:bb:cc:dd:ee:ff-battery`, `sony_controller_battery_aa:bb:…`) or in `serial_number`.
     if let Some(mac) = extract_mac_from_str(&dir_name) {
         addresses.push(DeviceAddress::BluetoothMac(mac));
     } else if let Some(serial) = read_trimmed(path.join("serial_number")).await
@@ -106,12 +167,15 @@ pub(crate) async fn read_power_supply(path: &Path) -> Option<RawObservation> {
         addresses.push(DeviceAddress::BluetoothMac(mac));
     }
 
-    let transport = if dir_name.starts_with("hid-") || dir_name.contains("bluetooth") {
-        Transport::BluetoothClassic
-    } else if scope.eq_ignore_ascii_case("Device") {
-        Transport::WirelessDongle
-    } else {
-        Transport::Internal
+    let transport = match hid_bus {
+        Some(BUS_BLUETOOTH) => Transport::BluetoothClassic,
+        Some(BUS_USB) if scope.eq_ignore_ascii_case("Device") && dir_name.starts_with("hidpp") => {
+            Transport::WirelessDongle
+        }
+        Some(BUS_USB) => Transport::Usb,
+        Some(_) => Transport::Unknown,
+        None if scope.eq_ignore_ascii_case("Device") => Transport::Unknown,
+        None => Transport::Internal,
     };
 
     let category = if supply_type.eq_ignore_ascii_case("UPS") {
@@ -203,10 +267,18 @@ pub(crate) async fn enumerate_hidraw_devices() -> Vec<HidrawDeviceInfo> {
             }
         }
 
-        // Try reading USB interface number from parent interface uevent/bInterfaceNumber.
+        // USB interface number / protocol from the parent USB interface.
         let interface_number = read_trimmed(sysfs_path.join("device/../bInterfaceNumber"))
             .await
             .and_then(|s| u8::from_str_radix(s.trim(), 16).ok());
+        let interface_protocol = read_trimmed(sysfs_path.join("device/../bInterfaceProtocol"))
+            .await
+            .and_then(|s| u8::from_str_radix(s.trim(), 16).ok());
+        let hid_device_path = fs::canonicalize(sysfs_path.join("device")).await.ok();
+        let has_kernel_battery = match fs::read_dir(sysfs_path.join("device/power_supply")).await {
+            Ok(mut rd) => rd.next_entry().await.ok().flatten().is_some(),
+            Err(_) => false,
+        };
 
         let collections = fs::read(sysfs_path.join("device/report_descriptor"))
             .await
@@ -223,6 +295,9 @@ pub(crate) async fn enumerate_hidraw_devices() -> Vec<HidrawDeviceInfo> {
             uniq,
             phys,
             interface_number,
+            interface_protocol,
+            hid_device_path,
+            has_kernel_battery,
             collections,
         });
     }
@@ -238,15 +313,7 @@ pub(crate) async fn discover_hid_stubs(hidraw_devices: &[HidrawDeviceInfo]) -> V
             continue;
         }
 
-        let mut addresses = vec![
-            DeviceAddress::HidrawPath(info.dev_path.clone()),
-            DeviceAddress::Usb {
-                vendor_id: info.vendor_id,
-                product_id: info.product_id,
-                serial: info.uniq.clone(),
-                bus_addr: None,
-            },
-        ];
+        let mut addresses = hid_addresses(info);
 
         // Bus 0x0005 is BUS_BLUETOOTH in Linux <linux/input.h>.
         let transport = if info.bus_type == 0x0005 {
@@ -367,14 +434,46 @@ fn parse_capacity_level(s: &str) -> Option<CoarseLevel> {
     }
 }
 
-fn extract_mac_from_str(s: &str) -> Option<[u8; 6]> {
-    // Handles patterns like `hid-aa:bb:cc:dd:ee:ff-battery` or `ps-controller-battery-aa:bb:cc:dd:ee:ff`
-    for token in s.split('-') {
-        if let Some(mac) = DeviceAddress::parse_mac(token) {
-            return Some(mac);
-        }
+const BUS_USB: u16 = 0x0003;
+const BUS_BLUETOOTH: u16 = 0x0005;
+
+/// Bus type of a HID device directory named `BBBB:VVVV:PPPP.NNNN`.
+fn hid_bus_of(dir: &Path) -> Option<u16> {
+    let name = dir.file_name()?.to_str()?;
+    let (bus, rest) = name.split_once(':')?;
+    rest.contains('.').then_some(())?;
+    u16::from_str_radix(bus, 16).ok()
+}
+
+/// Addresses every observation of a hidraw node carries, so the vendor probe, the HID stub and
+/// any kernel `power_supply` of the same device merge.
+pub(crate) fn hid_addresses(info: &HidrawDeviceInfo) -> Vec<DeviceAddress> {
+    let mut addresses = vec![
+        DeviceAddress::HidrawPath(info.dev_path.clone()),
+        DeviceAddress::Usb {
+            vendor_id: info.vendor_id,
+            product_id: info.product_id,
+            serial: info.uniq.clone(),
+            bus_addr: None,
+        },
+    ];
+    if let Some(dir) = &info.hid_device_path {
+        addresses.push(DeviceAddress::SysfsPath(dir.clone()));
     }
-    None
+    addresses
+}
+
+fn extract_mac_from_str(s: &str) -> Option<[u8; 6]> {
+    // Finds `aa:bb:cc:dd:ee:ff` anywhere: `hid-<mac>-battery`, `ps-controller-battery-<mac>`,
+    // `sony_controller_battery_<mac>`, `nintendo_switch_controller_battery_<mac>`.
+    let bytes = s.as_bytes();
+    (0..bytes.len().saturating_sub(16)).find_map(|i| {
+        let window = s.get(i..i + 17)?;
+        let boundary_ok = |j: Option<&u8>| j.is_none_or(|c| !c.is_ascii_hexdigit() && *c != b':');
+        (boundary_ok(i.checked_sub(1).and_then(|j| bytes.get(j))) && boundary_ok(bytes.get(i + 17)))
+            .then(|| DeviceAddress::parse_mac(window))
+            .flatten()
+    })
 }
 
 /// Best-effort category heuristic from a device's product string.
@@ -382,7 +481,10 @@ fn extract_mac_from_str(s: &str) -> Option<[u8; 6]> {
 pub(crate) fn infer_category_from_name(name: &str) -> DeviceCategory {
     let lower = name.to_ascii_lowercase();
     // RGB/LED controllers and similar accessories are not game controllers.
-    if lower.contains("led controller") || lower.contains("aura") || lower.contains("rgb controller") {
+    if lower.contains("led controller")
+        || lower.contains("aura")
+        || lower.contains("rgb controller")
+    {
         return DeviceCategory::Unknown;
     }
     if lower.contains("mouse")
@@ -402,7 +504,7 @@ pub(crate) fn infer_category_from_name(name: &str) -> DeviceCategory {
     } else if lower.contains("headset")
         || lower.contains("arctis")
         || lower.contains("virtuoso")
-        || lower.contains("void")
+        || lower.contains("corsair void")
         || lower.contains("cloud ")
     {
         DeviceCategory::Headset
@@ -420,7 +522,10 @@ pub(crate) fn infer_category_from_name(name: &str) -> DeviceCategory {
         DeviceCategory::Controller
     } else if lower.contains("wacom") || lower.contains("tablet") {
         DeviceCategory::Tablet
-    } else if lower.contains("ups") {
+    } else if lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w == "ups")
+    {
         DeviceCategory::Ups
     } else {
         DeviceCategory::Unknown
@@ -441,14 +546,35 @@ mod tests {
             extract_mac_from_str("ps-controller-battery-11:22:33:44:55:66"),
             Some([0x11, 0x22, 0x33, 0x44, 0x55, 0x66])
         );
+        assert_eq!(
+            extract_mac_from_str("sony_controller_battery_11:22:33:44:55:66"),
+            Some([0x11, 0x22, 0x33, 0x44, 0x55, 0x66])
+        );
+        assert_eq!(extract_mac_from_str("hidpp_battery_0"), None);
+        assert_eq!(
+            hid_bus_of(Path::new("/sys/devices/x/0005:046D:B023.0001")),
+            Some(BUS_BLUETOOTH)
+        );
     }
 
     #[test]
     fn infers_categories() {
-        assert_eq!(infer_category_from_name("Keychron M6"), DeviceCategory::Mouse);
-        assert_eq!(infer_category_from_name("AirPods Pro"), DeviceCategory::Earbuds);
-        assert_eq!(infer_category_from_name("SteelSeries Arctis Nova 7"), DeviceCategory::Headset);
-        assert_eq!(infer_category_from_name("Sony WH-1000XM5"), DeviceCategory::Headphones);
+        assert_eq!(
+            infer_category_from_name("Keychron M6"),
+            DeviceCategory::Mouse
+        );
+        assert_eq!(
+            infer_category_from_name("AirPods Pro"),
+            DeviceCategory::Earbuds
+        );
+        assert_eq!(
+            infer_category_from_name("SteelSeries Arctis Nova 7"),
+            DeviceCategory::Headset
+        );
+        assert_eq!(
+            infer_category_from_name("Sony WH-1000XM5"),
+            DeviceCategory::Headphones
+        );
         assert_eq!(
             infer_category_from_name("AsusTek Computer Inc. AURA LED Controller"),
             DeviceCategory::Unknown

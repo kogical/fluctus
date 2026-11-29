@@ -10,15 +10,13 @@
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::model::{
-    BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason,
-};
+use crate::model::{BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::providers::hidraw::HidrawDevice;
+use crate::providers::hidraw::{HidrawDevice, OutputPath};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::sysfs::HidrawDeviceInfo;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::vendors::{BoxFuture, HidVendorDriver};
+use crate::vendors::{BoxFuture, HidVendorDriver, leading_command};
 
 /// ASUS USB Vendor ID.
 pub const VENDOR_ID: u16 = 0x0B05;
@@ -42,7 +40,7 @@ pub fn build_battery_query() -> Vec<u8> {
 /// - next byte: battery percentage (`0..=100`, or `0..=4` × 25% on older models)
 #[must_use]
 pub fn parse_battery_response(resp: &[u8]) -> Option<PowerState> {
-    let pos = resp.windows(2).position(|w| w == [0x12, 0x07])?;
+    let pos = crate::vendors::leading_command(resp, [0x12, 0x07])?;
     let chg_raw = *resp.get(pos + 2)?;
     let pct_raw = *resp.get(pos + 3)?;
     if pct_raw == 0xFF {
@@ -76,11 +74,13 @@ impl HidVendorDriver for AsusRogDriver {
     }
 
     fn matches(&self, info: &HidrawDeviceInfo) -> bool {
+        let lower = info.name.to_ascii_lowercase();
+        // Only ROG / TUF peripherals; never laptop keyboards (N-KEY) or AURA LED controllers.
         info.vendor_id == VENDOR_ID
-            && {
-                let lower = info.name.to_ascii_lowercase();
-                lower.contains("rog") || lower.contains("tuf") || lower.contains("asus")
-            }
+            && info.has_vendor_collection()
+            && (lower.contains("rog") || lower.contains("tuf"))
+            && !lower.contains("aura")
+            && !lower.contains("n-key")
     }
 
     fn read_power<'a>(
@@ -90,7 +90,12 @@ impl HidVendorDriver for AsusRogDriver {
     ) -> BoxFuture<'a, Option<PowerState>> {
         Box::pin(async move {
             match dev
-                .exchange_report(build_battery_query(), 65, Duration::from_millis(250))
+                .transact(
+                    build_battery_query(),
+                    OutputPath::Interrupt,
+                    Duration::from_millis(250),
+                    |r| leading_command(r, [0x12, 0x07]).is_some(),
+                )
                 .await
             {
                 Ok(resp) => parse_battery_response(&resp),

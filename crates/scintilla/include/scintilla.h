@@ -33,12 +33,32 @@ void scintilla_client_free(ScintillaClient *client);
 char *scintilla_client_discover_json(ScintillaClient *client);
 
 /**
- * Frees a string returned by scintilla_client_discover_json(). Passing NULL is a no-op.
+ * Frees a string returned by scintilla_client_discover_json() or
+ * scintilla_udev_install_command(). Passing NULL is a no-op.
  */
 void scintilla_string_free(char *ptr);
 
 /**
+ * Cancels a discovery running on another thread (it then returns NULL promptly) and every
+ * later one. Thread-safe; meant for shutdown, before scintilla_client_free(). NULL is a no-op.
+ */
+void scintilla_client_cancel(const ScintillaClient *client);
+
+/**
+ * Forgets cached vendor readings so the next discovery asks every device again.
+ */
+void scintilla_client_clear_cache(const ScintillaClient *client);
+
+/**
+ * Returns a one-line shell command (bash, zsh, fish) that merges the full bundled udev ruleset
+ * into /etc/udev/rules.d/71-scintilla-local.rules and reloads udev.
+ * Free with scintilla_string_free(). Returns NULL on error.
+ */
+char *scintilla_udev_install_command(void);
+
+/**
  * Installs udev rules via Polkit (pkexec), triggering the native admin modal.
+ * Rules are merged into /etc/udev/rules.d/71-scintilla-local.rules (never overwritten).
  * Pass NULL for rules_content to install the full bundled ruleset.
  * Returns true on success.
  */

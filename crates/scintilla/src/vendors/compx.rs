@@ -14,7 +14,7 @@ use crate::model::{
     BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource, UnavailableReason,
 };
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
-use crate::providers::hidraw::HidrawDevice;
+use crate::providers::hidraw::{HidrawDevice, OutputPath};
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::sysfs::HidrawDeviceInfo;
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
@@ -92,7 +92,7 @@ impl HidVendorDriver for CompXDriver {
     }
 
     fn matches(&self, info: &HidrawDeviceInfo) -> bool {
-        matches!(info.vendor_id, VENDOR_ID_COMPX | VENDOR_ID_LAMZU)
+        matches!(info.vendor_id, VENDOR_ID_COMPX | VENDOR_ID_LAMZU) && info.has_vendor_collection()
     }
 
     fn read_power<'a>(
@@ -102,7 +102,12 @@ impl HidVendorDriver for CompXDriver {
     ) -> BoxFuture<'a, Option<PowerState>> {
         Box::pin(async move {
             match dev
-                .exchange_report(build_battery_query(), 17, Duration::from_millis(250))
+                .transact(
+                    build_battery_query(),
+                    OutputPath::Interrupt,
+                    Duration::from_millis(250),
+                    |r| r.len() >= 10 && r[0] == 0x08 && r[1] == 0x04,
+                )
                 .await
             {
                 Ok(resp) => parse_battery_response(&resp),

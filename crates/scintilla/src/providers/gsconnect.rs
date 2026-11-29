@@ -4,8 +4,10 @@
 //! Async GSConnect D-Bus provider (`org.gnome.Shell.Extensions.GSConnect`) via `zbus`.
 //!
 //! GNOME's implementation of the KDE Connect protocol exposes paired devices via
-//! `org.freedesktop.DBus.ObjectManager` at `/org/gnome/Shell/Extensions/GSConnect`
-//! and battery state on `org.gnome.Shell.Extensions.GSConnect.Plugin.Battery`.
+//! `org.freedesktop.DBus.ObjectManager` at `/org/gnome/Shell/Extensions/GSConnect`. The battery
+//! plugin does not export a D-Bus interface: it adds a `battery` GAction to the device's
+//! action group (`org.gtk.Actions` on the device object), whose state is
+//! `(bsii)` = `(charging, icon_name, level, time_remaining)` (`src/service/plugins/battery.js`).
 
 use std::collections::HashMap;
 
@@ -20,7 +22,6 @@ use crate::model::{
 const GSCONNECT_SERVICE: &str = "org.gnome.Shell.Extensions.GSConnect";
 const GSCONNECT_ROOT: &str = "/org/gnome/Shell/Extensions/GSConnect";
 const IFACE_DEVICE: &str = "org.gnome.Shell.Extensions.GSConnect.Device";
-const IFACE_BATTERY: &str = "org.gnome.Shell.Extensions.GSConnect.Plugin.Battery";
 
 type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
 
@@ -31,6 +32,33 @@ type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, O
 )]
 trait GsConnectObjectManager {
     fn get_managed_objects(&self) -> zbus::Result<ManagedObjects>;
+}
+
+#[proxy(
+    interface = "org.gtk.Actions",
+    default_service = "org.gnome.Shell.Extensions.GSConnect"
+)]
+trait GtkActions {
+    fn describe(
+        &self,
+        action_name: &str,
+    ) -> zbus::Result<(bool, zbus::zvariant::Signature, Vec<OwnedValue>)>;
+}
+
+async fn read_battery_action(conn: &Connection, path: &str) -> Option<(bool, i32)> {
+    let proxy = GtkActionsProxy::builder(conn)
+        .path(path)
+        .ok()?
+        .build()
+        .await
+        .ok()?;
+    let (_enabled, _param, state) = proxy.describe("battery").await.ok()?;
+    let value = state.into_iter().next()?;
+    let structure = zbus::zvariant::Structure::try_from(value).ok()?;
+    let fields = structure.fields();
+    let charging = bool::try_from(fields.first()?.try_clone().ok()?).ok()?;
+    let level = i32::try_from(fields.get(2)?.try_clone().ok()?).ok()?;
+    Some((charging, level))
 }
 
 /// Discovers connected GSConnect devices on the session D-Bus.
@@ -68,9 +96,8 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<RawObservation> {
         let name = prop_str(dev_props, "Name").filter(|s| !s.trim().is_empty());
         let dev_type = prop_str(dev_props, "Type").unwrap_or_default();
 
-        let power = if let Some(bat_props) = ifaces.get(IFACE_BATTERY) {
-            let level = prop_i32(bat_props, "Level").unwrap_or(-1);
-            let charging = prop_bool(bat_props, "Charging").unwrap_or(false);
+        let power = if let Some((charging, level)) = read_battery_action(conn, path.as_str()).await
+        {
             parse_battery_reading(level, charging)
         } else {
             PowerState::Unavailable {
@@ -94,20 +121,13 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<RawObservation> {
 }
 
 fn prop_str(props: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
-    props.get(key).and_then(|v| String::try_from(v.clone()).ok())
+    props
+        .get(key)
+        .and_then(|v| String::try_from(v.clone()).ok())
 }
 
 fn prop_bool(props: &HashMap<String, OwnedValue>, key: &str) -> Option<bool> {
     props.get(key).and_then(|v| bool::try_from(v.clone()).ok())
-}
-
-fn prop_i32(props: &HashMap<String, OwnedValue>, key: &str) -> Option<i32> {
-    props.get(key).and_then(|v| {
-        i32::try_from(v.clone())
-            .ok()
-            .or_else(|| u32::try_from(v.clone()).ok().map(|n| n as i32))
-            .or_else(|| i64::try_from(v.clone()).ok().map(|n| n as i32))
-    })
 }
 
 /// Converts raw GSConnect `(level, charging)` values into a [`PowerState`].

@@ -123,6 +123,74 @@ pub trait BluetoothVendorDriver: Send + Sync {
     ) -> BoxFuture<'a, Option<PowerState>>;
 }
 
+/// Maps a `PermissionDenied` error to the matching stub, so drivers report "needs access"
+/// instead of silently failing.
+#[cfg(any(feature = "bluez", all(feature = "hidraw", feature = "sysfs")))]
+#[must_use]
+#[allow(dead_code)] // unused when only Bluetooth vendor modules are enabled
+pub(crate) fn permission_stub(err: &crate::error::Error) -> Option<PowerState> {
+    match err {
+        crate::error::Error::PermissionDenied { path } => Some(PowerState::Unavailable {
+            reason: crate::model::UnavailableReason::PermissionDenied { path: path.clone() },
+        }),
+        _ => None,
+    }
+}
+
+/// Position of a 2-byte command echo at the very start of `resp`, allowing one leading
+/// Report-ID byte (`00`). Replies whose command sits anywhere else are someone else's.
+#[must_use]
+pub fn leading_command(resp: &[u8], cmd: [u8; 2]) -> Option<usize> {
+    if resp.get(..2) == Some(&cmd[..]) {
+        Some(0)
+    } else if resp.first() == Some(&0x00) && resp.get(1..3) == Some(&cmd[..]) {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+/// Stub for a receiver whose peripheral is off, asleep or out of range.
+#[cfg(any(feature = "bluez", all(feature = "hidraw", feature = "sysfs")))]
+#[must_use]
+#[allow(dead_code)] // unused when no HID vendor module is enabled
+pub(crate) const fn asleep() -> PowerState {
+    PowerState::Unavailable {
+        reason: crate::model::UnavailableReason::DeviceAsleep,
+    }
+}
+
+/// Connects to the RFCOMM service (`uuids` via SDP, else the `fallback` channels), sends
+/// `requests` and returns the first value `parse` finds in everything received so far.
+#[cfg(all(feature = "bluez", feature = "rfcomm"))]
+#[allow(dead_code)] // unused when only the Sony / Samsung modules are enabled
+pub(crate) async fn rfcomm_query<T: Send + 'static>(
+    mac: [u8; 6],
+    uuids: &[&str],
+    fallback: &[u8],
+    requests: &[&[u8]],
+    timeout: std::time::Duration,
+    parse: fn(&[u8]) -> Option<T>,
+) -> Option<T> {
+    use crate::providers::bt_socket::{candidate_channels, with_rfcomm};
+    let requests: Vec<Vec<u8>> = requests.iter().map(|r| r.to_vec()).collect();
+    for ch in candidate_channels(mac, uuids, fallback).await {
+        let reqs = requests.clone();
+        let result = with_rfcomm(mac, ch, timeout, move |sock| {
+            for req in &reqs {
+                sock.send(req)?;
+            }
+            let mut buf = Vec::new();
+            sock.read_until(std::time::Instant::now() + timeout, &mut buf, |b| parse(b))
+        })
+        .await;
+        if let Ok(value) = result {
+            return Some(value);
+        }
+    }
+    None
+}
+
 /// Returns all compiled-in HID vendor drivers.
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 #[must_use]
