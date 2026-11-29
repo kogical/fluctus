@@ -7,6 +7,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace fluctus::quick {
@@ -41,11 +42,22 @@ namespace {
 // Writing an unchanged value to a QML `var` property still emits its change signal
 // (QIcon has no QVariant equality), which makes every Kirigami.Icon reload its source and
 // flicker whenever the task model changes (e.g. while an app is starting). Only write deltas.
-void setPropertyIfChanged(QObject *obj, const char *name, const QVariant &value) {
+bool setPropertyIfChanged(QObject *obj, const char *name, const QVariant &value) {
     if (!sameVariant(obj->property(name), value)) {
         obj->setProperty(name, value);
+        return true;
     }
+    return false;
 }
+
+// Every role syncDelegateProperties(), readTaskIdentity() and the bounce/attention checks read.
+constexpr std::array kUsedRoleNames{
+    "IsActive", "IsLauncher", "IsWindow", "IsStartup", "IsDemandingAttention", "IsMinimized",
+    "IsMaximized", "IsFullScreen", "IsKeepAbove", "IsKeepBelow", "IsClosable", "IsMinimizable",
+    "IsMaximizable", "IsMovable", "IsResizable", "IsFullScreenable", "IsOnAllVirtualDesktops",
+    "VirtualDesktops", "WinIdList", "IsGroupParent", "ChildCount", "AppId", "AppName", "AppPid",
+    "LauncherUrlWithoutIcon", "LauncherUrl", "StorageId",
+};
 
 } // namespace
 
@@ -105,6 +117,7 @@ DockLayoutItem::DockLayoutItem(QQuickItem *parent)
 
         const bool settled = m_engine.isSettled();
         if (settled) {
+            flushGlassRegion(false);
             publishDelegateGeometries();
         }
         return active && !settled;
@@ -127,6 +140,7 @@ void DockLayoutItem::setModel(QAbstractItemModel *model) {
     }
 
     m_model = model;
+    rebuildRoleCache();
 
     if (m_model) {
         connect(m_model, &QAbstractItemModel::modelReset, this, &DockLayoutItem::onModelReset);
@@ -568,7 +582,7 @@ void DockLayoutItem::publishDelegateGeometries() {
     }
 
     const core::DockFrame frame = m_engine.computeFrame(width(), height());
-    for (const auto &entry : m_delegates) {
+    for (auto &entry : m_delegates) {
         if (entry.ghost || !entry.modelIndex.isValid() || !entry.item) {
             continue;
         }
@@ -587,6 +601,11 @@ void DockLayoutItem::publishDelegateGeometries() {
             static_cast<int>(std::round(it->restingRect.width)),
             static_cast<int>(std::round(it->restingRect.height))
         );
+        // Every hover settles here; only tell the window manager what actually moved.
+        if (globalRect == entry.publishedGeometry) {
+            continue;
+        }
+        entry.publishedGeometry = globalRect;
 
         QMetaObject::invokeMethod(
             m_model,
@@ -641,6 +660,7 @@ void DockLayoutItem::updatePolish() {
 }
 
 void DockLayoutItem::onModelReset() {
+    rebuildRoleCache();
     m_reconcileTimer.stop();
     m_suppressNextLayoutReorder = false;
     rebuildAllDelegates();
@@ -1160,8 +1180,12 @@ void DockLayoutItem::onDataChanged(
     const QModelIndex &bottomRight,
     const QList<int> &roles
 ) {
-    Q_UNUSED(roles);
     if (!m_model || topLeft.parent().isValid() || m_reconcileTimer.isActive()) {
+        return;
+    }
+    // TasksModel reports geometry, title and screen changes of every window here (per frame while
+    // one is dragged); most of them change nothing the dock shows.
+    if (!touchesUsedRoles(roles)) {
         return;
     }
 
@@ -1177,7 +1201,9 @@ void DockLayoutItem::onDataChanged(
         }
     }
 
-    updateAttentionState();
+    if (roles.isEmpty() || roles.contains(m_attentionRole)) {
+        updateAttentionState();
+    }
     if (!m_engine.isSettled()) {
         m_driver->ensureRunning();
     }
@@ -1274,6 +1300,14 @@ QQuickItem *DockLayoutItem::createDelegateForRow(int row, std::uint64_t slotId, 
     return item;
 }
 
+namespace {
+QMetaProperty findProperty(const QObject *item, const char *name) {
+    const QMetaObject *mo = item->metaObject();
+    const int index = mo->indexOfProperty(name);
+    return index >= 0 ? mo->property(index) : QMetaProperty();
+}
+} // namespace
+
 void DockLayoutItem::syncDelegateProperties(ManagedDelegate &entry, int activeIndex) {
     if (!entry.item || !m_model || !entry.modelIndex.isValid()) {
         return;
@@ -1289,8 +1323,14 @@ void DockLayoutItem::syncDelegateProperties(ManagedDelegate &entry, int activeIn
         return v.isValid() ? v : fallback;
     };
 
+    if (!entry.slotScaleProperty.isValid()) {
+        entry.slotScaleProperty = findProperty(entry.item, "slotScale");
+        entry.bounceOffsetProperty = findProperty(entry.item, "bounceOffset");
+    }
     setPropertyIfChanged(entry.item, "taskIndex", activeIndex);
-    setPropertyIfChanged(entry.item, "modelIndex", QVariant::fromValue(idx));
+    if (setPropertyIfChanged(entry.item, "modelIndex", QVariant::fromValue(idx))) {
+        entry.publishedGeometry = {}; // another task in this slot: publish its geometry afresh
+    }
     setPropertyIfChanged(entry.item, "displayTitle", m_model->data(idx, Qt::DisplayRole).toString());
     setPropertyIfChanged(entry.item, "decorationIcon", m_model->data(idx, Qt::DecorationRole));
     setPropertyIfChanged(entry.item, "isActive", readRole(QByteArrayLiteral("IsActive"), false).toBool());
@@ -1315,7 +1355,9 @@ void DockLayoutItem::syncDelegateProperties(ManagedDelegate &entry, int activeIn
     setPropertyIfChanged(entry.item, "isFullScreenable", readRole(QByteArrayLiteral("IsFullScreenable"), true).toBool());
     setPropertyIfChanged(entry.item, "isOnAllVirtualDesktops", readRole(QByteArrayLiteral("IsOnAllVirtualDesktops"), false).toBool());
     setPropertyIfChanged(entry.item, "virtualDesktops", readRole(QByteArrayLiteral("VirtualDesktops"), QVariantList()));
-    setPropertyIfChanged(entry.item, "winIdList", readRole(QByteArrayLiteral("WinIdList"), QVariantList()));
+    if (setPropertyIfChanged(entry.item, "winIdList", readRole(QByteArrayLiteral("WinIdList"), QVariantList()))) {
+        entry.publishedGeometry = {}; // new windows in the group need the geometry too
+    }
     setPropertyIfChanged(entry.item, "isGroupParent", readRole(QByteArrayLiteral("IsGroupParent"), false).toBool());
     setPropertyIfChanged(entry.item, "childCount", readRole(QByteArrayLiteral("ChildCount"), 0).toInt());
     const QString appId = readRole(QByteArrayLiteral("AppId"), QString()).toString();
@@ -1391,8 +1433,16 @@ void DockLayoutItem::applyCurrentFrame(const core::DockFrame &frame) {
             ? std::clamp(slot.weight * slot.weight, 0.0, 1.0)
             : std::clamp(slot.weight * 1.35, 0.0, 1.0);
         item->setOpacity(visualOpacity);
-        item->setProperty("slotScale", slot.scale);
-        item->setProperty("bounceOffset", slot.bounceOffset);
+        if (!it->slotScaleProperty.isValid()) {
+            it->slotScaleProperty = findProperty(item, "slotScale");
+            it->bounceOffsetProperty = findProperty(item, "bounceOffset");
+        }
+        if (it->slotScaleProperty.isValid()) {
+            it->slotScaleProperty.write(item, slot.scale);
+        }
+        if (it->bounceOffsetProperty.isValid()) {
+            it->bounceOffsetProperty.write(item, slot.bounceOffset);
+        }
     }
 
     const QRectF nextPill = toQRectF(frame.pillRect);
@@ -1438,13 +1488,17 @@ void DockLayoutItem::updateBlurRegion() {
     if (!window() || m_pillRect.isEmpty()) {
         m_blurController->setWindowPillRect({});
         m_blurController->setCustomRegion({});
-        m_glass->setRegion({}, 0.0);
+        m_glassRegion = {};
+        m_glassRadius = 0.0;
+        flushGlassRegion(true);
         return;
     }
     const QPointF topLeftInWindow = mapToScene(m_pillRect.topLeft());
     const QRectF rectInWindow(topLeftInWindow, m_pillRect.size());
     m_blurController->setWindowPillRect(rectInWindow);
-    m_glass->setRegion(rectInWindow, m_pillCornerRadius);
+    m_glassRegion = rectInWindow;
+    m_glassRadius = m_pillCornerRadius;
+    flushGlassRegion(false);
     m_blurController->setCustomRegion(
         m_blurMask.isEmpty() ? QRegion() : m_blurMask.translated(topLeftInWindow.toPoint())
     );
@@ -1465,16 +1519,47 @@ QQuickItem::TransformOrigin DockLayoutItem::transformOriginForEdge() const noexc
 }
 
 int DockLayoutItem::roleIdByName(const QByteArray &name) const {
+    return m_roleIds.value(name, -1);
+}
+
+void DockLayoutItem::rebuildRoleCache() {
+    m_roleIds.clear();
+    m_usedRoles.clear();
+    m_attentionRole = -1;
     if (!m_model) {
-        return -1;
+        return;
     }
     const auto roles = m_model->roleNames();
     for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
-        if (it.value() == name) {
-            return it.key();
+        m_roleIds.insert(it.value(), it.key());
+    }
+    m_usedRoles = {Qt::DisplayRole, Qt::DecorationRole};
+    for (const char *name : kUsedRoleNames) {
+        if (const int role = roleIdByName(QByteArray(name)); role >= 0) {
+            m_usedRoles.insert(role);
         }
     }
-    return -1;
+    m_attentionRole = roleIdByName(QByteArrayLiteral("IsDemandingAttention"));
+}
+
+bool DockLayoutItem::touchesUsedRoles(const QList<int> &roles) const {
+    if (roles.isEmpty()) {
+        return true; // "everything may have changed"
+    }
+    return std::ranges::any_of(roles, [this](int role) {
+        return m_usedRoles.contains(role);
+    });
+}
+
+void DockLayoutItem::flushGlassRegion(bool force) {
+    // The effect takes the pill's geometry from the window's blur region, which follows every
+    // frame; the request only has to pick that piece out. Sending it over D-Bus on every animation
+    // frame cost a round trip and a full rebuild in KWin per frame, so mid-animation it waits.
+    if (!force && m_glassRegionSent && !m_engine.isSettled()) {
+        return;
+    }
+    m_glass->setRegion(m_glassRegion, m_glassRadius);
+    m_glassRegionSent = true;
 }
 
 bool DockLayoutItem::isRowBouncing(int row) const {

@@ -33,7 +33,9 @@ Shared things live at the root and nowhere else.
   (`cmake/FluctusSettings.cmake`).
 - **Rust.** The root `Cargo.toml` is a workspace with one `Cargo.lock` and one `target/`.
   `cargo test`, CI and the CMake build of the KWin effect all share it. CMake asks for
-  `target/release/libliquidglass.a`, so the release and sanitizer presets link the same Rust build.
+  `target/release-ffi/libliquidglass.a`, so the release and sanitizer presets link the same Rust
+  build. `release-ffi` is the release profile with `panic = "unwind"`, so the FFI can turn a Rust
+  panic into an error code instead of aborting KWin.
   Packagers can move it with `-DFLUCTUS_CARGO_TARGET_DIR=…`.
 - **CI** caches `ccache`, the CMake trees, Cargo's registry and `target/`.
 

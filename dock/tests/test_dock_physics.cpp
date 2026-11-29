@@ -203,6 +203,42 @@ private Q_SLOTS:
         QCOMPARE(engine.computeFrame(W, H).hoverAlpha, 0.0);
     }
 
+    void testSettlesAtRestWithAutoScaledMetrics() {
+        // With auto-scale the resolved icon size / zoom differ from the configured ones. The settle
+        // check must use the resolved values (as step() does), or the driver stops with the hover
+        // spring a hair above 0 and the icons never get pixel-snapped at rest.
+        DockConfig cfg{};
+        cfg.autoScaleToPanel = true;
+        cfg.baseIconSize = 16.0; // configured values the auto-scale overrides
+        cfg.maxScale = 1.1;
+        cfg.devicePixelRatio = 1.0;
+        DockPhysicsEngine engine{};
+        engine.setConfig(cfg);
+        for (std::size_t i = 0; i < 6; ++i) {
+            engine.insertSlot(i, false);
+        }
+        const double W = 1600.0;
+        const double H = 220.0; // thick panel: resolved icons far larger than 16 px
+        const DockFrame rest = engine.computeFrame(W, H);
+        engine.updatePointer(Vec2{W * 0.5, H - 20.0}, W, H);
+        QVERIFY(engine.isPointerEngaged());
+        for (int i = 0; i < 60; ++i) {
+            engine.step(1.0 / 60.0, W, H);
+        }
+        engine.clearPointer();
+        int steps = 0;
+        while (steps < 600) {
+            const bool changed = engine.step(1.0 / 60.0, W, H);
+            ++steps;
+            if (!changed || engine.isSettled()) {
+                break;
+            }
+        }
+        QVERIFY(engine.isSettled());
+        QCOMPARE(engine.computeFrame(W, H).hoverAlpha, 0.0);
+        QVERIFY(rest.restingLength > 0.0);
+    }
+
     void testGhostSlotRemovalAndRestingInsertionIndex() {
         DockPhysicsEngine engine{};
         for (std::size_t i = 0; i < 5; ++i) {
