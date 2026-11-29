@@ -115,7 +115,8 @@ void BatteryApplet::setFilterConfig(
     int sortOrder,
     const QString &preferredDeviceId,
     int lowThreshold,
-    int criticalThreshold
+    int criticalThreshold,
+    const QStringList &hiddenDeviceIds
 ) {
     core::FilterOptions opts;
     opts.showStubs = showStubs;
@@ -133,6 +134,12 @@ void BatteryApplet::setFilterConfig(
         break;
     }
     opts.preferredDeviceId = preferredDeviceId.toStdString();
+    opts.hiddenDeviceIds.reserve(static_cast<std::size_t>(hiddenDeviceIds.size()));
+    for (const QString &id : hiddenDeviceIds) {
+        if (!id.isEmpty()) {
+            opts.hiddenDeviceIds.push_back(id.toStdString());
+        }
+    }
 
     const int clampedLow = std::clamp(lowThreshold, 5, 50);
     const int clampedCrit = std::clamp(criticalThreshold, 1, clampedLow);

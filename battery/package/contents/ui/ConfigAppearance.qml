@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Appearance page: style, glass and the panel icon, with a live preview in the header.
+// Appearance page: style, glass and the panel bar look, with a live preview of both the widget
+// card and a top panel in the header.
 // Kogical.FluctusGlass is only reached through GlassProfileSettings.qml (a Loader), so the page
 // works without Fluctus Glass installed.
 import QtQuick
@@ -18,9 +19,16 @@ KCM.SimpleKCM {
     property alias cfg_surfaceMaterial: materialCombo.currentIndex
     property string cfg_glassProfile: '{"preset":"global"}'
     property alias cfg_cornerRadius: radiusSlider.value
+    property alias cfg_panelIndicatorStyle: panelIndicatorCombo.currentIndex
+    property alias cfg_panelColorStyle: panelColorCombo.currentIndex
+    property alias cfg_panelBackgroundStyle: panelBgCombo.currentIndex
     property alias cfg_showPercentageInPanel: showPctCheck.checked
-    property bool cfg_showDeviceIconInPanel
+    property alias cfg_showChargingIconInPanel: showChargingCheck.checked
+    property alias cfg_panelDeviceNameMode: panelNameCombo.currentIndex
     property alias cfg_showAllBatteriesInPanel: showAllCheck.checked
+    property alias cfg_panelMaxDevices: maxDevicesSpin.value
+    property alias cfg_panelScale: panelScaleSlider.value
+    property alias cfg_panelSpacing: panelSpacingSlider.value
     property string cfg_activePreset
 
     readonly property bool liquidAvailable: Plasmoid.glassEffectState === 2
@@ -33,6 +41,28 @@ KCM.SimpleKCM {
         i18n("Dense, softly blurred glass with a crisp outline, the look of macOS before Liquid Glass. Works without Fluctus Glass."),
         i18n("Your Plasma theme's widget background.")
     ]
+    readonly property var panelIndicatorDescriptions: [
+        i18n("Shows charge rings when Layout is Rings, and battery capsules when Layout is List."),
+        i18n("A horizontal battery icon that fills to each device's charge level."),
+        i18n("A miniature charge ring with the device's icon inside."),
+        i18n("Each device's own icon, colored by its battery state."),
+        i18n("Just the percentage text, for a minimal panel.")
+    ]
+    readonly property var panelColorDescriptions: [
+        i18n("Green for healthy charge, yellow when low, and red when critical, matching the widget."),
+        i18n("Matches your panel's text color normally, and switches to green, yellow, or red when charging or low."),
+        i18n("Always matches your panel's text color.")
+    ]
+    readonly property var panelBgDescriptions: [
+        i18n("Sits directly on the panel with only a subtle hover highlight."),
+        i18n("A softly tinted pill behind the indicator, rounded by Corner roundness above."),
+        i18n("A higher-contrast frosted pill with a crisp outline, rounded by Corner roundness above.")
+    ]
+    readonly property var panelNameDescriptions: [
+        i18n("Shows the device name only in tall horizontal panels (44 px or taller)."),
+        i18n("Always shows the primary device name next to or below its percentage."),
+        i18n("Never shows the device name in the panel.")
+    ]
 
     // Editing the look by hand means the widget no longer matches a named preset.
     function markCustom() {
@@ -44,12 +74,24 @@ KCM.SimpleKCM {
 
         BatteryPreview {
             Layout.fillWidth: true
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 10
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 11.5
             widgetStyle: styleCombo.currentIndex
             material: materialCombo.currentIndex
             cornerRadius: radiusSlider.value
             wallpaper: lightWallpaperSwitch.checked ? 1 : 0
             liquidAvailable: page.liquidAvailable
+
+            showPanelPreview: true
+            panelIndicatorStyle: panelIndicatorCombo.currentIndex
+            panelColorStyle: panelColorCombo.currentIndex
+            panelBackgroundStyle: panelBgCombo.currentIndex
+            showPercentageInPanel: showPctCheck.checked
+            showChargingIconInPanel: showChargingCheck.checked
+            panelDeviceNameMode: panelNameCombo.currentIndex
+            showAllBatteriesInPanel: showAllCheck.checked
+            panelMaxDevices: maxDevicesSpin.value
+            panelScale: Math.round(panelScaleSlider.value)
+            panelSpacing: Math.round(panelSpacingSlider.value)
         }
 
         RowLayout {
@@ -61,7 +103,7 @@ KCM.SimpleKCM {
 
             QQC2.Label {
                 Layout.fillWidth: true
-                text: i18n("Preview with sample devices on a sample wallpaper.")
+                text: i18n("Preview of the panel bar and widget with sample devices on a sample wallpaper.")
                 font: Kirigami.Theme.smallFont
                 color: Kirigami.Theme.disabledTextColor
                 elide: Text.ElideRight
@@ -140,7 +182,7 @@ KCM.SimpleKCM {
 
         ConfigSlider {
             id: radiusSlider
-            visible: materialCombo.currentIndex !== 2
+            visible: materialCombo.currentIndex !== 2 || panelBgCombo.currentIndex !== 0
             Kirigami.FormData.label: i18n("Corner roundness:")
             from: 0
             to: 36
@@ -156,26 +198,107 @@ KCM.SimpleKCM {
         }
 
         QQC2.ComboBox {
-            Kirigami.FormData.label: i18n("Icon:")
-            model: [i18n("Battery"), i18n("The device itself")]
-            currentIndex: page.cfg_showDeviceIconInPanel ? 1 : 0
-            onActivated: page.cfg_showDeviceIconInPanel = currentIndex === 1
+            id: panelIndicatorCombo
+            Kirigami.FormData.label: i18n("Indicator:")
+            model: [
+                i18n("Match widget layout"),
+                i18n("Battery capsule"),
+                i18n("Charge ring"),
+                i18n("Device icon"),
+                i18n("Percentage only")
+            ]
+        }
+
+        ConfigHint {
+            text: page.panelIndicatorDescriptions[Math.max(0, panelIndicatorCombo.currentIndex)]
+        }
+
+        QQC2.ComboBox {
+            id: panelColorCombo
+            Kirigami.FormData.label: i18n("Colors:")
+            model: [
+                i18n("Health colors"),
+                i18n("Theme color with alerts"),
+                i18n("Monochrome")
+            ]
+        }
+
+        ConfigHint {
+            text: page.panelColorDescriptions[Math.max(0, panelColorCombo.currentIndex)]
+        }
+
+        QQC2.ComboBox {
+            id: panelBgCombo
+            Kirigami.FormData.label: i18n("Background:")
+            model: [
+                i18n("None"),
+                i18n("Subtle pill"),
+                i18n("Frosted pill")
+            ]
+        }
+
+        ConfigHint {
+            text: page.panelBgDescriptions[Math.max(0, panelBgCombo.currentIndex)]
         }
 
         QQC2.CheckBox {
             id: showPctCheck
-            Kirigami.FormData.label: i18n("Level:")
-            text: i18n("Show the percentage next to the icon")
+            Kirigami.FormData.label: i18n("Show:")
+            text: i18n("Percentage next to the indicator")
+            enabled: panelIndicatorCombo.currentIndex !== 4
+        }
+
+        QQC2.CheckBox {
+            id: showChargingCheck
+            text: i18n("Charging bolt while plugged in")
         }
 
         QQC2.CheckBox {
             id: showAllCheck
-            Kirigami.FormData.label: i18n("Several devices:")
-            text: i18n("Show up to three devices side by side")
+            text: i18n("Multiple devices in the panel")
+        }
+
+        QQC2.SpinBox {
+            id: maxDevicesSpin
+            Kirigami.FormData.label: i18n("Max devices:")
+            from: 2
+            to: 6
+            enabled: showAllCheck.checked
         }
 
         ConfigHint {
-            text: i18n("Only in horizontal panels. Otherwise the panel shows the device chosen on the Devices page.")
+            visible: showAllCheck.checked
+            text: i18n("Shows up to %1 connected devices in the order chosen on the Devices page.", maxDevicesSpin.value)
+        }
+
+        QQC2.ComboBox {
+            id: panelNameCombo
+            Kirigami.FormData.label: i18n("Device name:")
+            model: [i18n("Automatic"), i18n("Always"), i18n("Never")]
+            enabled: !showAllCheck.checked
+        }
+
+        ConfigHint {
+            visible: !showAllCheck.checked
+            text: page.panelNameDescriptions[Math.max(0, panelNameCombo.currentIndex)]
+        }
+
+        ConfigSlider {
+            id: panelScaleSlider
+            Kirigami.FormData.label: i18n("Size:")
+            from: 75
+            to: 130
+            stepSize: 5
+            format: function(v) { return i18n("%1%", Math.round(v)); }
+        }
+
+        ConfigSlider {
+            id: panelSpacingSlider
+            Kirigami.FormData.label: i18n("Spacing:")
+            from: 50
+            to: 180
+            stepSize: 10
+            format: function(v) { return i18n("%1%", Math.round(v)); }
         }
     }
 }
