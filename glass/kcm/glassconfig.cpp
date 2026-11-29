@@ -114,6 +114,8 @@ GlassEffectConfig::GlassEffectConfig(QObject *parent, const KPluginMetaData &dat
     globalForm->addRow(checkBox("kcfg_GlobalMenus", i18n("Menus, popups and tooltips"), global));
     globalForm->addRow(checkBox("kcfg_GlobalPanels", i18n("Panels and docks"), global));
     globalForm->addRow(checkBox("kcfg_GlobalNotifications", i18n("Notifications and on-screen displays"), global));
+    globalForm->addRow(checkBox("kcfg_PointerEffectsOnWindows",
+        i18n("Pointer light and lens on application windows (uses more power)"), global));
     globalForm->addRow(i18n("Never use glass for:"), classList("kcfg_ExcludedClasses", global));
     globalForm->addRow(i18n("Always use glass for:"), classList("kcfg_ForcedClasses", global));
     layout->addWidget(global);

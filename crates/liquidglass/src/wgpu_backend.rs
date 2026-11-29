@@ -31,10 +31,28 @@ struct BlurLevel {
     height: u32,
 }
 
+/// Dual Kawase chain: `levels[i]` is 1/2^(i+1) of the backdrop; `full` is the final upsample back to
+/// backdrop resolution, so the glass shader reads the blur with a single tap.
 struct BlurPool {
     base_size: [u32; 2],
     format: wgpu::TextureFormat,
     levels: Vec<BlurLevel>,
+    full: Option<BlurLevel>,
+}
+
+fn blur_level(device: &wgpu::Device, width: u32, height: u32, format: wgpu::TextureFormat) -> BlurLevel {
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("lg_kawase_level"),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+    BlurLevel { _texture: tex, view, width, height }
 }
 
 impl BlurPool {
@@ -43,6 +61,7 @@ impl BlurPool {
             base_size: [0, 0],
             format: wgpu::TextureFormat::Rgba8Unorm,
             levels: Vec::new(),
+            full: None,
         }
     }
 
@@ -57,24 +76,18 @@ impl BlurPool {
             return;
         }
         self.levels.clear();
+        self.full = None;
         self.base_size = base_size;
         self.format = format;
+        if iterations == 0 {
+            return;
+        }
         for i in 1..=iterations {
             let w = (base_size[0] >> i).max(1);
             let h = (base_size[1] >> i).max(1);
-            let tex = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("lg_kawase_level"),
-                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            });
-            let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-            self.levels.push(BlurLevel { _texture: tex, view, width: w, height: h });
+            self.levels.push(blur_level(device, w, h, format));
         }
+        self.full = Some(blur_level(device, base_size[0].max(1), base_size[1].max(1), format));
     }
 }
 
@@ -457,14 +470,18 @@ impl WgpuRenderer {
                 self.run_kawase_step(&mut enc, up_pipe, &src.view, &dst.view, src.width, src.height, step.offset);
                 self.queue.submit(Some(enc.finish()));
             }
+            // Final upsample from half to full resolution.
+            if let Some(full) = self.blur_pool.full.as_ref() {
+                let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                let l0 = &self.blur_pool.levels[0];
+                self.run_kawase_step(&mut enc, up_pipe, &l0.view, &full.view, l0.width, l0.height, step.offset);
+                self.queue.submit(Some(enc.finish()));
+            }
         }
 
-        let blur_view = if use_blur { &self.blur_pool.levels[0].view } else { backdrop_view };
-        let blur_size = if use_blur {
-            [self.blur_pool.levels[0].width, self.blur_pool.levels[0].height]
-        } else {
-            [backdrop.width, backdrop.height]
-        };
+        let full = self.blur_pool.full.as_ref().filter(|_| use_blur);
+        let blur_view = full.map_or(backdrop_view, |f| &f.view);
+        let blur_size = full.map_or([backdrop.width, backdrop.height], |f| [f.width, f.height]);
 
         let glass_pipe = self.glass_pipeline.as_ref().unwrap();
         let bounds = LgRect::new(0.0, 0.0, backdrop.width as f32, backdrop.height as f32);
@@ -488,7 +505,9 @@ impl WgpuRenderer {
             }
             self.queue.write_buffer(&self.vertex_buf, 0, bytemuck::cast_slice(&self.scratch_verts));
 
-            let ubo = GlassUniforms::pack(shape, backdrop, target, use_blur, blur_size, step.offset);
+            // Only frosted shapes read the blur; a frost-0 shape next to a frosted one stays sharp.
+            let shape_blur = use_blur && strength_for_frost(shape.material.frost) > 0;
+            let ubo = GlassUniforms::pack(shape, backdrop, target, shape_blur, blur_size, step.offset);
             self.queue.write_buffer(&self.glass_uniform_buf, 0, bytemuck::bytes_of(&ubo));
 
             let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {

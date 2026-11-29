@@ -20,6 +20,10 @@ typedef enum LgStatus {
   LG_STATUS_GL_COMPILE_ERROR = 3,
   LG_STATUS_GL_FRAMEBUFFER_ERROR = 4,
   LG_STATUS_UNSUPPORTED = 5,
+  /**
+   * The renderer hit an internal error (a Rust panic caught at the FFI boundary).
+   */
+  LG_STATUS_INTERNAL = 6,
 } LgStatus;
 
 /**
@@ -166,6 +170,14 @@ typedef struct LgMaterial {
    */
   float pointer_radius;
 } LgMaterial;
+
+/**
+ * C ABI form of [`KawaseStep`]: Dual Kawase iteration count and sample offset.
+ */
+typedef struct LgKawaseStep {
+  uint32_t iterations;
+  float offset;
+} LgKawaseStep;
 
 /**
  * Host callback resolving OpenGL function pointers by null-terminated symbol name
@@ -368,6 +380,22 @@ float lg_material_draw_margin(const struct LgMaterial *material);
  */
 uint32_t lg_kawase_expand_for_frost(float frost,
                                     float scale);
+
+/**
+ * Maps `frost` (`0..1`) to a KWin blur strength (`0` = sharp, `1..=15`).
+ */
+uint32_t lg_strength_for_frost(float frost);
+
+/**
+ * Resolves a KWin blur strength (`0..=15`) at a HiDPI `scale` into Dual Kawase iterations + offset
+ * (KWin Blur's own table; `strength == 0` gives zero iterations).
+ */
+struct LgKawaseStep lg_kawase_for_strength(uint32_t strength, float scale);
+
+/**
+ * Minimum backdrop expansion (device px) that `iterations` Dual Kawase passes sample beyond a rect.
+ */
+uint32_t lg_kawase_expand_for_iterations(uint32_t iterations);
 
 /**
  * Creates a zero-copy OpenGL / GLES Liquid Glass renderer on the currently active GL context.
