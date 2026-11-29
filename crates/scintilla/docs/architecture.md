@@ -46,3 +46,5 @@ To grant unprivileged access to your local desktop session, install `udev/70-sci
 sudo cp crates/scintilla/udev/70-scintilla.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
+
+Consuming apps can also surface this automatically in their UI via `device.udev_setup()` (`summary()`, `guide_text()`, `rules()`, `learn_more_text()`, `can_apply()`) and install the rules on button click with `scintilla::udev::try_apply(...)` (or `scintilla_apply_udev_rules()` over FFI).

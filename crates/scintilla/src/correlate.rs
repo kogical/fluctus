@@ -44,9 +44,65 @@ pub(crate) fn correlate(observations: Vec<RawObservation>) -> Vec<Device> {
         i += 1;
     }
 
+    // Third pass: correlate KDE Connect / GSConnect phones & tablets with BlueZ entries
+    // sharing the same normalized device name so the same phone is not listed twice.
+    let mut i = 0;
+    while i < groups.len() {
+        let mut j = i + 1;
+        while j < groups.len() {
+            if should_merge_connect_with_bluetooth(&groups[i], &groups[j]) {
+                let merged = groups.remove(j);
+                merge_into(&mut groups[i], merged);
+            } else {
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+
     let mut devices: Vec<Device> = groups.into_iter().map(finalize).collect();
     devices.sort_by(|a, b| a.id.cmp(&b.id));
     devices
+}
+
+fn has_connect_address(addrs: &[DeviceAddress]) -> bool {
+    addrs.iter().any(|a| {
+        matches!(
+            a,
+            DeviceAddress::KdeConnectId(_) | DeviceAddress::GsConnectId(_)
+        )
+    })
+}
+
+fn has_bluetooth_address(addrs: &[DeviceAddress]) -> bool {
+    addrs
+        .iter()
+        .any(|a| matches!(a, DeviceAddress::BluetoothMac(_)))
+}
+
+fn should_merge_connect_with_bluetooth(a: &RawObservation, b: &RawObservation) -> bool {
+    let connect_and_bt = (has_connect_address(&a.addresses) && has_bluetooth_address(&b.addresses) && !has_connect_address(&b.addresses))
+        || (has_connect_address(&b.addresses) && has_bluetooth_address(&a.addresses) && !has_connect_address(&a.addresses));
+    if !connect_and_bt {
+        return false;
+    }
+    let compatible_cat = |c: DeviceCategory| {
+        matches!(
+            c,
+            DeviceCategory::Phone | DeviceCategory::Tablet | DeviceCategory::Unknown
+        )
+    };
+    if !compatible_cat(a.category) || !compatible_cat(b.category) {
+        return false;
+    }
+    match (a.name.as_deref(), b.name.as_deref()) {
+        (Some(na), Some(nb)) => {
+            let na = na.trim();
+            let nb = nb.trim();
+            !na.is_empty() && na.eq_ignore_ascii_case(nb)
+        }
+        _ => false,
+    }
 }
 
 fn share_identity(a: &[DeviceAddress], b: &[DeviceAddress]) -> bool {
@@ -66,6 +122,20 @@ fn addresses_link(a: &DeviceAddress, b: &DeviceAddress) -> bool {
         (DeviceAddress::HidrawPath(x), DeviceAddress::HidrawPath(y)) => x == y,
         (DeviceAddress::SysfsPath(x), DeviceAddress::SysfsPath(y)) => x == y,
         (DeviceAddress::UPowerPath(x), DeviceAddress::UPowerPath(y)) => x == y,
+        (DeviceAddress::KdeConnectId(x), DeviceAddress::KdeConnectId(y)) => x == y,
+        (DeviceAddress::GsConnectId(x), DeviceAddress::GsConnectId(y)) => x == y,
+        (
+            DeviceAddress::NutUps {
+                host: h1,
+                port: p1,
+                name: n1,
+            },
+            DeviceAddress::NutUps {
+                host: h2,
+                port: p2,
+                name: n2,
+            },
+        ) => h1 == h2 && p1 == p2 && n1 == n2,
         (
             DeviceAddress::Usb {
                 vendor_id: v1,
@@ -196,13 +266,16 @@ fn finalize(obs: RawObservation) -> Device {
 }
 
 fn choose_canonical_id(addresses: &[DeviceAddress], fallback_name: Option<&str>) -> DeviceId {
-    // Prefer Bluetooth MAC > USB > Sysfs > UPower > Hidraw
+    // Prefer Bluetooth MAC > USB > Sysfs > UPower > KDE/GSConnect > NUT > Hidraw
     let best = addresses.iter().min_by_key(|a| match a {
         DeviceAddress::BluetoothMac(_) => 0,
         DeviceAddress::Usb { .. } => 1,
         DeviceAddress::SysfsPath(_) => 2,
         DeviceAddress::UPowerPath(_) => 3,
-        DeviceAddress::HidrawPath(_) => 4,
+        DeviceAddress::KdeConnectId(_) => 4,
+        DeviceAddress::GsConnectId(_) => 5,
+        DeviceAddress::NutUps { .. } => 6,
+        DeviceAddress::HidrawPath(_) => 7,
     });
 
     match best {
@@ -353,5 +426,46 @@ mod tests {
         assert_eq!(devices.len(), 1);
         assert_eq!(devices[0].name, "Keychron M6");
         assert_eq!(devices[0].category, DeviceCategory::Mouse);
+    }
+
+    #[test]
+    fn merges_kdeconnect_phone_with_bluez_by_name() {
+        let mac = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x01];
+        let bt = RawObservation {
+            addresses: vec![DeviceAddress::BluetoothMac(mac)],
+            name: Some("Pixel 9".to_string()),
+            vendor: None,
+            model: None,
+            vendor_id: None,
+            product_id: None,
+            category: DeviceCategory::Phone,
+            transport: Transport::BluetoothClassic,
+            power: PowerState::Available(BatteryReport::single(
+                80.0,
+                ChargingState::Discharging,
+                ReadSource::BluezBattery1,
+            )),
+        };
+        let kdec = RawObservation {
+            addresses: vec![DeviceAddress::KdeConnectId("abc123".to_string())],
+            name: Some("Pixel 9".to_string()),
+            vendor: None,
+            model: None,
+            vendor_id: None,
+            product_id: None,
+            category: DeviceCategory::Phone,
+            transport: Transport::Network,
+            power: PowerState::Available(BatteryReport::single(
+                81.0,
+                ChargingState::Charging,
+                ReadSource::KdeConnect,
+            )),
+        };
+        let devices = correlate(vec![bt, kdec]);
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].addresses.len(), 2);
+        let report = devices[0].power.report().unwrap();
+        assert_eq!(report.source, ReadSource::KdeConnect);
+        assert_eq!(report.primary_percentage(), Some(81.0));
     }
 }

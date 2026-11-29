@@ -8,11 +8,11 @@
 //! userspace fallback queries HID++ 2.0 feature `0x1004` (Unified Battery) or
 //! `0x1000` (Battery Status) for newer PIDs or receivers not yet covered by the kernel.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::error::Error;
 use crate::model::{
-    BatteryReport, ChargingState, PowerState, ReadSource, UnavailableReason,
+    BatteryCell, BatteryReport, CellRole, ChargingState, PowerState, ReadSource, UnavailableReason,
 };
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 use crate::providers::hidraw::HidrawDevice;
@@ -26,6 +26,8 @@ pub const VENDOR_ID: u16 = 0x046D;
 
 /// HID++ 2.0 feature IDs for battery telemetry.
 pub const FEATURE_BATTERY_STATUS: u16 = 0x1000;
+/// HID++ 2.0 Battery Voltage feature (used by Logitech G533/G733/G933/G935/G Pro X headsets and older mice).
+pub const FEATURE_BATTERY_VOLTAGE: u16 = 0x1001;
 pub const FEATURE_UNIFIED_BATTERY: u16 = 0x1004;
 
 /// Software ID nibble (`0x0A`) embedded in HID++ requests to recognize our replies.
@@ -97,6 +99,43 @@ pub fn parse_battery_reply(resp: &[u8], unified: bool) -> Option<PowerState> {
     )))
 }
 
+/// Parses a HID++ 2.0 Battery Voltage (`0x1001`, func `0`) reply used by
+/// Logitech G wireless headsets (G533, G733, G933, G935, G Pro X) and older mice.
+///
+/// Layout: `resp[4..=5]` = big-endian voltage in mV, `resp[6]` = flags
+/// (bit 7 = charging, bit 6 = fast charging, bit 5 = full).
+#[must_use]
+pub fn parse_voltage_reply(resp: &[u8]) -> Option<PowerState> {
+    if resp.len() < 7 || (resp[0] != 0x10 && resp[0] != 0x11) || resp[2] == 0xFF {
+        return None;
+    }
+    let mv = u16::from_be_bytes([resp[4], resp[5]]);
+    if !(3000..=4500).contains(&mv) {
+        return None;
+    }
+    // Standard single-cell Li-ion discharge curve approximation (3500 mV = 0%, 4150 mV = 100%).
+    let pct = ((f32::from(mv) - 3500.0) / 650.0 * 100.0).clamp(0.0, 100.0);
+    let flags = resp[6];
+    let charging = if (flags & 0x20) != 0 {
+        ChargingState::Full
+    } else if (flags & 0x80) != 0 {
+        ChargingState::Charging
+    } else {
+        ChargingState::Discharging
+    };
+    Some(PowerState::Available(BatteryReport {
+        cells: vec![BatteryCell {
+            role: CellRole::Primary,
+            percentage: Some(pct.round()),
+            coarse: None,
+            charging,
+            voltage_mv: Some(u32::from(mv)),
+        }],
+        source: ReadSource::Vendor("logitech-hidpp".into()),
+        updated_at: SystemTime::now(),
+    }))
+}
+
 #[cfg(all(feature = "hidraw", feature = "sysfs"))]
 impl HidVendorDriver for LogitechHidppDriver {
     fn id(&self) -> &'static str {
@@ -115,9 +154,10 @@ impl HidVendorDriver for LogitechHidppDriver {
         Box::pin(async move {
             // Try direct device index 0xFF (USB/BT) then receiver slot 0x01.
             for dev_idx in [0xFFu8, 0x01u8] {
-                for (feature_id, func, unified) in [
-                    (FEATURE_UNIFIED_BATTERY, 1u8, true),
-                    (FEATURE_BATTERY_STATUS, 0u8, false),
+                for (feature_id, func) in [
+                    (FEATURE_UNIFIED_BATTERY, 1u8),
+                    (FEATURE_BATTERY_STATUS, 0u8),
+                    (FEATURE_BATTERY_VOLTAGE, 0u8),
                 ] {
                     let lookup = build_feature_lookup(dev_idx, feature_id);
                     let resp = match dev
@@ -142,9 +182,15 @@ impl HidVendorDriver for LogitechHidppDriver {
                     if let Ok(bat_resp) = dev
                         .exchange_report(query, 20, Duration::from_millis(200))
                         .await
-                        && let Some(state) = parse_battery_reply(&bat_resp, unified)
                     {
-                        return Some(state);
+                        let parsed = if feature_id == FEATURE_BATTERY_VOLTAGE {
+                            parse_voltage_reply(&bat_resp)
+                        } else {
+                            parse_battery_reply(&bat_resp, feature_id == FEATURE_UNIFIED_BATTERY)
+                        };
+                        if let Some(state) = parsed {
+                            return Some(state);
+                        }
                     }
                 }
             }
@@ -163,6 +209,18 @@ mod tests {
         let state = parse_battery_reply(&resp, true).unwrap();
         let report = state.report().unwrap();
         assert_eq!(report.primary_percentage(), Some(73.0));
+        assert_eq!(report.cells[0].charging, ChargingState::Charging);
+    }
+
+    #[test]
+    fn parses_voltage_battery_reply() {
+        // 3955 mV (~70%), charging flag 0x80
+        let [hi, lo] = 3955u16.to_be_bytes();
+        let resp = [0x11, 0xFF, 0x08, 0x0A, hi, lo, 0x80];
+        let state = parse_voltage_reply(&resp).unwrap();
+        let report = state.report().unwrap();
+        assert_eq!(report.primary_percentage(), Some(70.0));
+        assert_eq!(report.cells[0].voltage_mv, Some(3955));
         assert_eq!(report.cells[0].charging, ChargingState::Charging);
     }
 }

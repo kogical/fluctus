@@ -41,6 +41,7 @@ pub extern "C" fn scintilla_client_new(
     let config = ManagerConfig {
         include_stubs,
         enable_vendor_probing,
+        ..ManagerConfig::default()
     };
 
     let Ok(manager) = runtime.block_on(Manager::with_config(config)) else {
@@ -111,6 +112,40 @@ pub unsafe extern "C" fn scintilla_string_free(ptr: *mut c_char) {
     }
 }
 
+/// Installs udev rules via Polkit (`pkexec`), showing the native administrator dialog.
+///
+/// Pass `NULL` for `rules_content` to install the complete bundled ruleset (`ALL_UDEV_RULES`),
+/// or pass a UTF-8 NUL-terminated rule snippet (e.g. from `udev_hint.rules_content`).
+/// Returns `true` on success, `false` if unavailable, cancelled, or failed.
+///
+/// # Safety
+/// `client` must be a valid pointer returned by [`scintilla_client_new`].
+/// `rules_content` must be `NULL` or a valid NUL-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn scintilla_apply_udev_rules(
+    client: *mut ScintillaClient,
+    rules_content: *const c_char,
+) -> bool {
+    if client.is_null() {
+        return false;
+    }
+    let rules = if rules_content.is_null() {
+        crate::udev::ALL_UDEV_RULES
+    } else {
+        // SAFETY: caller guarantees `rules_content` is a valid NUL-terminated C string.
+        let Ok(s) = unsafe { std::ffi::CStr::from_ptr(rules_content) }.to_str() else {
+            return false;
+        };
+        s
+    };
+    // SAFETY: caller guarantees `client` is valid and exclusively accessed for this call.
+    let client_ref = unsafe { &*client };
+    client_ref
+        .runtime
+        .block_on(crate::udev::try_apply(rules))
+        .is_applied()
+}
+
 fn push_json_str(out: &mut String, s: &str) {
     out.push('"');
     for ch in s.chars() {
@@ -163,6 +198,7 @@ const fn transport_str(t: Transport) -> &'static str {
         Transport::WirelessDongle => "wireless_dongle",
         Transport::BluetoothClassic => "bluetooth_classic",
         Transport::Ble => "ble",
+        Transport::Network => "network",
         Transport::Unknown => "unknown",
     }
 }
@@ -205,6 +241,9 @@ fn source_str(s: &ReadSource) -> String {
         ReadSource::BluezBattery1 => "bluez".to_string(),
         ReadSource::BleGattBas => "ble_gatt".to_string(),
         ReadSource::HidPowerPage => "hid_power".to_string(),
+        ReadSource::KdeConnect => "kdeconnect".to_string(),
+        ReadSource::GsConnect => "gsconnect".to_string(),
+        ReadSource::Nut => "nut".to_string(),
         ReadSource::Vendor(name) => format!("vendor:{name}"),
     }
 }
@@ -286,6 +325,23 @@ pub fn serialize_devices_json(devices: &[Device]) -> String {
                 out.push_str(",\"available\":false,\"source\":null,\"unavailable_reason\":");
                 push_json_str(&mut out, unavailable_reason_str(reason));
                 out.push_str(",\"cells\":[]");
+                if let Some(setup) = dev.udev_setup() {
+                    out.push_str(",\"udev_setup\":{\"summary\":");
+                    push_json_str(&mut out, setup.summary());
+                    out.push_str(",\"guide_text\":");
+                    push_json_str(&mut out, setup.guide_text());
+                    out.push_str(",\"rules_path\":");
+                    push_json_str(&mut out, setup.rules_path());
+                    out.push_str(",\"rules\":");
+                    push_json_str(&mut out, setup.rules());
+                    out.push_str(",\"install_command\":");
+                    push_json_str(&mut out, setup.install_command());
+                    out.push_str(",\"learn_more_text\":");
+                    push_json_str(&mut out, setup.learn_more_text());
+                    out.push_str(",\"can_apply\":");
+                    out.push_str(if setup.can_apply() { "true" } else { "false" });
+                    out.push('}');
+                }
             }
         }
         out.push('}');

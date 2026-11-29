@@ -50,6 +50,7 @@ pub mod ffi;
 pub mod manager;
 pub mod model;
 pub mod providers;
+pub mod udev;
 pub mod vendors;
 pub mod watch;
 
@@ -60,5 +61,9 @@ pub use manager::{Manager, ManagerConfig};
 pub use model::{
     BatteryCell, BatteryReport, CellRole, ChargingState, CoarseLevel, Device, DeviceAddress,
     DeviceCategory, DeviceEvent, DeviceId, PowerState, ReadSource, Transport, UnavailableReason,
+};
+pub use udev::{
+    ALL_UDEV_RULES, UDEV_RULES_FILENAME, UDEV_RULES_PATH, UdevApplyOutcome, UdevSetup,
+    try_apply as try_apply_udev_rules,
 };
 pub use watch::{BatteryWatch, WatchEvent, WatchMode, WatchStrategy};
