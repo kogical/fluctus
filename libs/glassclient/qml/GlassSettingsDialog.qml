@@ -22,9 +22,10 @@ Kirigami.Dialog {
 
     title: qsTr("Liquid Glass Settings")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
-    preferredWidth: Kirigami.Units.gridUnit * 28
-    preferredHeight: Kirigami.Units.gridUnit * 32
+    preferredWidth: Kirigami.Units.gridUnit * 32
+    preferredHeight: Kirigami.Units.gridUnit * 36
     padding: Kirigami.Units.largeSpacing
+    rightPadding: Kirigami.Units.largeSpacing * 2
 
     property string _initialProfile: '{"preset":"global"}'
     property bool _syncing: false
@@ -38,6 +39,55 @@ Kirigami.Dialog {
         { id: "plain",   label: qsTr("Plain Blur") },
         { id: "none",    label: qsTr("Off") }
     ]
+
+    // Rounded Breeze-style section card matching QGroupBox in Desktop Effects.
+    component SectionCard: QQC2.GroupBox {
+        id: card
+        Layout.fillWidth: true
+        padding: Kirigami.Units.largeSpacing
+        topPadding: padding + (label && label.implicitHeight > 0 ? label.implicitHeight + Kirigami.Units.smallSpacing : 0)
+
+        label: QQC2.Label {
+            x: card.leftPadding
+            y: card.padding
+            width: card.availableWidth
+            text: card.title
+            color: Kirigami.Theme.textColor
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        background: Rectangle {
+            radius: Kirigami.Units.cornerRadius
+            color: "transparent"
+            border.width: 1
+            border.color: Kirigami.ColorUtils.linearInterpolation(
+                Kirigami.Theme.backgroundColor,
+                Kirigami.Theme.textColor,
+                Kirigami.Theme.frameContrast
+            )
+        }
+    }
+
+    // Smooth Breeze slider without tickmarks, matching QSlider in Desktop Effects.
+    component SmoothSlider: QQC2.Slider {
+        Layout.fillWidth: true
+        Kirigami.StyleHints.tickMarkStepSize: -1
+    }
+
+    // Right-aligned form label.
+    component FieldLabel: QQC2.Label {
+        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+    }
+
+    // Fixed-width right-aligned tabular readout.
+    component ValueReadout: QQC2.Label {
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5
+        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+        horizontalAlignment: Text.AlignRight
+        font.features: { "tnum": 1 }
+    }
 
     GlassProfile {
         id: model
@@ -100,272 +150,204 @@ Kirigami.Dialog {
 
         QQC2.Label {
             Layout.fillWidth: true
-            text: qsTr("Customize Liquid Glass for this app only. Global Default tracks your Desktop Effects settings automatically.")
+            text: qsTr("Customize Liquid Glass for this app only. Choose a preset or adjust the sliders below; Global Default tracks your Desktop Effects settings automatically.")
             wrapMode: Text.WordWrap
-            font: Kirigami.Theme.smallFont
-            color: Kirigami.Theme.disabledTextColor
         }
 
-        Flow {
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
+        SectionCard {
+            title: qsTr("Preset")
 
-            Repeater {
-                model: dialog._presets
-                delegate: QQC2.Button {
-                    required property var modelData
-                    text: modelData.label
-                    checkable: true
-                    checked: model.preset === modelData.id
-                    onClicked: model.applyPreset(modelData.id)
+            GridLayout {
+                anchors.fill: parent
+                columns: 4
+                columnSpacing: Kirigami.Units.smallSpacing
+                rowSpacing: Kirigami.Units.smallSpacing
+
+                Repeater {
+                    model: dialog._presets
+                    delegate: QQC2.Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        checkable: true
+                        checked: model.preset === modelData.id
+                        onClicked: model.applyPreset(modelData.id)
+                    }
                 }
             }
         }
 
-        Kirigami.FormLayout {
-            Layout.fillWidth: true
+        SectionCard {
+            title: qsTr("Material")
             enabled: model.mode === "glass"
 
-            Kirigami.Separator {
-                Kirigami.FormData.isSection: true
-                Kirigami.FormData.label: qsTr("Material")
-            }
+            GridLayout {
+                anchors.fill: parent
+                columns: 3
+                columnSpacing: Kirigami.Units.largeSpacing
+                rowSpacing: Kirigami.Units.smallSpacing
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Overall intensity:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Overall intensity:") }
+                SmoothSlider {
                     from: 0; to: 2; stepSize: 0.01
                     value: model.intensity
                     onMoved: model.intensity = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.intensity * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.intensity * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Refraction:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Refraction:") }
+                SmoothSlider {
                     from: 0; to: 128; stepSize: 1
                     value: model.refraction
                     onMoved: model.refraction = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.refraction) + " px"
-                }
-            }
+                ValueReadout { text: Math.round(model.refraction) + " px" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Glass thickness:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Glass thickness:") }
+                SmoothSlider {
                     from: 0; to: 128; stepSize: 1
                     value: model.bezel
                     onMoved: model.bezel = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.bezel) + " px"
-                }
-            }
+                ValueReadout { text: Math.round(model.bezel) + " px" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Magnification:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Magnification:") }
+                SmoothSlider {
                     from: 0; to: 0.30; stepSize: 0.01
                     value: model.magnify
                     onMoved: model.magnify = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.magnify * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.magnify * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Color fringing:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Color fringing:") }
+                SmoothSlider {
                     from: 0; to: 1; stepSize: 0.01
                     value: model.dispersion
                     onMoved: model.dispersion = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.dispersion * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.dispersion * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Frost:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Frost:") }
+                SmoothSlider {
                     from: 0; to: 1; stepSize: 0.01
                     value: model.frost
                     onMoved: model.frost = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.frost * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.frost * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Saturation:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Saturation:") }
+                SmoothSlider {
                     from: 0; to: 3; stepSize: 0.01
                     value: model.saturation
                     onMoved: model.saturation = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.saturation * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.saturation * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Brightness:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Brightness:") }
+                SmoothSlider {
                     from: 0.5; to: 2; stepSize: 0.01
                     value: model.brightness
                     onMoved: model.brightness = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.brightness * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.brightness * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Tint:")
-                spacing: Kirigami.Units.smallSpacing
-                Rectangle {
-                    implicitWidth: Kirigami.Units.gridUnit * 2
-                    implicitHeight: Kirigami.Units.gridUnit * 1.4
-                    radius: Kirigami.Units.cornerRadius
-                    color: model.tintColor
-                    border.width: 1
-                    border.color: Kirigami.Theme.disabledTextColor
-                }
-                QQC2.Button {
-                    text: qsTr("Choose…")
-                    icon.name: "color-picker"
+                FieldLabel { text: qsTr("Tint:") }
+                QQC2.AbstractButton {
+                    id: tintSwatch
+                    Layout.columnSpan: 2
+                    Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                    implicitWidth: Math.max(Kirigami.Units.gridUnit * 5, tintLabel.implicitWidth + Kirigami.Units.largeSpacing * 2)
+                    implicitHeight: tintLabel.implicitHeight + Kirigami.Units.smallSpacing * 2
                     onClicked: tintDialog.open()
-                }
-            }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Tint strength:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                    readonly property real luma: 0.2126 * model.tintColor.r + 0.7152 * model.tintColor.g + 0.0722 * model.tintColor.b
+
+                    background: Rectangle {
+                        radius: Kirigami.Units.cornerRadius
+                        color: model.tintColor
+                        border.width: 1
+                        border.color: tintSwatch.hovered
+                            ? Kirigami.Theme.hoverColor
+                            : Kirigami.ColorUtils.linearInterpolation(
+                                Kirigami.Theme.backgroundColor,
+                                Kirigami.Theme.textColor,
+                                Kirigami.Theme.frameContrast
+                            )
+                    }
+
+                    contentItem: QQC2.Label {
+                        id: tintLabel
+                        text: model.tintColor.toString().toUpperCase()
+                        color: tintSwatch.luma > 0.5 ? "#111111" : "#ffffff"
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.features: { "tnum": 1 }
+                    }
+                }
+
+                FieldLabel { text: qsTr("Tint strength:") }
+                SmoothSlider {
                     from: 0; to: 1; stepSize: 0.01
                     value: model.tintStrength
                     onMoved: model.tintStrength = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.tintStrength * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.tintStrength * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Edge highlight:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Edge highlight:") }
+                SmoothSlider {
                     from: 0; to: 2; stepSize: 0.01
                     value: model.highlight
                     onMoved: model.highlight = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.highlight * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.highlight * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Edge shading:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Edge shading:") }
+                SmoothSlider {
                     from: 0; to: 1; stepSize: 0.01
                     value: model.edgeShade
                     onMoved: model.edgeShade = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.edgeShade * 100) + "%"
-                }
-            }
+                ValueReadout { text: Math.round(model.edgeShade * 100) + "%" }
 
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Sheen:")
-                Layout.fillWidth: true
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel { text: qsTr("Sheen:") }
+                SmoothSlider {
                     from: 0; to: 1; stepSize: 0.01
                     value: model.sheen
                     onMoved: model.sheen = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
-                    text: Math.round(model.sheen * 100) + "%"
+                ValueReadout { text: Math.round(model.sheen * 100) + "%" }
+            }
+        }
+
+        SectionCard {
+            title: qsTr("Pointer")
+            enabled: model.mode === "glass"
+
+            GridLayout {
+                anchors.fill: parent
+                columns: 3
+                columnSpacing: Kirigami.Units.largeSpacing
+                rowSpacing: Kirigami.Units.smallSpacing
+
+                QQC2.CheckBox {
+                    Layout.columnSpan: 3
+                    text: qsTr("Light and lens follow the pointer")
+                    checked: model.pointerEffects
+                    onToggled: model.pointerEffects = checked
                 }
-            }
 
-            Kirigami.Separator {
-                Kirigami.FormData.isSection: true
-                Kirigami.FormData.label: qsTr("Pointer")
-            }
-
-            QQC2.CheckBox {
-                Kirigami.FormData.label: qsTr("Pointer effects:")
-                text: qsTr("Light and lens follow the pointer")
-                checked: model.pointerEffects
-                onToggled: model.pointerEffects = checked
-            }
-
-            RowLayout {
-                Kirigami.FormData.label: qsTr("Lens bulge:")
-                Layout.fillWidth: true
-                enabled: model.pointerEffects
-                QQC2.Slider {
-                    Layout.fillWidth: true
+                FieldLabel {
+                    text: qsTr("Lens bulge:")
+                    enabled: model.pointerEffects
+                }
+                SmoothSlider {
+                    enabled: model.pointerEffects
                     from: 0; to: 32; stepSize: 1
                     value: model.pointerBulge
                     onMoved: model.pointerBulge = value
                 }
-                QQC2.Label {
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-                    horizontalAlignment: Text.AlignRight
+                ValueReadout {
+                    enabled: model.pointerEffects
                     text: Math.round(model.pointerBulge) + " px"
                 }
             }
