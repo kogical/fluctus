@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace fluctus::core {
 
@@ -84,9 +85,8 @@ void DockPhysicsEngine::removeSlot(std::size_t activeIndex, bool animate) {
 }
 
 bool DockPhysicsEngine::removeSlotById(std::uint64_t slotId, bool animate) {
-    const auto it = std::find_if(
-        m_slots.begin(),
-        m_slots.end(),
+    const auto it = std::ranges::find_if(
+        m_slots,
         [slotId](const InternalSlot &s) { return s.id == slotId; }
     );
     if (it == m_slots.end()) {
@@ -104,9 +104,8 @@ bool DockPhysicsEngine::removeSlotById(std::uint64_t slotId, bool animate) {
 }
 
 bool DockPhysicsEngine::reviveSlotById(std::uint64_t slotId, bool snapWeight) {
-    const auto it = std::find_if(
-        m_slots.begin(),
-        m_slots.end(),
+    const auto it = std::ranges::find_if(
+        m_slots,
         [slotId](const InternalSlot &s) { return s.id == slotId; }
     );
     if (it == m_slots.end()) {
@@ -183,9 +182,8 @@ void DockPhysicsEngine::moveSlot(
         const double xa = mapCanonicalCoordinateWith(a, pointer, alpha, metrics);
         const double xb = mapCanonicalCoordinateWith(b, pointer, alpha, metrics);
         const double newCenter = 0.5 * (xa + xb);
-        const auto it = std::find_if(
-            oldPos.begin(),
-            oldPos.end(),
+        const auto it = std::ranges::find_if(
+            oldPos,
             [id = s.id](const auto &p) { return p.first == id; }
         );
         if (it != oldPos.end()) {
@@ -254,9 +252,8 @@ void DockPhysicsEngine::reorderActiveSlots(
     std::vector<InternalSlot> reorderedActive;
     reorderedActive.reserve(orderedActiveIds.size());
     for (const std::uint64_t targetId : orderedActiveIds) {
-        const auto it = std::find_if(
-            m_slots.begin(),
-            m_slots.end(),
+        const auto it = std::ranges::find_if(
+            m_slots,
             [targetId](const InternalSlot &s) { return !s.ghost && s.id == targetId; }
         );
         if (it == m_slots.end()) {
@@ -282,9 +279,8 @@ void DockPhysicsEngine::reorderActiveSlots(
         const double xa = mapCanonicalCoordinateWith(a, pointer, alpha, metrics);
         const double xb = mapCanonicalCoordinateWith(b, pointer, alpha, metrics);
         const double newCenter = 0.5 * (xa + xb);
-        const auto it = std::find_if(
-            oldPos.begin(),
-            oldPos.end(),
+        const auto it = std::ranges::find_if(
+            oldPos,
             [id = s.id](const auto &p) { return p.first == id; }
         );
         if (it != oldPos.end()) {
@@ -322,9 +318,8 @@ void DockPhysicsEngine::setSlotBouncing(std::size_t activeIndex, bool bouncing) 
 }
 
 void DockPhysicsEngine::setSlotBouncingById(std::uint64_t slotId, bool bouncing) {
-    const auto it = std::find_if(
-        m_slots.begin(),
-        m_slots.end(),
+    const auto it = std::ranges::find_if(
+        m_slots,
         [slotId](const InternalSlot &s) { return s.id == slotId; }
     );
     if (it == m_slots.end()) {
@@ -584,13 +579,13 @@ std::size_t DockPhysicsEngine::restingDragTargetIndex(
         return 0;
     }
 
-    if (currentIndex < 0 || static_cast<std::size_t>(currentIndex) >= count) {
+    if (currentIndex < 0 || std::cmp_greater_equal(currentIndex, count)) {
         const std::size_t raw = restingInsertionIndex(containerPoint, containerWidth, containerHeight);
         return std::min(raw, count - 1);
     }
 
     const double deadzone = 0.18 * pitch;
-    std::size_t k = static_cast<std::size_t>(currentIndex);
+    auto k = static_cast<std::size_t>(currentIndex);
     while (k + 1 < count) {
         const double boundary = static_cast<double>(k + 1) * pitch - 0.5 * metrics.iconSpacing;
         if (pCanonical > boundary + deadzone) {
@@ -738,8 +733,7 @@ bool DockPhysicsEngine::step(double dt, double containerWidth, double containerH
     const double pointer = m_hasPointerCanonical ? m_pointerCanonical : restingLength * 0.5;
 
     double cursor = 0.0;
-    for (std::size_t i = 0; i < m_slots.size(); ++i) {
-        auto &slot = m_slots[i];
+    for (auto &slot : m_slots) {
         const double w = std::clamp(slot.weightSpring.value, 0.0, 1.0);
         const double a = cursor;
         const double b = cursor + metrics.baseIconSize * w;
@@ -912,8 +906,8 @@ DockFrame DockPhysicsEngine::computeFrame(double containerWidth, double containe
             containerHeight
         );
 
-        minDisplayP = std::min(minDisplayP, std::min(dispStartContainer, dispEndContainer));
-        maxDisplayP = std::max(maxDisplayP, std::max(dispStartContainer, dispEndContainer));
+        minDisplayP = std::min({minDisplayP, dispStartContainer, dispEndContainer});
+        maxDisplayP = std::max({maxDisplayP, dispStartContainer, dispEndContainer});
         maxIconCrossExtent = std::max(maxIconCrossExtent, visualSize + out.bounceOffset);
 
         frame.items.push_back(out);

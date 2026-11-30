@@ -258,6 +258,13 @@ KCM.SimpleKCM {
             visible: page.isTranslucentGlass && effectState !== 2
         }
 
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: page.fluctusGlassActive && Plasmoid.stockBlurRedundant && page.needsGlassEffect(materialCombo.currentIndex)
+            type: Kirigami.MessageType.Information
+            text: i18n("Fluctus Glass global mode is on, so KDE's built-in Blur effect is usually not needed. Turning it off in Desktop Effects avoids glass appearing late on animated popups. Windows Fluctus Glass leaves alone (unchecked categories, excluded apps, X11 apps) then lose their blur.")
+        }
+
         QQC2.CheckBox {
             id: blurCheck
             visible: page.isTranslucentGlass || surfaceCombo.currentIndex === 2

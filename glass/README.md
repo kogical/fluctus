@@ -38,7 +38,10 @@ All of these are in the effect's settings page:
 
 - **Global mode.** Use Liquid Glass in place of blur, and choose where: app windows, title
   bars, menus and popups, panels and docks, notifications and OSDs. Lists of window classes
-  let you never or always use glass for particular apps.
+  let you never or always use glass for particular apps. When global mode is enabled, Fluctus
+  Glass advertises Wayland blur support itself, so you can usually disable KDE's built-in
+  **Blur** effect under **System Settings → Desktop Effects**. Windows that global mode leaves
+  alone (unchecked categories, excluded classes, X11 clients) then get no blur at all.
 - **Shape.** Corner radius for windows, menus and panels (or follow the window's own shape).
 - **Material.** Overall intensity, refraction, glass thickness, magnification, color fringing,
   frost, saturation, brightness, tint, edge highlight and shading, sheen.

@@ -55,6 +55,8 @@ public:
 
     GlassProfile(const GlassProfile &) = delete;
     GlassProfile &operator=(const GlassProfile &) = delete;
+    GlassProfile(GlassProfile &&) = delete;
+    GlassProfile &operator=(GlassProfile &&) = delete;
 
     [[nodiscard]] QString preset() const { return m_preset; }
     [[nodiscard]] bool followsGlobal() const;

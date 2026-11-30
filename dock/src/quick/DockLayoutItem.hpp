@@ -86,6 +86,7 @@ class DockLayoutItem : public QQuickItem {
 public:
     explicit DockLayoutItem(QQuickItem *parent = nullptr);
     ~DockLayoutItem() override;
+    Q_DISABLE_COPY_MOVE(DockLayoutItem)
 
     [[nodiscard]] QAbstractItemModel *model() const noexcept { return m_model; }
     void setModel(QAbstractItemModel *model);
@@ -196,10 +197,10 @@ public:
 
     Q_INVOKABLE void updatePointer(qreal x, qreal y);
     Q_INVOKABLE void clearPointer();
-    Q_INVOKABLE int restingInsertionIndex(qreal x, qreal y) const;
-    Q_INVOKABLE int restingDragTargetIndex(qreal x, qreal y, int currentIndex) const;
-    Q_INVOKABLE QRectF insertionIndicatorRect(int insertionIndex) const;
-    Q_INVOKABLE QQuickItem *itemAtIndex(int activeIndex) const;
+    Q_INVOKABLE [[nodiscard]] int restingInsertionIndex(qreal x, qreal y) const;
+    Q_INVOKABLE [[nodiscard]] int restingDragTargetIndex(qreal x, qreal y, int currentIndex) const;
+    Q_INVOKABLE [[nodiscard]] QRectF insertionIndicatorRect(int insertionIndex) const;
+    Q_INVOKABLE [[nodiscard]] QQuickItem *itemAtIndex(int activeIndex) const;
     Q_INVOKABLE void reapplyBlur();
     Q_INVOKABLE void publishDelegateGeometries();
 

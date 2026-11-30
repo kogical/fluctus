@@ -46,6 +46,9 @@ class FluctusApplet final : public Plasma::Applet {
     Q_PROPERTY(int glassEffectState READ glassEffectState NOTIFY glassEffectStateChanged)
     /// Which provider glassEffectState describes: "fluctusglass", "glass" (kwin-effects-glass) or "".
     Q_PROPERTY(QString glassProvider READ glassProvider NOTIFY glassEffectStateChanged)
+    /// True when Fluctus Glass global mode is on and KWin's stock Blur effect is still enabled
+    /// (both from kwinrc), so the stock effect may be redundant.
+    Q_PROPERTY(bool stockBlurRedundant READ stockBlurRedundant NOTIFY stockBlurRedundantChanged)
     /// Linux distribution family from /etc/os-release ("arch", "gentoo" or "other"),
     /// used to show the right install instructions.
     Q_PROPERTY(QString distroFamily READ distroFamily CONSTANT)
@@ -61,6 +64,7 @@ class FluctusApplet final : public Plasma::Applet {
 public:
     FluctusApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
     ~FluctusApplet() override;
+    Q_DISABLE_COPY_MOVE(FluctusApplet)
 
     [[nodiscard]] QRect screenGeometry() const noexcept { return m_screenGeometry; }
     void setScreenGeometry(const QRect &geometry);
@@ -88,6 +92,7 @@ public:
 
     [[nodiscard]] int glassEffectState() const noexcept { return m_glassEffectState; }
     [[nodiscard]] QString glassProvider() const { return m_glassProvider; }
+    [[nodiscard]] bool stockBlurRedundant() const noexcept { return m_stockBlurRedundant; }
     /// Loads (or unloads) an installed KWin effect in the running session, e.g. "fluctusglass".
     Q_INVOKABLE void setKWinEffectEnabled(const QString &effectId, bool enabled) const;
     [[nodiscard]] QString distroFamily() const;
@@ -131,6 +136,7 @@ Q_SIGNALS:
     void panelGeometryChanged();
     void systemBlurStrengthChanged();
     void glassEffectStateChanged();
+    void stockBlurRedundantChanged();
     void popupWindowHoveredChanged();
     void systemAnimationSettingsChanged();
 
@@ -153,11 +159,13 @@ private:
     QMetaObject::Connection m_thicknessConnection;
     qreal m_dockCrossExtent{0.0};
     void applyGlassState(int state, const QString &provider);
+    void refreshStockBlurRedundant();
 
     int m_glassEffectState{0};
     QString m_glassProvider;
     std::unique_ptr<QDBusServiceWatcher> m_fluctusGlassWatcher;
     KConfigWatcher::Ptr m_kwinConfigWatcher;
+    bool m_stockBlurRedundant{false};
     Plasma::Types::BackgroundHints m_savedPanelHints{Plasma::Types::StandardBackground};
     bool m_hidePanelBackground{false};
     bool m_panelBgApplied{false};

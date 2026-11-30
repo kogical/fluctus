@@ -69,6 +69,7 @@ class GlassArea : public QQuickItem {
 public:
     explicit GlassArea(QQuickItem *parent = nullptr);
     ~GlassArea() override;
+    Q_DISABLE_COPY_MOVE(GlassArea)
 
     [[nodiscard]] bool glassEnabled() const;
     void setGlassEnabled(bool enabled);

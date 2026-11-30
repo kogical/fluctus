@@ -10,8 +10,8 @@
 
 #include "FluctusGlass/GlassProtocol.hpp"
 
-#include <QPainterPath>
-#include <QPolygon>
+#include <QImage>
+#include <QPainter>
 #include <QRegion>
 #include <QSignalSpy>
 #include <QTest>
@@ -21,10 +21,32 @@ namespace p = fluctus::glass::protocol::param;
 
 namespace {
 
+// A rounded rect as Plasma produces it (KSvg::FrameSvg::mask()): painted antialiased, then
+// thresholded to a 1-bit mask and turned into a region of row runs.
 std::vector<QRectF> roundedRects(const QRectF &rect, qreal radius) {
-    QPainterPath path;
-    path.addRoundedRect(rect, radius, radius);
-    const QRegion region(path.toFillPolygon().toPolygon());
+    const QRect canvas = rect.toAlignedRect();
+    QImage image(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    {
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Qt::white);
+        painter.drawRoundedRect(rect.translated(-canvas.topLeft()), radius, radius);
+    }
+    QRegion region;
+    for (int y = 0; y < image.height(); ++y) {
+        int start = -1;
+        for (int x = 0; x <= image.width(); ++x) {
+            const bool on = x < image.width() && qAlpha(image.pixel(x, y)) >= 128;
+            if (on && start < 0) {
+                start = x;
+            } else if (!on && start >= 0) {
+                region += QRect(canvas.left() + start, canvas.top() + y, x - start, 1);
+                start = -1;
+            }
+        }
+    }
     std::vector<QRectF> out;
     for (const QRect &r : region) {
         out.emplace_back(r);
@@ -70,6 +92,85 @@ private Q_SLOTS:
         QCOMPARE(islands.size(), std::size_t{1});
         QVERIFY(islands[0].radius >= 18.0);
         QVERIFY(islands[0].radius <= 20.5);
+    }
+
+    void smallRadiiAreMeasuredExactly() {
+        // Breeze tooltips and menus have 5-6 px corners; small arcs rasterise into a few blocky
+        // steps, which an area count underestimates.
+        for (const qreal radius : {3.0, 5.0, 6.0, 8.0}) {
+            const auto islands = findIslands(roundedRects(QRectF(0, 0, 251, 83), radius));
+            QCOMPARE(islands.size(), std::size_t{1});
+            QVERIFY2(qAbs(islands[0].radius - radius) <= 1.0,
+                     qPrintable(QStringLiteral("r=%1 got %2").arg(radius).arg(islands[0].radius)));
+        }
+    }
+
+    void subPixelSeamKeepsOneIslandAndItsRadius() {
+        // Scaling a region to logical pixels can leave a hairline gap across a surface. It must
+        // neither split the glass nor count as missing corner area (the old estimator read a 5 px
+        // tooltip with such a seam as ~11-17 px).
+        for (const qreal seam : {0.4, 0.9}) {
+            std::vector<QRectF> rects;
+            for (const QRectF &r : roundedRects(QRectF(0, 0, 251, 83), 5)) {
+                if (r.top() < 40.0 && r.bottom() > 40.0 + seam) {
+                    rects.emplace_back(r.left(), r.top(), r.width(), 40.0 - r.top());
+                    rects.emplace_back(r.left(), 40.0 + seam, r.width(), r.bottom() - 40.0 - seam);
+                } else {
+                    rects.push_back(r);
+                }
+            }
+            const auto islands = findIslands(rects);
+            QCOMPARE(islands.size(), std::size_t{1});
+            QVERIFY2(qAbs(islands[0].radius - 5.0) <= 1.0, qPrintable(QString::number(islands[0].radius)));
+        }
+    }
+
+    void squareSideOfAttachedPopupKeepsRoundedRadius() {
+        // A popup docked to a non-floating panel has its panel-side corners square. The rounded
+        // side's radius must survive rather than be averaged with the two zeros.
+        for (const qreal radius : {5.0, 16.0}) {
+            QRegion region;
+            for (const QRectF &r : roundedRects(QRectF(0, 0, 400, 300), radius)) {
+                region += r.toRect();
+            }
+            region += QRect(0, 150, 400, 150); // square bottom corners
+            std::vector<QRectF> rects;
+            for (const QRect &r : region) {
+                rects.emplace_back(r);
+            }
+            const auto islands = findIslands(rects);
+            QCOMPARE(islands.size(), std::size_t{1});
+            QVERIFY(islands[0].corners[2] < 1.0 && islands[0].corners[3] < 1.0);
+            QVERIFY2(qAbs(islands[0].radius - radius) <= 1.0, qPrintable(QString::number(islands[0].radius)));
+        }
+    }
+
+    void singleNotchedCornerIsIgnored() {
+        // Three 5 px corners and a deep cutout in the fourth still resolve to ~5 px.
+        QRegion region;
+        for (const QRectF &rect : roundedRects(QRectF(0, 0, 200, 80), 5)) {
+            region += rect.toRect();
+        }
+        region -= QRect(180, 60, 20, 20);
+        std::vector<QRectF> rects;
+        for (const QRect &rect : region) {
+            rects.emplace_back(rect);
+        }
+        const auto islands = findIslands(rects);
+        QCOMPARE(islands.size(), std::size_t{1});
+        QVERIFY2(qAbs(islands[0].radius - 5.0) <= 1.0, qPrintable(QString::number(islands[0].radius)));
+    }
+
+    void squareWindowWithOneNotchStaysSquare() {
+        QRegion region(QRect(0, 0, 300, 200));
+        region -= QRect(280, 180, 20, 20);
+        std::vector<QRectF> rects;
+        for (const QRect &rect : region) {
+            rects.emplace_back(rect);
+        }
+        const auto islands = findIslands(rects);
+        QCOMPARE(islands.size(), std::size_t{1});
+        QCOMPARE(islands[0].radius, 0.0);
     }
 
     void matchPicksBestOverlap() {

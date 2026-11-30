@@ -248,7 +248,7 @@ std::vector<std::string> devicesNeedingPermission(
         if (isDeviceHidden(dev.id, hiddenDeviceIds)) {
             continue;
         }
-        if (std::find(names.begin(), names.end(), dev.name) == names.end()) {
+        if (std::ranges::find(names, dev.name) == names.end()) {
             names.push_back(dev.name);
         }
     }

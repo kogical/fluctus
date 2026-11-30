@@ -41,6 +41,7 @@
 #include <QEvent>
 #include <QLoggingCategory>
 #include <QMatrix4x4>
+#include <QTimer>
 #include <QWindow>
 
 #include <algorithm>
@@ -119,11 +120,11 @@ QMatrix4x4 saturationMatrix(qreal saturation) {
 }
 
 QRectF toQRectF(const RectF &rect) {
-    return QRectF(rect.x(), rect.y(), rect.width(), rect.height());
+    return {rect.x(), rect.y(), rect.width(), rect.height()};
 }
 
 RectF toRectF(const QRectF &rect) {
-    return RectF(rect.x(), rect.y(), rect.width(), rect.height());
+    return {rect.x(), rect.y(), rect.width(), rect.height()};
 }
 
 void appendQuad(std::vector<GLVertex2D> &out, const RectF &rect, const QSizeF &texSize) {
@@ -163,7 +164,7 @@ QVector4D mappedColor(const QColor &color, const ColorDescription &target) {
     const QVector3D rgb = ColorDescription::sRGB->mapTo(
         QVector3D(static_cast<float>(color.redF()), static_cast<float>(color.greenF()), static_cast<float>(color.blueF())),
         target, RenderingIntent::Perceptual);
-    return QVector4D(rgb, static_cast<float>(color.alphaF()));
+    return {rgb, static_cast<float>(color.alphaF())};
 }
 
 bool sameClass(const EffectWindow *w, const QStringList &classes) {
@@ -220,7 +221,8 @@ bool hasBlurRequest(const EffectWindow *w) {
 }
 
 const void *glProcAddress(const char *name, void *) {
-    return reinterpret_cast<const void *>(eglGetProcAddress(name));
+    // EGL hands out function pointers; the C ABI wants them as data pointers.
+    return reinterpret_cast<const void *>(eglGetProcAddress(name)); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 }
 
 LgPixelFormat toLgPixelFormat(GLenum internalFormat) {
@@ -235,7 +237,7 @@ LgPixelFormat toLgPixelFormat(GLenum internalFormat) {
 }
 
 LgColor toLgColor(const QVector4D &v) {
-    return LgColor{v.x(), v.y(), v.z(), v.w()};
+    return LgColor{.r = v.x(), .g = v.y(), .b = v.z(), .a = v.w()};
 }
 
 LgMaterial toLgMaterial(const Material &m, const ColorDescription &target) {
@@ -306,8 +308,44 @@ GlassEffect::GlassEffect()
         slotWindowAdded(w);
     }
 
+    // Toggling an effect in Desktop Effects rewrites kwinrc [Plugins] and then loads or unloads it.
+    m_pluginsWatcher = KConfigWatcher::create(KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals));
+    connect(m_pluginsWatcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+        if (group.name() != QLatin1String("Plugins")) {
+            return;
+        }
+        // The (un)load request arrives after this notification: catch a Blur that is about to be
+        // unloaded now, and a newly loaded one shortly after.
+        trackStockBlur();
+        QTimer::singleShot(std::chrono::milliseconds(250), this, [this]() {
+            trackStockBlur();
+            if (m_advertisedBlur) {
+                waylandServer()->backgroundEffectManager()->addBlurCapability(); // no-op unless lost
+            }
+        });
+    });
+
     m_service.start();
     m_valid = true;
+}
+
+void GlassEffect::trackStockBlur() {
+    if (m_stockBlur || !m_advertisedBlur) {
+        return;
+    }
+    m_stockBlur = effects->findEffect(QStringLiteral("blur"));
+    if (!m_stockBlur) {
+        return;
+    }
+    // The blur capability of ext_background_effect_v1 is a single flag, not a count: stock Blur
+    // clears it in its destructor even while global mode serves blur. KWin delays the removal by
+    // 100 ms, so setting it again right away means clients never see blur go away (otherwise
+    // Plasma falls back to opaque surfaces and stops requesting blur, and global mode goes dark).
+    connect(m_stockBlur.data(), &QObject::destroyed, this, [this]() {
+        if (m_advertisedBlur) {
+            waylandServer()->backgroundEffectManager()->addBlurCapability();
+        }
+    });
 }
 
 GlassEffect::~GlassEffect() {
@@ -400,6 +438,7 @@ void GlassEffect::reconfigure(ReconfigureFlags) {
         }
         m_advertisedBlur = false;
     }
+    trackStockBlur();
     m_service.setGlobalMode(m_globalMode);
     m_service.setGlobalMaterial(m_globalMaterial);
 
@@ -415,6 +454,7 @@ void GlassEffect::reconfigure(ReconfigureFlags) {
 // -----------------------------------------------------------------------------
 
 void GlassEffect::slotWindowAdded(EffectWindow *w) {
+    trackStockBlur(); // effects can finish loading after us (cheap once found)
     auto &connections = m_windowConnections[w];
     if (SurfaceInterface *surface = w->surface()) {
         connections.push_back(connect(surface, &SurfaceInterface::blurChanged, this, [this, w]() {
@@ -488,7 +528,7 @@ void GlassEffect::slotViewRemoved(RenderView *view) {
 bool GlassEffect::eventFilter(QObject *watched, QEvent *event) {
     auto *internal = qobject_cast<QWindow *>(watched);
     if (internal && event->type() == QEvent::DynamicPropertyChange) {
-        const auto *pe = static_cast<QDynamicPropertyChangeEvent *>(event);
+        const auto *pe = static_cast<QDynamicPropertyChangeEvent *>(event); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): type checked above
         if (pe->propertyName() == "kwin_blur") {
             if (EffectWindow *w = effects->findWindow(internal)) {
                 updateWindow(w);
@@ -1084,18 +1124,61 @@ bool GlassEffect::shouldRender(const EffectWindow *w, int mask, const WindowPain
     const bool scaled = !qFuzzyCompare(data.xScale(), 1.0) || !qFuzzyCompare(data.yScale(), 1.0);
     const bool translated = data.xTranslation() != 0.0 || data.yTranslation() != 0.0;
     // Slides (pure translation) are rendered; any other transform falls back like stock blur.
-    if ((scaled || ((mask & PAINT_WINDOW_TRANSFORMED) && !translated)) && !w->data(WindowForceBlurRole).toBool()) {
+    // KWin passes paint masks as int.
+    if ((scaled || ((mask & PAINT_WINDOW_TRANSFORMED) && !translated)) && !w->data(WindowForceBlurRole).toBool()) { // NOLINT(bugprone-signed-bitwise)
         return false;
     }
     return w->opacity() * data.opacity() > 0.0;
 }
+
+namespace {
+
+/// Clears the "force blur/contrast" roles of a window for its lifetime, then restores them.
+class ForcedRolesHidden {
+public:
+    explicit ForcedRolesHidden(EffectWindow *w)
+        : m_window(w)
+        , m_blur(w->data(WindowForceBlurRole))
+        , m_contrast(w->data(WindowForceBackgroundContrastRole)) {
+        if (m_blur.isValid()) {
+            m_window->setData(WindowForceBlurRole, QVariant());
+        }
+        if (m_contrast.isValid()) {
+            m_window->setData(WindowForceBackgroundContrastRole, QVariant());
+        }
+    }
+    ~ForcedRolesHidden() {
+        if (m_blur.isValid()) {
+            m_window->setData(WindowForceBlurRole, m_blur);
+        }
+        if (m_contrast.isValid()) {
+            m_window->setData(WindowForceBackgroundContrastRole, m_contrast);
+        }
+    }
+    ForcedRolesHidden(const ForcedRolesHidden &) = delete;
+    ForcedRolesHidden &operator=(const ForcedRolesHidden &) = delete;
+    ForcedRolesHidden(ForcedRolesHidden &&) = delete;
+    ForcedRolesHidden &operator=(ForcedRolesHidden &&) = delete;
+
+private:
+    EffectWindow *m_window;
+    QVariant m_blur;
+    QVariant m_contrast;
+};
+
+} // namespace
 
 bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data) {
     auto it = m_windows.find(w);
     if (it != m_windows.end() && shouldRender(w, mask, data)
         && render(renderTarget, viewport, w, it->second, deviceRegion, data)) {
         // We drew the backdrop for this window: make stock blur (and forks of it) skip it.
-        return effects->drawWindow(renderTarget, viewport, w, mask | PAINT_WINDOW_TRANSFORMED, deviceRegion, data);
+        // Sliding Popups sets WindowForceBlurRole and WindowForceBackgroundContrastRole for the
+        // whole slide, and stock Blur/Contrast honour those over PAINT_WINDOW_TRANSFORMED, so
+        // without this they paint over the glass until the slide ends. Hide the roles only for the
+        // downstream call (Blur and Contrast run inside it) and put the exact values back.
+        const ForcedRolesHidden hidden(w);
+        return effects->drawWindow(renderTarget, viewport, w, mask | PAINT_WINDOW_TRANSFORMED, deviceRegion, data); // NOLINT(bugprone-signed-bitwise): KWin's int paint mask
     }
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
@@ -1156,7 +1239,7 @@ bool GlassEffect::ensureChain(BlurChain &chain, const QSize &size, std::size_t i
     }
     chain = {};
     for (std::size_t i = 1; i <= iterations; ++i) {
-        const QSize levelSize = (size / (1 << i)).expandedTo(QSize(1, 1));
+        const QSize levelSize = (size / static_cast<qreal>(std::size_t{1} << i)).expandedTo(QSize(1, 1));
         auto texture = GLTexture::allocate(format, levelSize);
         if (!texture) {
             chain = {};
@@ -1228,7 +1311,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     for (const ResolvedShape &shape : state.shapes) {
         glassStrength = std::max(glassStrength, strengthForFrost(shape.material.frost));
     }
-    const KawaseStep glassStep = glassStrength > 0 ? kawaseForStrength(glassStrength, scale) : KawaseStep{0, 0.0F};
+    const KawaseStep glassStep = glassStrength > 0 ? kawaseForStrength(glassStrength, scale) : KawaseStep{.iterations = 0, .offset = 0.0F};
     const KawaseStep plainStep = kawaseForStrength(m_plainStrength, scale);
     QRectF wanted;
     for (const ResolvedShape &shape : state.shapes) {
@@ -1348,7 +1431,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
             vbo->reset();
             vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
             if (auto mapped = vbo->map<GLVertex2D>(vertices.size())) {
-                std::copy(vertices.begin(), vertices.end(), mapped->begin());
+                std::ranges::copy(vertices, mapped->begin());
                 vbo->unmap();
             } else {
                 qCWarning(FLUCTUS_GLASS) << "Failed to map vertex buffer";
@@ -1463,7 +1546,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
             };
             params.target = LgTargetDesc{
                 .fbo_id = targetFbo,
-                .viewport = LgRectI{0, 0, 0, 0}, // preserve KWin's active GL viewport
+                .viewport = LgRectI{.x = 0, .y = 0, .width = 0, .height = 0}, // preserve KWin's active GL viewport
                 .projection = {},
                 .use_custom_projection = 1,
                 .premultiplied_output = 1,
@@ -1473,7 +1556,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
                 .clip_rects = m_scratchClips.data(),
                 .clip_rect_count = static_cast<uint32_t>(m_scratchClips.size()),
             };
-            std::copy_n(projection.constData(), 16, params.target.projection);
+            std::copy_n(projection.constData(), 16, std::begin(params.target.projection));
             params.shapes = m_scratchShapes.data();
             params.shape_count = static_cast<uint32_t>(m_scratchShapes.size());
 
@@ -1509,7 +1592,9 @@ QString GlassEffect::debug(const QString &parameter) const {
             .arg(s.update);
     }
     if (args.size() == 3 && args[0] == QLatin1String("pointer")) {
-        const_cast<GlassEffect *>(this)->slotMouseChanged(QPointF(args[1].toDouble(), args[2].toDouble()));
+        // Effect::debug() is const in KWin's API; this test hook drives the pointer state.
+        auto *self = const_cast<GlassEffect *>(this); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        self->slotMouseChanged(QPointF(args[1].toDouble(), args[2].toDouble()));
         return QStringLiteral("ok");
     }
     QString out;
@@ -1520,6 +1605,21 @@ QString GlassEffect::debug(const QString &parameter) const {
                    .arg(state.plainRects.size())
                    .arg(state.global)
                    .arg(state.pointerStrength);
+        // Where an automatic radius comes from: the region's islands, or KWin's border radius.
+        const BorderRadius border = w->window()->borderRadius();
+        out += QStringLiteral("  regionRects=%1 borderRadius=%2,%3,%4,%5\n")
+                   .arg(blurRegion(w, state).rects().size())
+                   .arg(border.topLeft()).arg(border.topRight()).arg(border.bottomLeft()).arg(border.bottomRight());
+        std::vector<QRectF> rects;
+        for (const RectF &rect : blurRegion(w, state).rects()) {
+            rects.push_back(toQRectF(rect));
+        }
+        for (const Island &island : findIslands(rects)) {
+            out += QStringLiteral("  island=%1,%2 %3x%4 corners=%5,%6,%7,%8 radius=%9\n")
+                       .arg(island.rect.x()).arg(island.rect.y()).arg(island.rect.width()).arg(island.rect.height())
+                       .arg(island.corners[0]).arg(island.corners[1]).arg(island.corners[2]).arg(island.corners[3])
+                       .arg(island.radius);
+        }
         for (const ResolvedShape &shape : state.shapes) {
             out += QStringLiteral("  rect=%1,%2 %3x%4 radius=%5 frost=%6\n")
                        .arg(shape.rect.x()).arg(shape.rect.y()).arg(shape.rect.width()).arg(shape.rect.height())
