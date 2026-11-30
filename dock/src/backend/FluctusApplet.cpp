@@ -232,6 +232,7 @@ void FluctusApplet::setPanelWindow(QObject *window) {
         return;
     }
     disconnect(m_thicknessConnection);
+    disconnect(m_opacityModeConnection);
     m_panelWindow = nullptr;
     // Only PanelView exposes a "thickness" property; ignore desktop/other hosts.
     if (window && window->metaObject()->indexOfProperty("thickness") >= 0) {
@@ -245,8 +246,35 @@ void FluctusApplet::setPanelWindow(QObject *window) {
                 metaObject()->method(metaObject()->indexOfSignal("panelGeometryChanged()"))
             );
         }
+        const int opacitySignal = window->metaObject()->indexOfSignal("opacityModeChanged()");
+        if (opacitySignal >= 0) {
+            m_opacityModeConnection = connect(
+                window,
+                window->metaObject()->method(opacitySignal),
+                this,
+                metaObject()->method(metaObject()->indexOfSignal("panelOpacityModeChanged()"))
+            );
+        }
     }
     Q_EMIT panelGeometryChanged();
+    Q_EMIT panelOpacityModeChanged();
+}
+
+int FluctusApplet::panelOpacityMode() const {
+    if (!m_panelWindow) {
+        return -1;
+    }
+    // PanelView::OpacityMode is a Q_ENUM, so it reads back as its int value.
+    bool ok = false;
+    const int mode = m_panelWindow->property("opacityMode").toInt(&ok);
+    return ok ? mode : -1;
+}
+
+bool FluctusApplet::setPanelOpacityMode(int mode) {
+    if (!m_panelWindow || mode < 0 || mode > 2) {
+        return false;
+    }
+    return m_panelWindow->setProperty("opacityMode", mode);
 }
 
 bool FluctusApplet::setPanelThickness(int thickness) {

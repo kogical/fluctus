@@ -37,15 +37,22 @@ settings page lives too.
 All of these are in the effect's settings page:
 
 - **Global mode.** Use Liquid Glass in place of blur, and choose where: app windows, title
-  bars, menus and popups, panels and docks, notifications and OSDs. Lists of window classes
-  let you never or always use glass for particular apps. When global mode is enabled, Fluctus
-  Glass advertises Wayland blur support itself, so you can usually disable KDE's built-in
-  **Blur** effect under **System Settings → Desktop Effects**. Windows that global mode leaves
-  alone (unchecked categories, excluded classes, X11 clients) then get no blur at all.
+  bars, menus and popups (Plasma applet popups such as the calendar included), panels and docks,
+  notifications and OSDs. Lists of window classes let you never or always use glass for
+  particular apps. When global mode is enabled, Fluctus Glass advertises Wayland blur support
+  itself, so you can usually disable KDE's built-in **Blur** effect under **System Settings →
+  Desktop Effects**. Windows that global mode leaves alone (unchecked categories, excluded
+  classes, X11 clients) then get no blur at all.
 - **Shape.** Corner radius for windows, menus and panels (or follow the window's own shape).
 - **Material.** Overall intensity, refraction, glass thickness, magnification, color fringing,
   frost, saturation, brightness, tint, edge highlight and shading, sheen.
 - **Pointer.** Light and lens that follow the pointer, and how much the lens bulges.
+
+> **Glass gone from the panel or the calendar?** Set the panel's **Opacity** to
+> **Translucent** (right-click the panel → **Show Panel Configuration**). With **Adaptive**,
+> the default, Plasma draws the panel and its widgets' popups solid whenever a window touches
+> the panel; with **Opaque** it always does. A solid surface has nothing to blur, so no effect can
+> show glass there.
 
 ## Resource usage
 
