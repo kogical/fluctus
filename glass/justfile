@@ -38,7 +38,16 @@ update: install reload
 reload:
     -@{{ kwin }} /Effects org.kde.kwin.Effects.unloadEffect string:{{ effect }} >/dev/null
     @{{ kwin }} /Effects org.kde.kwin.Effects.loadEffect string:{{ effect }} >/dev/null
-    @echo "Restarted {{ effect }} in KWin. Log out and back in to run the new build: KWin keeps the code it loaded at login."
+    @echo "Restarted {{ effect }} in KWin."
+    @just relogin-notice
+
+# The one step people miss: say it loudly (bold yellow box on a terminal, plain text otherwise).
+[private]
+relogin-notice:
+    #!/usr/bin/env bash
+    if [ -t 1 ]; then b=$'\e[1;33m'; r=$'\e[0m'; else b=; r=; fi
+    printf '\n%s┃ LOG OUT AND BACK IN to run the new Fluctus Glass build.%s\n' "$b" "$r"
+    printf '%s┃ KWin keeps running the effect code it loaded at login; until then you are testing the OLD build.%s\n\n' "$b" "$r"
 
 # Turn the effect on, now and for future sessions
 enable:
