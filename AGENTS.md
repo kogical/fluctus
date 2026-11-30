@@ -53,6 +53,7 @@ Fluctus Battery keeps all device I/O in `crates/scintilla`: `battery/src/backend
    - They must stay usable by any app; they talk to the effect over D-Bus (`GlassProtocol.hpp` is the only shared definition).
 9. **Never overwrite an installed plugin in place.**
    - plasmashell and KWin keep plugins memory-mapped. Install through the justfiles, which unlink the previous files first.
+   - KWin never unloads a plugin: after `just glass update` the running session still executes the effect code it loaded at login. Changed effect or `crates/liquidglass` code runs only after logging out and back in (or in `just glass nested`). Never report a live result for a new effect build without that.
 
 ---
 
@@ -68,7 +69,7 @@ Fluctus Battery keeps all device I/O in `crates/scintilla`: `battery/src/backend
   - Use KDE Plasma 6 / Qt 6 unversioned imports (`import QtQuick`, `import org.kde.kirigami as Kirigami`, `import org.kde.plasma.plasmoid`).
   - Prefer native KDE Plasma components (`PlasmaExtras.Menu` for context menus, `PlasmaCore.ToolTipArea` for tooltips, `Kirigami.FormLayout` + `Kirigami.Separator { Kirigami.FormData.isSection: true }` for config pages).
   - Never commit hardcoded absolute paths or system-specific hacks.
-- **Rust**: edition 2024 in the root Cargo workspace; keep `just liquidglass lint` and `just scintilla lint` (clippy) clean and the C ABI in `include/liquidglass.h` regenerated (`just liquidglass header`) whenever `ffi.rs` changes. `crates/scintilla/include/scintilla.h` is written by hand: update it with `src/ffi.rs`.
+- **Rust**: edition 2024 in the root Cargo workspace; keep `just liquidglass lint` and `just scintilla lint` (clippy) clean and the C ABI in `include/liquidglass.h` regenerated (`just liquidglass header`) whenever `ffi.rs` changes. The glass optics are written once, in `crates/liquidglass/shaders/optics.wgsl`; after changing it, run `just liquidglass qt-core` to regenerate the committed `libs/liquidglass/shaders/liquidglass_core.glsl` (`cargo test` fails while it is stale). `crates/scintilla/include/scintilla.h` is written by hand: update it with `src/ffi.rs`.
 - **Every source file** starts with SPDX headers (`SPDX-FileCopyrightText` + `SPDX-License-Identifier`): Apache-2.0, GPL-3.0-or-later under `glass/`, or Apache-2.0 OR MIT under `crates/scintilla/`.
 
 ---

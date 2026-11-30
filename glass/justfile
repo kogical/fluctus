@@ -29,14 +29,16 @@ install: build (install-component "glass")
 # Remove the installed effect (and turn it off first)
 uninstall: disable-if-installed (uninstall-component "glass")
 
-# Reinstall and reload the effect in the running KWin
+# Reinstall the effect and restart it in the running KWin. KWin never unloads a plugin, so new
+# code only runs after you log out and back in; the restart applies settings and resets state.
 update: install reload
 
-# Load the freshly installed effect into the running KWin (log out and back in after KWin upgrades)
+# Restart the effect in the running KWin. It keeps running the code KWin loaded at login: log out
+# and back in to run a new build.
 reload:
     -@{{ kwin }} /Effects org.kde.kwin.Effects.unloadEffect string:{{ effect }} >/dev/null
     @{{ kwin }} /Effects org.kde.kwin.Effects.loadEffect string:{{ effect }} >/dev/null
-    @echo "Reloaded {{ effect }} in KWin."
+    @echo "Restarted {{ effect }} in KWin. Log out and back in to run the new build: KWin keeps the code it loaded at login."
 
 # Turn the effect on, now and for future sessions
 enable:

@@ -15,7 +15,7 @@ use crate::core::{
     kawase_for_strength, push_clipped_quad_verts, strength_for_frost, GlassUniforms,
     KawaseUniforms, LgPixelFormat, LgRect, LgRenderParams, LgShape, LgStatus, LgYOrigin,
 };
-use crate::shaders::{gles300, glsl330};
+use crate::shaders::{gl_reflection, gles300, glsl330};
 
 struct GlProgram {
     program: glow::Program,
@@ -530,8 +530,8 @@ impl GlRenderer {
                 gl,
                 kd_v,
                 kd_f,
-                &["KawaseUniforms_block_0Vertex", "KawaseUniforms_block_0Fragment"],
-                "_group_0_binding_1_fs",
+                gl_reflection::KAWASE_DOWN_UBO_BLOCKS,
+                gl_reflection::KAWASE_DOWN_TEXTURES[0],
                 None,
             )?
         };
@@ -540,8 +540,8 @@ impl GlRenderer {
                 gl,
                 ku_v,
                 ku_f,
-                &["KawaseUniforms_block_0Vertex", "KawaseUniforms_block_0Fragment"],
-                "_group_0_binding_1_fs",
+                gl_reflection::KAWASE_UP_UBO_BLOCKS,
+                gl_reflection::KAWASE_UP_TEXTURES[0],
                 None,
             )
         };
@@ -557,9 +557,9 @@ impl GlRenderer {
                 gl,
                 lg_v,
                 lg_f,
-                &["GlassUniforms_block_0Vertex", "GlassUniforms_block_0Fragment"],
-                "_group_0_binding_1_fs",
-                Some("_group_0_binding_3_fs"),
+                gl_reflection::LIQUIDGLASS_UBO_BLOCKS,
+                gl_reflection::LIQUIDGLASS_TEXTURES[0],
+                Some(gl_reflection::LIQUIDGLASS_TEXTURES[1]),
             )
         };
         let prog_glass = match prog_glass {

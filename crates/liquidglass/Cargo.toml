@@ -32,14 +32,7 @@ wgpu = { version = "30.0", optional = true }
 
 [build-dependencies]
 cbindgen = "0.29"
-naga = { version = "30.0", features = [
-    "wgsl-in",
-    "wgsl-out",
-    "spv-out",
-    "glsl-out",
-    "msl-out",
-    "hlsl-out",
-] }
+naga = { version = "30.0", features = ["wgsl-in", "wgsl-out", "glsl-out"] }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

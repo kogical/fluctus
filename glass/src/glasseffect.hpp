@@ -178,6 +178,19 @@ private:
     std::unordered_map<KWin::RenderView *, quint64> m_viewDamageSerial;
     quint64 m_damageSerial{0};
     std::chrono::steady_clock::time_point m_lastIdleSweep{};
+    // Why the glass was repainted, for `debug("stats")` (counts since the last read).
+    struct Stats {
+        quint64 frames{0};      ///< paintScreen() calls
+        quint64 renders{0};     ///< glass passes actually drawn
+        quint64 pointer{0};     ///< repaints from pointer moves
+        quint64 fade{0};        ///< repaints from the pointer fade animation
+        quint64 margin{0};      ///< repaints from damage in the refraction margin
+        quint64 backdrop{0};    ///< repaints from backdropChanged()
+        quint64 stale{0};       ///< repaints of capture area the cache could not vouch for
+        quint64 update{0};      ///< repaints from window/shape updates
+    };
+    mutable Stats m_stats;
+    mutable std::chrono::steady_clock::time_point m_statsSince{std::chrono::steady_clock::now()};
     GlassService m_service;
     Material m_globalMaterial;
     std::unordered_map<KWin::EffectWindow *, WindowState> m_windows;

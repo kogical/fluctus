@@ -75,7 +75,8 @@ install: dock::install battery::install
 # Remove every installed component
 uninstall: dock::uninstall battery::uninstall glass::uninstall
 
-# Reinstall everything, reload the glass effect and restart plasmashell (restart=ask|yes|no)
+# Reinstall everything, restart the glass effect and plasmashell (restart=ask|yes|no). New glass code
+# runs only after logging out and back in: KWin keeps the plugin code it loaded at login.
 update restart="ask": (validate-restart restart) dock::install battery::install && (dock::finish-update restart)
     #!/usr/bin/env bash
     set -euo pipefail
