@@ -141,6 +141,9 @@ void FluctusApplet::init() {
             if (group.name() == QLatin1String("Plugins")) {
                 refreshGlassEffectState();
             }
+            if (group.name() == QLatin1String("Plugins") || group.name() == QLatin1String("Effect-fluctusglass")) {
+                refreshStockBlurRedundant();
+            }
         });
 
     // Watch KDE's global animation speed / reduced motion (kdeglobals [KDE] AnimationDurationFactor).
@@ -154,6 +157,7 @@ void FluctusApplet::init() {
             }
         });
     refreshSystemAnimationSettings();
+    refreshStockBlurRedundant();
     // Our effect owns a D-Bus name while loaded: react to it instantly.
     m_fluctusGlassWatcher = std::make_unique<QDBusServiceWatcher>(
         QString(fluctus::glass::protocol::kService),
@@ -304,6 +308,18 @@ void FluctusApplet::refreshGlassEffectState() {
         applyGlassState(state, provider);
         call->deleteLater();
     });
+}
+
+void FluctusApplet::refreshStockBlurRedundant() {
+    const KSharedConfig::Ptr kwinrc = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
+    kwinrc->reparseConfiguration();
+    const bool globalMode = kwinrc->group(QStringLiteral("Effect-fluctusglass")).readEntry("GlobalMode", false);
+    const bool blurEnabled = kwinrc->group(QStringLiteral("Plugins")).readEntry("blurEnabled", true);
+    const bool redundant = globalMode && blurEnabled;
+    if (redundant != m_stockBlurRedundant) {
+        m_stockBlurRedundant = redundant;
+        Q_EMIT stockBlurRedundantChanged();
+    }
 }
 
 void FluctusApplet::applyGlassState(int state, const QString &provider) {

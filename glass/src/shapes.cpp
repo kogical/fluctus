@@ -4,15 +4,18 @@
 #include "shapes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <numbers>
+#include <limits>
 #include <numeric>
 
 namespace fluctus::glass {
 
 namespace {
 
-constexpr qreal kTouchTolerance = 0.5;
+// Pieces closer than this are one island: scaling a region to logical pixels can leave seams
+// under a pixel wide inside one surface, and those must not split its glass in two.
+constexpr qreal kTouchTolerance = 1.0;
 
 class DisjointSet {
 public:
@@ -61,20 +64,135 @@ qreal intersectionOverUnion(const QRectF &a, const QRectF &b) {
     return u > 0.0 ? i / u : 0.0;
 }
 
-qreal estimateCornerRadius(std::span<const QRectF> rects, const QRectF &bounds) {
+namespace {
+
+/// Inset of the region from one edge, sampled at pixel centres along that edge, in the local
+/// frame of one corner (the corner at the origin, the region extending to +x and +y).
+struct Profile {
+    std::vector<qreal> at;    ///< sample position along the edge
+    std::vector<qreal> inset; ///< distance from the edge to the first covered point there
+};
+
+/// Least-squares fit of a circular corner, inset(t) = r - sqrt(r^2 - (r - t)^2) for t < r,
+/// to the edge profiles. Gaps (seams, holes) never shorten the outermost rect of a row, so unlike
+/// an area count they cannot inflate the result; a square corner fits r = 0 exactly.
+[[nodiscard]] qreal fitCorner(const Profile &rows, const Profile &cols, qreal maxRadius) {
+    auto error = [&](qreal r) {
+        qreal sum = 0.0;
+        for (const Profile *profile : {&rows, &cols}) {
+            for (std::size_t i = 0; i < profile->at.size(); ++i) {
+                const qreal t = profile->at[i];
+                const qreal model = t < r ? r - std::sqrt(r * r - (r - t) * (r - t)) : 0.0;
+                const qreal d = profile->inset[i] - model;
+                sum += d * d;
+            }
+        }
+        return sum;
+    };
+    // Coarse scan (the error is not unimodal on rasterised arcs), then refine around the best.
+    qreal best = 0.0;
+    qreal bestError = error(0.0);
+    const int coarseSteps = static_cast<int>(maxRadius / 0.25);
+    for (int i = 1; i <= coarseSteps; ++i) {
+        const qreal r = i * 0.25;
+        if (const qreal e = error(r); e < bestError) {
+            bestError = e;
+            best = r;
+        }
+    }
+    const qreal lo = std::max(0.0, best - 0.25);
+    const qreal hi = std::min(maxRadius, best + 0.25);
+    const int fineSteps = static_cast<int>((hi - lo) / 0.01);
+    for (int i = 0; i <= fineSteps; ++i) {
+        const qreal r = lo + i * 0.01;
+        if (const qreal e = error(r); e < bestError) {
+            bestError = e;
+            best = r;
+        }
+    }
+    return best;
+}
+
+[[nodiscard]] qreal cornerRadius(std::span<const QRectF> rects, const QRectF &bounds, bool right, bool bottom, qreal maxRadius) {
+    // Rects in the corner's local frame.
+    std::vector<QRectF> local;
+    local.reserve(rects.size());
+    for (const QRectF &r : rects) {
+        const qreal x = right ? bounds.right() - r.right() : r.left() - bounds.left();
+        const qreal y = bottom ? bounds.bottom() - r.bottom() : r.top() - bounds.top();
+        local.emplace_back(x, y, r.width(), r.height());
+    }
+    // Sample both edges out to where the corner has clearly ended (twice the depth at which the
+    // edge first reaches the bounds, a few px of margin), capped by the largest possible radius.
+    auto profile = [&](bool alongY) {
+        Profile out;
+        qreal reached = -1.0;
+        const auto samples = static_cast<int>(std::lround(maxRadius));
+        for (int i = 0; i < samples; ++i) {
+            const qreal t = i + 0.5;
+            if (reached >= 0.0 && t > 2.0 * reached + 3.0) {
+                break;
+            }
+            qreal inset = std::numeric_limits<qreal>::max();
+            for (const QRectF &r : local) {
+                const qreal lo = alongY ? r.top() : r.left();
+                const qreal hi = alongY ? r.bottom() : r.right();
+                if (lo <= t && t < hi) {
+                    inset = std::min(inset, alongY ? r.left() : r.top());
+                }
+            }
+            if (inset == std::numeric_limits<qreal>::max()) {
+                continue; // a gap at this position: no information
+            }
+            inset = std::max(0.0, inset);
+            if (reached < 0.0 && inset < 0.5) {
+                reached = t;
+            }
+            out.at.push_back(t);
+            out.inset.push_back(inset);
+        }
+        return out;
+    };
+    return fitCorner(profile(true), profile(false), maxRadius);
+}
+
+} // namespace
+
+std::array<qreal, 4> estimateCorners(std::span<const QRectF> rects, const QRectF &bounds) {
+    std::array<qreal, 4> corners{};
     if (rects.size() <= 1 || bounds.isEmpty()) {
+        return corners;
+    }
+    const qreal maxRadius = std::min(bounds.width(), bounds.height()) * 0.5;
+    corners[0] = cornerRadius(rects, bounds, false, false, maxRadius);
+    corners[1] = cornerRadius(rects, bounds, true, false, maxRadius);
+    corners[2] = cornerRadius(rects, bounds, false, true, maxRadius);
+    corners[3] = cornerRadius(rects, bounds, true, true, maxRadius);
+    return corners;
+}
+
+qreal combineCorners(const std::array<qreal, 4> &corners) {
+    // Square corners are left out: a popup docked to a panel has two of them, and averaging them
+    // in would halve the radius of its rounded side. One rounded corner alone (a notch in a square
+    // window) is not enough to round the shape; among several, the middle values win so a single
+    // odd corner cannot skew the result.
+    constexpr qreal kSquare = 1.0;
+    std::vector<qreal> rounded;
+    for (const qreal c : corners) {
+        if (c >= kSquare) {
+            rounded.push_back(c);
+        }
+    }
+    if (rounded.size() < 2) {
         return 0.0;
     }
-    // Region rects are disjoint, so their areas add up. Four rounded corners of radius r remove
-    // (4 - pi) * r^2 from the bounding box; invert that. Robust against the stair steps of
-    // polygonised arcs, unlike looking for the first full-width band.
-    qreal area = 0.0;
-    for (const QRectF &r : rects) {
-        area += r.width() * r.height();
-    }
-    const qreal missing = std::max(0.0, bounds.width() * bounds.height() - area);
-    const qreal radius = std::sqrt(missing / (4.0 - std::numbers::pi));
-    return std::clamp(radius, 0.0, std::min(bounds.width(), bounds.height()) * 0.5);
+    std::ranges::sort(rounded);
+    const std::size_t n = rounded.size();
+    return n % 2 == 1 ? rounded[n / 2] : (rounded[n / 2 - 1] + rounded[n / 2]) * 0.5;
+}
+
+qreal estimateCornerRadius(std::span<const QRectF> rects, const QRectF &bounds) {
+    return combineCorners(estimateCorners(rects, bounds));
 }
 
 std::vector<Island> findIslands(std::span<const QRectF> rects) {
@@ -111,7 +229,8 @@ std::vector<Island> findIslands(std::span<const QRectF> rects) {
         for (const QRectF &r : group) {
             bounds = bounds.isNull() ? r : bounds.united(r);
         }
-        islands.push_back(Island{.rect = bounds, .radius = estimateCornerRadius(group, bounds)});
+        const std::array<qreal, 4> corners = estimateCorners(group, bounds);
+        islands.push_back(Island{.rect = bounds, .radius = combineCorners(corners), .corners = corners});
     }
     return islands;
 }

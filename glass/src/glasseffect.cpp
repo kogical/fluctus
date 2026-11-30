@@ -1090,12 +1090,55 @@ bool GlassEffect::shouldRender(const EffectWindow *w, int mask, const WindowPain
     return w->opacity() * data.opacity() > 0.0;
 }
 
+namespace {
+
+/// Clears the "force blur/contrast" roles of a window for its lifetime, then restores them.
+class ForcedRolesHidden {
+public:
+    explicit ForcedRolesHidden(EffectWindow *w)
+        : m_window(w)
+        , m_blur(w->data(WindowForceBlurRole))
+        , m_contrast(w->data(WindowForceBackgroundContrastRole)) {
+        if (m_blur.isValid()) {
+            m_window->setData(WindowForceBlurRole, QVariant());
+        }
+        if (m_contrast.isValid()) {
+            m_window->setData(WindowForceBackgroundContrastRole, QVariant());
+        }
+    }
+    ~ForcedRolesHidden() {
+        if (m_blur.isValid()) {
+            m_window->setData(WindowForceBlurRole, m_blur);
+        }
+        if (m_contrast.isValid()) {
+            m_window->setData(WindowForceBackgroundContrastRole, m_contrast);
+        }
+    }
+    ForcedRolesHidden(const ForcedRolesHidden &) = delete;
+    ForcedRolesHidden &operator=(const ForcedRolesHidden &) = delete;
+    ForcedRolesHidden(ForcedRolesHidden &&) = delete;
+    ForcedRolesHidden &operator=(ForcedRolesHidden &&) = delete;
+
+private:
+    EffectWindow *m_window;
+    QVariant m_blur;
+    QVariant m_contrast;
+};
+
+} // namespace
+
 bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data) {
     auto it = m_windows.find(w);
     if (it != m_windows.end() && shouldRender(w, mask, data)
         && render(renderTarget, viewport, w, it->second, deviceRegion, data)) {
         // We drew the backdrop for this window: make stock blur (and forks of it) skip it.
-        return effects->drawWindow(renderTarget, viewport, w, mask | PAINT_WINDOW_TRANSFORMED, deviceRegion, data);
+        // Sliding Popups sets WindowForceBlurRole and WindowForceBackgroundContrastRole for the
+        // whole slide, and stock Blur/Contrast honour those over PAINT_WINDOW_TRANSFORMED, so
+        // without this they paint over the glass until the slide ends. Hide the roles only for the
+        // downstream call (Blur and Contrast run inside it) and put the exact values back.
+        const ForcedRolesHidden hidden(w);
+        const bool painted = effects->drawWindow(renderTarget, viewport, w, mask | PAINT_WINDOW_TRANSFORMED, deviceRegion, data);
+        return painted;
     }
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
@@ -1520,6 +1563,21 @@ QString GlassEffect::debug(const QString &parameter) const {
                    .arg(state.plainRects.size())
                    .arg(state.global)
                    .arg(state.pointerStrength);
+        // Where an automatic radius comes from: the region's islands, or KWin's border radius.
+        const BorderRadius border = w->window()->borderRadius();
+        out += QStringLiteral("  regionRects=%1 borderRadius=%2,%3,%4,%5\n")
+                   .arg(blurRegion(w, state).rects().size())
+                   .arg(border.topLeft()).arg(border.topRight()).arg(border.bottomLeft()).arg(border.bottomRight());
+        std::vector<QRectF> rects;
+        for (const RectF &rect : blurRegion(w, state).rects()) {
+            rects.push_back(toQRectF(rect));
+        }
+        for (const Island &island : findIslands(rects)) {
+            out += QStringLiteral("  island=%1,%2 %3x%4 corners=%5,%6,%7,%8 radius=%9\n")
+                       .arg(island.rect.x()).arg(island.rect.y()).arg(island.rect.width()).arg(island.rect.height())
+                       .arg(island.corners[0]).arg(island.corners[1]).arg(island.corners[2]).arg(island.corners[3])
+                       .arg(island.radius);
+        }
         for (const ResolvedShape &shape : state.shapes) {
             out += QStringLiteral("  rect=%1,%2 %3x%4 radius=%5 frost=%6\n")
                        .arg(shape.rect.x()).arg(shape.rect.y()).arg(shape.rect.width()).arg(shape.rect.height())

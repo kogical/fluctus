@@ -7,6 +7,7 @@
 
 #include <QRectF>
 
+#include <array>
 #include <span>
 #include <vector>
 
@@ -15,7 +16,8 @@ namespace fluctus::glass {
 /// A connected piece of a blur region.
 struct Island {
     QRectF rect;      ///< bounding rect of the piece
-    qreal radius{0};  ///< corner radius estimated from the region's stair-stepped corners
+    qreal radius{0};  ///< single corner radius for the glass shape (see combineCorners)
+    std::array<qreal, 4> corners{}; ///< per-corner estimates: top-left, top-right, bottom-left, bottom-right
 };
 
 /// A rounded rect that receives glass.
@@ -30,8 +32,14 @@ struct GlassShape {
 /// into islands and estimates each island's corner radius.
 [[nodiscard]] std::vector<Island> findIslands(std::span<const QRectF> rects);
 
-/// Corner radius of a rounded rect approximated by disjoint bands, from the area its corners
-/// leave uncovered in the bounding rect.
+/// Radius of each corner (top-left, top-right, bottom-left, bottom-right) of a rounded rect
+/// approximated by disjoint bands, fitted to the region's edge profile near that corner.
+[[nodiscard]] std::array<qreal, 4> estimateCorners(std::span<const QRectF> rects, const QRectF &bounds);
+
+/// One radius for a shape from its per-corner estimates, ignoring square and outlying corners.
+[[nodiscard]] qreal combineCorners(const std::array<qreal, 4> &corners);
+
+/// combineCorners(estimateCorners(rects, bounds)).
 [[nodiscard]] qreal estimateCornerRadius(std::span<const QRectF> rects, const QRectF &bounds);
 
 /// Index of the island that best overlaps `shape` (intersection over union >= minIoU), or -1.
