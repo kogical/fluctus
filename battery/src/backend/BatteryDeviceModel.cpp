@@ -45,6 +45,8 @@ namespace {
         return QStringLiteral("Bluetooth");
     case core::Transport::Ble:
         return QStringLiteral("Bluetooth");
+    case core::Transport::Network:
+        return QStringLiteral("Network");
     case core::Transport::Unknown:
     default:
         return {};

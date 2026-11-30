@@ -17,8 +17,9 @@ A single physical peripheral frequently appears in multiple Linux subsystems sim
 
 1. **Raw observation collection (`src/manager.rs`):** Each enabled provider emits `RawObservation` records containing all known `DeviceAddress` aliases and whatever `PowerState` it could read.
 2. **Identity graph merging (`src/correlate.rs`):** Observations sharing any strong identity (normalized Bluetooth MAC, `HidrawPath`, `SysfsPath`, `UPowerPath`, or USB `(vid, pid, serial/bus_addr)`) are merged transitively. When multiple battery reports exist for the same physical device, `BatteryReport::quality_score()` selects the richest one:
-   - Multi-cell reports receive a `+40` bonus (so a 2-cell BLE GATT ZMK keyboard or 3-cell AirPods report beats a single-cell UPower/BlueZ summary).
-   - Among single-cell reports, priority is: `BleGattBas` > `Sysfs` > `UPower` > `BluezBattery1` > `HidPowerPage` > `Vendor`.
+   - Multi-cell reports receive a `+40` bonus (so a 2-cell BLE GATT ZMK keyboard or 3-cell AirPods report beats a single-cell UPower/BlueZ summary), and reports with a known charging state receive a `+5` bonus.
+   - Among single-cell reports, priority is: `KdeConnect`/`GsConnect` > `BleGattBas` > `Sysfs` > `Nut` > `UPower` > `BluezBattery1` > `HidPowerPage` > `Vendor`.
+   - Cross-transport duplicates (such as a phone seen via both Bluetooth and KDE Connect / GSConnect) are returned separately by default; opt in via `ManagerConfig::deduplicate_by_accuracy` or call `scintilla::deduplicate_by_accuracy(devices)`.
    - Among `Unavailable` stubs, more actionable reasons (`PermissionDenied`, `DeviceAsleep`, `StackFeatureDisabled`) beat generic `UnsupportedProtocol`.
 
 Kernel `power_supply` entries registered by a HID driver carry the canonical path of their HID device, which is also the parent of that device's hidraw nodes, so `hidpp_battery_0` and a receiver's hidraw stub merge into one device. Merging is a union-find over all observations, so it does not depend on provider order.

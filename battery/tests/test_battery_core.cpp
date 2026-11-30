@@ -205,6 +205,32 @@ private Q_SLOTS:
 
         // Malformed JSON safely yields empty vector
         QVERIFY(backend::parseScintillaJson(QByteArray("{not-an-array")).empty());
+
+        // Network transport (e.g. KDE Connect) parses and labels cleanly
+        QCOMPARE(core::parseTransport("network"), core::Transport::Network);
+        const QByteArray netJson = R"([{
+            "id": "bt:AA:BB:CC:DD:EE:01",
+            "name": "Pixel 9",
+            "vendor": null,
+            "model": null,
+            "category": "phone",
+            "transport": "network",
+            "available": true,
+            "source": "kdeconnect",
+            "unavailable_reason": null,
+            "cells": [
+                {"role": "primary", "percentage": 29.0, "coarse": null, "charging": "discharging", "voltage_mv": null}
+            ]
+        }])";
+        const auto netDevices = backend::parseScintillaJson(netJson);
+        QCOMPARE(netDevices.size(), std::size_t{1});
+        QCOMPARE(netDevices[0].transport, core::Transport::Network);
+        backend::BatteryDeviceModel netModel;
+        netModel.setRawDevices(netDevices);
+        QCOMPARE(
+            netModel.data(netModel.index(0, 0), backend::BatteryDeviceModel::TransportLabelRole).toString(),
+            QStringLiteral("Network")
+        );
     }
 
     void hiddenDevicesExcludedFromModelButKeptInAllDevices() {

@@ -278,6 +278,43 @@ void BatteryApplet::connectSystemSignals() {
         this,
         SLOT(scheduleDebouncedRefresh())
     );
+
+    // KDE Connect battery & device reachability updates on the session bus
+    QDBusConnection sessionBus = QDBusConnection::sessionBus();
+    if (sessionBus.isConnected()) {
+        sessionBus.connect(
+            QStringLiteral("org.kde.kdeconnect"),
+            QString(),
+            QStringLiteral("org.kde.kdeconnect.device.battery"),
+            QStringLiteral("refreshed"),
+            this,
+            SLOT(scheduleDebouncedRefresh())
+        );
+        sessionBus.connect(
+            QStringLiteral("org.kde.kdeconnect"),
+            QStringLiteral("/modules/kdeconnect"),
+            QStringLiteral("org.kde.kdeconnect.daemon"),
+            QStringLiteral("deviceAdded"),
+            this,
+            SLOT(scheduleDebouncedRefresh())
+        );
+        sessionBus.connect(
+            QStringLiteral("org.kde.kdeconnect"),
+            QStringLiteral("/modules/kdeconnect"),
+            QStringLiteral("org.kde.kdeconnect.daemon"),
+            QStringLiteral("deviceRemoved"),
+            this,
+            SLOT(scheduleDebouncedRefresh())
+        );
+        sessionBus.connect(
+            QStringLiteral("org.kde.kdeconnect"),
+            QStringLiteral("/modules/kdeconnect"),
+            QStringLiteral("org.kde.kdeconnect.daemon"),
+            QStringLiteral("deviceVisibilityChanged"),
+            this,
+            SLOT(scheduleDebouncedRefresh())
+        );
+    }
 }
 
 K_PLUGIN_CLASS_WITH_JSON(BatteryApplet, "../../package/metadata.json")
