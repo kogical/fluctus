@@ -108,7 +108,17 @@ GlassEffectConfig::GlassEffectConfig(QObject *parent, const KPluginMetaData &dat
 
     auto *global = new QGroupBox(i18nc("@title:group", "Global mode"), root);
     auto *globalForm = new QFormLayout(global);
-    globalForm->addRow(checkBox("kcfg_GlobalMode", i18n("Use Liquid Glass in place of blur everywhere"), global));
+    auto *globalMode = checkBox("kcfg_GlobalMode", i18n("Use Liquid Glass in place of blur everywhere"), global);
+    globalForm->addRow(globalMode);
+    auto *blurNotice = new QLabel(
+        i18n("Global mode serves blur requests itself, so KDE's built-in Blur effect is usually not needed: "
+             "turning it off in Desktop Effects avoids glass appearing late on animated popups. Windows that "
+             "global mode leaves alone (unchecked categories below, excluded apps, X11 apps) then lose their blur."),
+        global);
+    blurNotice->setWordWrap(true);
+    blurNotice->setVisible(false);
+    connect(globalMode, &QCheckBox::toggled, blurNotice, &QWidget::setVisible);
+    globalForm->addRow(blurNotice);
     globalForm->addRow(checkBox("kcfg_GlobalWindows", i18n("Application windows"), global));
     globalForm->addRow(checkBox("kcfg_GlobalDecorations", i18n("Window title bars"), global));
     globalForm->addRow(checkBox("kcfg_GlobalMenus", i18n("Menus, popups and tooltips"), global));
