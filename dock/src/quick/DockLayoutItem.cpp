@@ -96,9 +96,8 @@ DockLayoutItem::DockLayoutItem(QQuickItem *parent)
             if (!entry.ghost) {
                 return false;
             }
-            const bool stillInEngine = std::any_of(
-                frame.items.begin(),
-                frame.items.end(),
+            const bool stillInEngine = std::ranges::any_of(
+                frame.items,
                 [id = entry.slotId](const core::DockSlotLayout &s) { return s.id == id; }
             );
             if (!stillInEngine) {
@@ -531,7 +530,7 @@ void DockLayoutItem::setTopMargin(qreal margin) {
 }
 
 void DockLayoutItem::updatePointer(qreal x, qreal y) {
-    m_engine.updatePointer(core::Vec2{x, y}, width(), height());
+    m_engine.updatePointer(core::Vec2{.x = x, .y = y}, width(), height());
     m_driver->ensureRunning();
 }
 
@@ -541,12 +540,12 @@ void DockLayoutItem::clearPointer() {
 }
 
 int DockLayoutItem::restingInsertionIndex(qreal x, qreal y) const {
-    return static_cast<int>(m_engine.restingInsertionIndex(core::Vec2{x, y}, width(), height()));
+    return static_cast<int>(m_engine.restingInsertionIndex(core::Vec2{.x = x, .y = y}, width(), height()));
 }
 
 int DockLayoutItem::restingDragTargetIndex(qreal x, qreal y, int currentIndex) const {
     return static_cast<int>(
-        m_engine.restingDragTargetIndex(core::Vec2{x, y}, width(), height(), currentIndex)
+        m_engine.restingDragTargetIndex(core::Vec2{.x = x, .y = y}, width(), height(), currentIndex)
     );
 }
 
@@ -586,9 +585,8 @@ void DockLayoutItem::publishDelegateGeometries() {
         if (entry.ghost || !entry.modelIndex.isValid() || !entry.item) {
             continue;
         }
-        const auto it = std::find_if(
-            frame.items.begin(),
-            frame.items.end(),
+        const auto it = std::ranges::find_if(
+            frame.items,
             [id = entry.slotId](const core::DockSlotLayout &s) { return s.id == id; }
         );
         if (it == frame.items.end()) {
@@ -637,8 +635,9 @@ void DockLayoutItem::geometryChange(const QRectF &newGeometry, const QRectF &old
 void DockLayoutItem::itemChange(ItemChange change, const ItemChangeData &value) {
     QQuickItem::itemChange(change, value);
     if (change == ItemSceneChange) {
-        m_blurController->setWindow(value.window);
-        m_glass->setWindow(value.window);
+        // ItemChangeData is Qt's union; ItemSceneChange carries the window member.
+        m_blurController->setWindow(value.window); // NOLINT(cppcoreguidelines-pro-type-union-access)
+        m_glass->setWindow(value.window);          // NOLINT(cppcoreguidelines-pro-type-union-access)
         refreshDevicePixelRatio();
         polish();
     } else if (change == ItemDevicePixelRatioHasChanged) {
@@ -791,9 +790,8 @@ void DockLayoutItem::reconcileModel() {
             desiredRows.push_back(r);
         }
     }
-    std::sort(
-        desiredRows.begin(),
-        desiredRows.end(),
+    std::ranges::sort(
+        desiredRows,
         [](const DesiredRow &a, const DesiredRow &b) { return a.modelRow < b.modelRow; }
     );
 
@@ -1406,7 +1404,7 @@ void DockLayoutItem::updateStructuralImplicitSize() {
         : 0.0;
     const double primary = restingLength
         + 2.0 * (m_config.pillPaddingPrimary + effSideSlack);
-    const double cross = static_cast<double>(m_config.recommendedPanelThickness());
+    const auto cross = static_cast<double>(m_config.recommendedPanelThickness());
 
     if (m_config.axis.isHorizontal()) {
         setImplicitSize(primary, cross);
@@ -1417,9 +1415,8 @@ void DockLayoutItem::updateStructuralImplicitSize() {
 
 void DockLayoutItem::applyCurrentFrame(const core::DockFrame &frame) {
     for (const auto &slot : frame.items) {
-        const auto it = std::find_if(
-            m_delegates.begin(),
-            m_delegates.end(),
+        const auto it = std::ranges::find_if(
+            m_delegates,
             [id = slot.id](const ManagedDelegate &entry) { return entry.slotId == id; }
         );
         if (it == m_delegates.end() || !it->item) {

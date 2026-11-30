@@ -21,7 +21,7 @@ class DisjointSet {
 public:
     explicit DisjointSet(std::size_t n)
         : m_parent(n) {
-        std::iota(m_parent.begin(), m_parent.end(), std::size_t{0});
+        std::ranges::iota(m_parent, std::size_t{0});
     }
 
     [[nodiscard]] std::size_t find(std::size_t i) {

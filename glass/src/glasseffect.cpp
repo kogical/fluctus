@@ -119,11 +119,11 @@ QMatrix4x4 saturationMatrix(qreal saturation) {
 }
 
 QRectF toQRectF(const RectF &rect) {
-    return QRectF(rect.x(), rect.y(), rect.width(), rect.height());
+    return {rect.x(), rect.y(), rect.width(), rect.height()};
 }
 
 RectF toRectF(const QRectF &rect) {
-    return RectF(rect.x(), rect.y(), rect.width(), rect.height());
+    return {rect.x(), rect.y(), rect.width(), rect.height()};
 }
 
 void appendQuad(std::vector<GLVertex2D> &out, const RectF &rect, const QSizeF &texSize) {
@@ -163,7 +163,7 @@ QVector4D mappedColor(const QColor &color, const ColorDescription &target) {
     const QVector3D rgb = ColorDescription::sRGB->mapTo(
         QVector3D(static_cast<float>(color.redF()), static_cast<float>(color.greenF()), static_cast<float>(color.blueF())),
         target, RenderingIntent::Perceptual);
-    return QVector4D(rgb, static_cast<float>(color.alphaF()));
+    return {rgb, static_cast<float>(color.alphaF())};
 }
 
 bool sameClass(const EffectWindow *w, const QStringList &classes) {
@@ -220,7 +220,8 @@ bool hasBlurRequest(const EffectWindow *w) {
 }
 
 const void *glProcAddress(const char *name, void *) {
-    return reinterpret_cast<const void *>(eglGetProcAddress(name));
+    // EGL hands out function pointers; the C ABI wants them as data pointers.
+    return reinterpret_cast<const void *>(eglGetProcAddress(name)); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 }
 
 LgPixelFormat toLgPixelFormat(GLenum internalFormat) {
@@ -235,7 +236,7 @@ LgPixelFormat toLgPixelFormat(GLenum internalFormat) {
 }
 
 LgColor toLgColor(const QVector4D &v) {
-    return LgColor{v.x(), v.y(), v.z(), v.w()};
+    return LgColor{.r = v.x(), .g = v.y(), .b = v.z(), .a = v.w()};
 }
 
 LgMaterial toLgMaterial(const Material &m, const ColorDescription &target) {
@@ -488,7 +489,7 @@ void GlassEffect::slotViewRemoved(RenderView *view) {
 bool GlassEffect::eventFilter(QObject *watched, QEvent *event) {
     auto *internal = qobject_cast<QWindow *>(watched);
     if (internal && event->type() == QEvent::DynamicPropertyChange) {
-        const auto *pe = static_cast<QDynamicPropertyChangeEvent *>(event);
+        const auto *pe = static_cast<QDynamicPropertyChangeEvent *>(event); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast): type checked above
         if (pe->propertyName() == "kwin_blur") {
             if (EffectWindow *w = effects->findWindow(internal)) {
                 updateWindow(w);
@@ -1084,7 +1085,8 @@ bool GlassEffect::shouldRender(const EffectWindow *w, int mask, const WindowPain
     const bool scaled = !qFuzzyCompare(data.xScale(), 1.0) || !qFuzzyCompare(data.yScale(), 1.0);
     const bool translated = data.xTranslation() != 0.0 || data.yTranslation() != 0.0;
     // Slides (pure translation) are rendered; any other transform falls back like stock blur.
-    if ((scaled || ((mask & PAINT_WINDOW_TRANSFORMED) && !translated)) && !w->data(WindowForceBlurRole).toBool()) {
+    // KWin passes paint masks as int.
+    if ((scaled || ((mask & PAINT_WINDOW_TRANSFORMED) && !translated)) && !w->data(WindowForceBlurRole).toBool()) { // NOLINT(bugprone-signed-bitwise)
         return false;
     }
     return w->opacity() * data.opacity() > 0.0;
@@ -1137,8 +1139,7 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
         // without this they paint over the glass until the slide ends. Hide the roles only for the
         // downstream call (Blur and Contrast run inside it) and put the exact values back.
         const ForcedRolesHidden hidden(w);
-        const bool painted = effects->drawWindow(renderTarget, viewport, w, mask | PAINT_WINDOW_TRANSFORMED, deviceRegion, data);
-        return painted;
+        return effects->drawWindow(renderTarget, viewport, w, mask | PAINT_WINDOW_TRANSFORMED, deviceRegion, data); // NOLINT(bugprone-signed-bitwise): KWin's int paint mask
     }
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
@@ -1199,7 +1200,7 @@ bool GlassEffect::ensureChain(BlurChain &chain, const QSize &size, std::size_t i
     }
     chain = {};
     for (std::size_t i = 1; i <= iterations; ++i) {
-        const QSize levelSize = (size / (1 << i)).expandedTo(QSize(1, 1));
+        const QSize levelSize = (size / static_cast<qreal>(std::size_t{1} << i)).expandedTo(QSize(1, 1));
         auto texture = GLTexture::allocate(format, levelSize);
         if (!texture) {
             chain = {};
@@ -1271,7 +1272,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     for (const ResolvedShape &shape : state.shapes) {
         glassStrength = std::max(glassStrength, strengthForFrost(shape.material.frost));
     }
-    const KawaseStep glassStep = glassStrength > 0 ? kawaseForStrength(glassStrength, scale) : KawaseStep{0, 0.0F};
+    const KawaseStep glassStep = glassStrength > 0 ? kawaseForStrength(glassStrength, scale) : KawaseStep{.iterations = 0, .offset = 0.0F};
     const KawaseStep plainStep = kawaseForStrength(m_plainStrength, scale);
     QRectF wanted;
     for (const ResolvedShape &shape : state.shapes) {
@@ -1391,7 +1392,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
             vbo->reset();
             vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
             if (auto mapped = vbo->map<GLVertex2D>(vertices.size())) {
-                std::copy(vertices.begin(), vertices.end(), mapped->begin());
+                std::ranges::copy(vertices, mapped->begin());
                 vbo->unmap();
             } else {
                 qCWarning(FLUCTUS_GLASS) << "Failed to map vertex buffer";
@@ -1506,7 +1507,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
             };
             params.target = LgTargetDesc{
                 .fbo_id = targetFbo,
-                .viewport = LgRectI{0, 0, 0, 0}, // preserve KWin's active GL viewport
+                .viewport = LgRectI{.x = 0, .y = 0, .width = 0, .height = 0}, // preserve KWin's active GL viewport
                 .projection = {},
                 .use_custom_projection = 1,
                 .premultiplied_output = 1,
@@ -1516,7 +1517,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
                 .clip_rects = m_scratchClips.data(),
                 .clip_rect_count = static_cast<uint32_t>(m_scratchClips.size()),
             };
-            std::copy_n(projection.constData(), 16, params.target.projection);
+            std::copy_n(projection.constData(), 16, std::begin(params.target.projection));
             params.shapes = m_scratchShapes.data();
             params.shape_count = static_cast<uint32_t>(m_scratchShapes.size());
 
@@ -1552,7 +1553,9 @@ QString GlassEffect::debug(const QString &parameter) const {
             .arg(s.update);
     }
     if (args.size() == 3 && args[0] == QLatin1String("pointer")) {
-        const_cast<GlassEffect *>(this)->slotMouseChanged(QPointF(args[1].toDouble(), args[2].toDouble()));
+        // Effect::debug() is const in KWin's API; this test hook drives the pointer state.
+        auto *self = const_cast<GlassEffect *>(this); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        self->slotMouseChanged(QPointF(args[1].toDouble(), args[2].toDouble()));
         return QStringLiteral("ok");
     }
     QString out;

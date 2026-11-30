@@ -444,11 +444,11 @@ QRegion GlassRequest::roundedRegion(const QRectF &rect, qreal radius) {
     const qreal maxR = std::min(inset.width(), inset.height()) * 0.5;
     const qreal r = std::clamp<qreal>(radius - 1.0, 0.0, maxR);
     if (r <= 0.5) {
-        return QRegion(inset.toAlignedRect());
+        return {inset.toAlignedRect()};
     }
     QPainterPath path;
     path.addRoundedRect(inset, r, r);
-    return QRegion(path.toFillPolygon().toPolygon());
+    return {path.toFillPolygon().toPolygon()};
 }
 
 void GlassRequest::scheduleSync() {

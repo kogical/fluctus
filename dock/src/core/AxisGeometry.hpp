@@ -113,15 +113,15 @@ struct AxisGeometry {
 
         switch (edge) {
         case DockEdge::Bottom:
-            return Vec2{p, containerHeight - edgePadding - bounceOffset - delegateSize};
+            return Vec2{.x = p, .y = containerHeight - edgePadding - bounceOffset - delegateSize};
         case DockEdge::Top:
-            return Vec2{p, edgePadding + bounceOffset};
+            return Vec2{.x = p, .y = edgePadding + bounceOffset};
         case DockEdge::Left:
-            return Vec2{edgePadding + bounceOffset, p};
+            return Vec2{.x = edgePadding + bounceOffset, .y = p};
         case DockEdge::Right:
-            return Vec2{containerWidth - edgePadding - bounceOffset - delegateSize, p};
+            return Vec2{.x = containerWidth - edgePadding - bounceOffset - delegateSize, .y = p};
         }
-        return Vec2{p, containerHeight - edgePadding - bounceOffset - delegateSize};
+        return Vec2{.x = p, .y = containerHeight - edgePadding - bounceOffset - delegateSize};
     }
 
     /// Construct a 2D rectangle from primary interval [pStart, pEnd] and cross distance
@@ -139,15 +139,15 @@ struct AxisGeometry {
 
         switch (edge) {
         case DockEdge::Bottom:
-            return Rect{pMin, containerHeight - crossStart - crossThickness, pLen, crossThickness};
+            return Rect{.x = pMin, .y = containerHeight - crossStart - crossThickness, .width = pLen, .height = crossThickness};
         case DockEdge::Top:
-            return Rect{pMin, crossStart, pLen, crossThickness};
+            return Rect{.x = pMin, .y = crossStart, .width = pLen, .height = crossThickness};
         case DockEdge::Left:
-            return Rect{crossStart, pMin, crossThickness, pLen};
+            return Rect{.x = crossStart, .y = pMin, .width = crossThickness, .height = pLen};
         case DockEdge::Right:
-            return Rect{containerWidth - crossStart - crossThickness, pMin, crossThickness, pLen};
+            return Rect{.x = containerWidth - crossStart - crossThickness, .y = pMin, .width = crossThickness, .height = pLen};
         }
-        return Rect{pMin, containerHeight - crossStart - crossThickness, pLen, crossThickness};
+        return Rect{.x = pMin, .y = containerHeight - crossStart - crossThickness, .width = pLen, .height = crossThickness};
     }
 };
 

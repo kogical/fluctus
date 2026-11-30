@@ -26,6 +26,7 @@ class GlassSettingsDialog : public QDialog {
 public:
     explicit GlassSettingsDialog(QWidget *parent = nullptr);
     ~GlassSettingsDialog() override;
+    Q_DISABLE_COPY_MOVE(GlassSettingsDialog)
 
     void setProfileJson(const QString &json);
     [[nodiscard]] QString profileJson() const;

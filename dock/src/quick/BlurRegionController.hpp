@@ -36,6 +36,7 @@ class BlurRegionController final : public QObject {
 public:
     explicit BlurRegionController(QObject *parent = nullptr);
     ~BlurRegionController() override;
+    Q_DISABLE_COPY_MOVE(BlurRegionController)
 
     void setWindow(QWindow *window);
     void setEnabled(bool enabled);

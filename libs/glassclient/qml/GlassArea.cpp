@@ -116,10 +116,11 @@ void GlassArea::pushParameters() {
 }
 
 void GlassArea::itemChange(ItemChange change, const ItemChangeData &value) {
+    // ItemChangeData is Qt's union: ItemSceneChange carries window, ItemVisibleHasChanged boolValue.
     if (change == ItemSceneChange) {
-        attachWindow(value.window ? qobject_cast<QQuickWindow *>(value.window) : nullptr);
+        attachWindow(value.window); // NOLINT(cppcoreguidelines-pro-type-union-access)
     } else if (change == ItemVisibleHasChanged) {
-        m_request.setEnabled(m_glassEnabled && value.boolValue);
+        m_request.setEnabled(m_glassEnabled && value.boolValue); // NOLINT(cppcoreguidelines-pro-type-union-access)
     }
     QQuickItem::itemChange(change, value);
 }

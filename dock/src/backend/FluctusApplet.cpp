@@ -93,7 +93,10 @@ FluctusApplet::FluctusApplet(
     const QVariantList &args
 )
     : Plasma::Applet(parent, data, args)
-    , m_modifierKeyInfo(std::make_unique<KModifierKeyInfo>()) {
+    , m_modifierKeyInfo(std::make_unique<KModifierKeyInfo>())
+    , m_metaKeyPressed(m_modifierKeyInfo->isKeyPressed(Qt::Key_Meta)
+          || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_L)
+          || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_R)) {
     ShortcutManager::instance().registerApplet(this);
     connect(
         &SmartLauncherBackend::instance(),
@@ -101,9 +104,6 @@ FluctusApplet::FluctusApplet(
         this,
         &FluctusApplet::smartLauncherUpdated
     );
-    m_metaKeyPressed = m_modifierKeyInfo->isKeyPressed(Qt::Key_Meta)
-        || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_L)
-        || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_R);
     connect(
         m_modifierKeyInfo.get(),
         &KModifierKeyInfo::keyPressed,
@@ -538,8 +538,8 @@ bool FluctusApplet::eventFilter(QObject *watched, QEvent *event) {
     if (watched && watched == m_popupWindow) {
         switch (event->type()) {
         case QEvent::PlatformSurface: {
-            const auto *pse = static_cast<const QPlatformSurfaceEvent *>(event);
-            if (pse->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
+            const auto *pse = dynamic_cast<const QPlatformSurfaceEvent *>(event);
+            if (pse && pse->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
                 applyPopupSlideAnimation();
             }
             break;

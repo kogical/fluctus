@@ -9,8 +9,13 @@ Checks: >
   -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-owning-memory,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
-  -cppcoreguidelines-non-private-member-variables-in-classes
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access
+# avoid-unchecked-container-access flags every operator[]; indices here come from loops over the
+# same container, and .at() would add bounds checks to the per-frame physics and layout paths.
 WarningsAsErrors: ''
 # clang-tidy matches this against absolute paths.
 HeaderFilterRegex: '.*/(dock/src|libs/glassclient|glass/(src|kcm))/.*'
+# Generated headers (KConfigXT, moc) live under build/ and are not ours to fix.
+ExcludeHeaderFilterRegex: '.*/build/.*'
 FormatStyle: none

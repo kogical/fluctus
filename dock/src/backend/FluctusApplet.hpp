@@ -64,6 +64,7 @@ class FluctusApplet final : public Plasma::Applet {
 public:
     FluctusApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
     ~FluctusApplet() override;
+    Q_DISABLE_COPY_MOVE(FluctusApplet)
 
     [[nodiscard]] QRect screenGeometry() const noexcept { return m_screenGeometry; }
     void setScreenGeometry(const QRect &geometry);

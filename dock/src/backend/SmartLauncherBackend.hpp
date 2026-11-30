@@ -36,6 +36,7 @@ private Q_SLOTS:
 private:
     explicit SmartLauncherBackend(QObject *parent = nullptr);
     ~SmartLauncherBackend() override = default;
+    Q_DISABLE_COPY_MOVE(SmartLauncherBackend)
 
     QHash<QString, Entry> m_entries;
 };

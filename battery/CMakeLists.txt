@@ -77,6 +77,13 @@ foreach(file IN LISTS FLUCTUS_BATTERY_QML_SOURCES FLUCTUS_BATTERY_RESOURCES)
     get_filename_component(alias "${file}" NAME)
     set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${alias})
 endforeach()
+# The scripts are imported by path (import "Style.js" as Style), not as module types. Qt only
+# looks for '.pragma library' in a file's first 128 bytes, which the SPDX header fills.
+set_source_files_properties(
+    package/contents/ui/Style.js
+    package/contents/ui/Presets.js
+    PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE
+)
 
 if(ECM_FOUND)
     find_program(CARGO_EXECUTABLE cargo)
