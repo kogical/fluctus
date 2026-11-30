@@ -184,6 +184,23 @@ KCM.SimpleKCM {
             text: i18n("Panel Colorizer is styling this panel, so Fluctus leaves its background alone. Use Panel Colorizer's background options instead.")
         }
 
+        // Plasma draws the panel and its widgets' popups solid in Opaque mode, and in Adaptive
+        // mode whenever a window touches the panel; solid surfaces hide blur and glass.
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: page.glassEffectActive && Plasmoid.panelOpacityMode >= 0 && Plasmoid.panelOpacityMode !== 2
+            type: Kirigami.MessageType.Information
+            text: Plasmoid.panelOpacityMode === 1
+                ? i18n("This panel's opacity is set to Opaque, so Plasma draws the panel and its widgets' popups (such as the calendar) solid, with no glass behind them. Set it to Translucent to see the glass. “Make Translucent” changes the panel's own setting right away.")
+                : i18n("This panel's opacity is set to Adaptive, so whenever a window touches the panel Plasma draws the panel and its widgets' popups (such as the calendar) solid, and the glass disappears. Set it to Translucent to keep the glass. “Make Translucent” changes the panel's own setting right away.")
+            actions: [
+                Kirigami.Action {
+                    text: i18n("Make Translucent")
+                    onTriggered: Plasmoid.setPanelOpacityMode(2)
+                }
+            ]
+        }
+
         // ---------------------------------------------------------------------
         Kirigami.Separator {
             Kirigami.FormData.isSection: true

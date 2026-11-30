@@ -71,6 +71,11 @@ Right-click the dock → **Configure Fluctus Dock…**:
 > **Using Panel Colorizer?** Keep the background on **Default (Panel)**. Fluctus then draws no
 > pill of its own and leaves KWin's panel blur alone.
 
+> **Glass disappears when a window touches the panel?** That is the panel's **Adaptive**
+> opacity: Plasma then draws the panel and its widgets' popups (such as the calendar) solid.
+> Set the panel's **Opacity** to **Translucent**, either in the panel's settings or with
+> **Make Translucent** on the dock's **Appearance** page.
+
 ## Resource usage
 
 The dock itself is cheap: Liquid Glass adds no measurable plasmashell CPU or memory. The glass is

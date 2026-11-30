@@ -119,6 +119,17 @@ GlassEffectConfig::GlassEffectConfig(QObject *parent, const KPluginMetaData &dat
     blurNotice->setVisible(false);
     connect(globalMode, &QCheckBox::toggled, blurNotice, &QWidget::setVisible);
     globalForm->addRow(blurNotice);
+    // Plasma, not the effect, decides this: Opaque panels, and Adaptive ones whenever a window
+    // touches them, draw themselves and their widgets' popups solid, leaving nothing to blur.
+    auto *panelNotice = new QLabel(
+        i18n("Plasma panels set to Adaptive opacity turn solid whenever a window touches them, and so do the "
+             "popups of their widgets (such as the calendar), so the glass disappears. Opaque panels are always "
+             "solid. To keep the glass, set each panel's Opacity to Translucent in its panel settings."),
+        global);
+    panelNotice->setWordWrap(true);
+    panelNotice->setVisible(false);
+    connect(globalMode, &QCheckBox::toggled, panelNotice, &QWidget::setVisible);
+    globalForm->addRow(panelNotice);
     globalForm->addRow(checkBox("kcfg_GlobalWindows", i18n("Application windows"), global));
     globalForm->addRow(checkBox("kcfg_GlobalDecorations", i18n("Window title bars"), global));
     globalForm->addRow(checkBox("kcfg_GlobalMenus", i18n("Menus, popups and tooltips"), global));
