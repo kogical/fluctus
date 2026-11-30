@@ -52,23 +52,32 @@ pub(crate) fn correlate(observations: Vec<RawObservation>) -> Vec<Device> {
         }
     }
 
-    // Correlate KDE Connect / GSConnect phones & tablets with BlueZ entries sharing the same
-    // normalized device name so the same phone is not listed twice.
+    let mut devices: Vec<Device> = groups.into_iter().map(finalize).collect();
+    devices.sort_by(|a, b| a.id.cmp(&b.id));
+    devices
+}
+
+/// Merges cross-transport duplicate [`Device`] entries (such as a phone discovered over both
+/// Bluetooth and KDE Connect / GSConnect) into a single record, keeping the more accurate
+/// [`PowerState`] (e.g. KDE Connect's 1% + charging telemetry over Bluetooth HFP's 10% steps).
+///
+/// All [`DeviceAddress`] aliases from both entries are preserved on the merged device, and
+/// `transport` is updated to match the winning battery source when available.
+#[must_use]
+pub fn deduplicate_by_accuracy(mut devices: Vec<Device>) -> Vec<Device> {
     let mut i = 0;
-    while i < groups.len() {
+    while i < devices.len() {
         let mut j = i + 1;
-        while j < groups.len() {
-            if should_merge_connect_with_bluetooth(&groups[i], &groups[j]) {
-                let merged = groups.remove(j);
-                merge_into(&mut groups[i], merged);
+        while j < devices.len() {
+            if should_merge_connect_with_bluetooth(&devices[i], &devices[j]) {
+                let incoming = devices.remove(j);
+                merge_device_into(&mut devices[i], incoming);
             } else {
                 j += 1;
             }
         }
         i += 1;
     }
-
-    let mut devices: Vec<Device> = groups.into_iter().map(finalize).collect();
     devices.sort_by(|a, b| a.id.cmp(&b.id));
     devices
 }
@@ -88,7 +97,7 @@ fn has_bluetooth_address(addrs: &[DeviceAddress]) -> bool {
         .any(|a| matches!(a, DeviceAddress::BluetoothMac(_)))
 }
 
-fn should_merge_connect_with_bluetooth(a: &RawObservation, b: &RawObservation) -> bool {
+fn should_merge_connect_with_bluetooth(a: &Device, b: &Device) -> bool {
     let connect_and_bt = (has_connect_address(&a.addresses)
         && has_bluetooth_address(&b.addresses)
         && !has_connect_address(&b.addresses))
@@ -107,14 +116,47 @@ fn should_merge_connect_with_bluetooth(a: &RawObservation, b: &RawObservation) -
     if !compatible_cat(a.category) || !compatible_cat(b.category) {
         return false;
     }
-    match (a.name.as_deref(), b.name.as_deref()) {
-        (Some(na), Some(nb)) => {
-            let na = na.trim();
-            let nb = nb.trim();
-            !na.is_empty() && na.eq_ignore_ascii_case(nb)
+    let na = a.name.trim();
+    let nb = b.name.trim();
+    !na.is_empty() && na.eq_ignore_ascii_case(nb)
+}
+
+fn merge_device_into(target: &mut Device, incoming: Device) {
+    for addr in incoming.addresses {
+        if !target.addresses.contains(&addr) {
+            target.addresses.push(addr);
         }
-        _ => false,
     }
+
+    if prefer_name(Some(target.name.as_str()), Some(incoming.name.as_str())) {
+        target.name = incoming.name;
+    }
+    if target.vendor.is_none() {
+        target.vendor = incoming.vendor;
+    }
+    if target.model.is_none() {
+        target.model = incoming.model;
+    }
+    if target.vendor_id.is_none() {
+        target.vendor_id = incoming.vendor_id;
+    }
+    if target.product_id.is_none() {
+        target.product_id = incoming.product_id;
+    }
+    if target.category == DeviceCategory::Unknown {
+        target.category = incoming.category;
+    }
+
+    if prefer_power(&target.power, &incoming.power) {
+        target.power = incoming.power;
+        if incoming.transport != Transport::Unknown {
+            target.transport = incoming.transport;
+        }
+    } else if target.transport == Transport::Unknown {
+        target.transport = incoming.transport;
+    }
+
+    target.id = choose_canonical_id(&target.addresses, Some(target.name.as_str()));
 }
 
 fn share_identity(a: &[DeviceAddress], b: &[DeviceAddress]) -> bool {
@@ -443,7 +485,7 @@ mod tests {
     }
 
     #[test]
-    fn merges_kdeconnect_phone_with_bluez_by_name() {
+    fn correlate_keeps_bluetooth_and_kdeconnect_separate_until_deduplicated() {
         let mac = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x01];
         let bt = RawObservation {
             addresses: vec![DeviceAddress::BluetoothMac(mac)],
@@ -455,8 +497,8 @@ mod tests {
             category: DeviceCategory::Phone,
             transport: Transport::BluetoothClassic,
             power: PowerState::Available(BatteryReport::single(
-                80.0,
-                ChargingState::Discharging,
+                20.0,
+                ChargingState::Unknown,
                 ReadSource::BluezBattery1,
             )),
         };
@@ -470,17 +512,50 @@ mod tests {
             category: DeviceCategory::Phone,
             transport: Transport::Network,
             power: PowerState::Available(BatteryReport::single(
-                81.0,
-                ChargingState::Charging,
+                29.0,
+                ChargingState::Discharging,
                 ReadSource::KdeConnect,
             )),
         };
-        let devices = correlate(vec![bt, kdec]);
-        assert_eq!(devices.len(), 1);
-        assert_eq!(devices[0].addresses.len(), 2);
-        let report = devices[0].power.report().unwrap();
-        assert_eq!(report.source, ReadSource::KdeConnect);
-        assert_eq!(report.primary_percentage(), Some(81.0));
+
+        // Raw correlation returns both options so library callers can inspect or choose.
+        let unmerged = correlate(vec![bt.clone(), kdec.clone()]);
+        assert_eq!(unmerged.len(), 2);
+        assert!(
+            unmerged
+                .iter()
+                .any(|d| d.power.report().map(|r| &r.source) == Some(&ReadSource::BluezBattery1))
+        );
+        assert!(
+            unmerged
+                .iter()
+                .any(|d| d.power.report().map(|r| &r.source) == Some(&ReadSource::KdeConnect))
+        );
+
+        // Opt-in deduplication merges them and picks KDE Connect regardless of input order.
+        for pair in [vec![bt, kdec.clone()], vec![kdec, RawObservation {
+            addresses: vec![DeviceAddress::BluetoothMac(mac)],
+            name: Some("Pixel 9".to_string()),
+            vendor: None,
+            model: None,
+            vendor_id: None,
+            product_id: None,
+            category: DeviceCategory::Phone,
+            transport: Transport::Ble,
+            power: PowerState::Available(BatteryReport::single(
+                20.0,
+                ChargingState::Unknown,
+                ReadSource::BleGattBas,
+            )),
+        }]] {
+            let devices = deduplicate_by_accuracy(correlate(pair));
+            assert_eq!(devices.len(), 1);
+            assert_eq!(devices[0].addresses.len(), 2);
+            assert_eq!(devices[0].transport, Transport::Network);
+            let report = devices[0].power.report().unwrap();
+            assert_eq!(report.source, ReadSource::KdeConnect);
+            assert_eq!(report.primary_percentage(), Some(29.0));
+        }
     }
 
     #[test]

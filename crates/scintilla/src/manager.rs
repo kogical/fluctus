@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 
-use crate::correlate::correlate;
+use crate::correlate::{correlate, deduplicate_by_accuracy};
 use crate::error::{Error, Result};
 use crate::model::{
     Device, DeviceAddress, PowerState, RawObservation, ReadSource, UnavailableReason,
@@ -38,6 +38,12 @@ pub struct ManagerConfig {
     pub vendor_cache_ttl: Duration,
     /// Upper bound for probing one physical device with vendor drivers. Defaults to 6 s.
     pub probe_timeout: Duration,
+    /// Whether to merge cross-transport duplicates (e.g. a phone reported by both Bluetooth and
+    /// KDE Connect / GSConnect) by picking the more accurate battery source.
+    ///
+    /// Defaults to `false` so callers receive every transport option and can inspect them or
+    /// call [`crate::deduplicate_by_accuracy`] explicitly.
+    pub deduplicate_by_accuracy: bool,
 }
 
 impl Default for ManagerConfig {
@@ -48,6 +54,7 @@ impl Default for ManagerConfig {
             nut_servers: vec![("127.0.0.1".to_string(), 3493)],
             vendor_cache_ttl: Duration::from_secs(120),
             probe_timeout: Duration::from_secs(6),
+            deduplicate_by_accuracy: false,
         }
     }
 }
@@ -134,9 +141,15 @@ impl Manager {
     }
 
     /// Performs a oneshot discovery across all enabled standard and vendor providers,
-    /// returning deduplicated [`Device`] records (including stubs when `include_stubs` is true).
+    /// returning correlated [`Device`] records (including stubs when `include_stubs` is true).
+    ///
+    /// Cross-transport duplicates (such as Bluetooth + KDE Connect for the same phone) are
+    /// returned separately unless [`ManagerConfig::deduplicate_by_accuracy`] is `true`.
     pub async fn devices(&self) -> Result<Vec<Device>> {
         let mut devices = correlate(self.collect(Scope(None)).await);
+        if self.config.deduplicate_by_accuracy {
+            devices = deduplicate_by_accuracy(devices);
+        }
         if !self.config.include_stubs {
             devices.retain(|d| !d.power.is_stub());
         }
@@ -382,7 +395,10 @@ impl Manager {
         scope: &[DeviceAddress],
         address: &DeviceAddress,
     ) -> Result<Option<Device>> {
-        let devices = correlate(self.collect(Scope(Some(scope))).await);
+        let mut devices = correlate(self.collect(Scope(Some(scope))).await);
+        if self.config.deduplicate_by_accuracy {
+            devices = deduplicate_by_accuracy(devices);
+        }
         Ok(devices.into_iter().find(|d| d.matches_address(address)))
     }
 

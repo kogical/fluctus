@@ -44,11 +44,16 @@ impl Drop for ScintillaClient {
 
 /// Creates a new `scintilla` client handle.
 ///
+/// When `deduplicate_by_accuracy` is `false`, cross-transport duplicates (e.g. a phone reported
+/// by both Bluetooth and KDE Connect / GSConnect) are returned separately; when `true`, they are
+/// merged by selecting the more accurate battery source.
+///
 /// Returns `NULL` if the internal Tokio runtime or manager cannot be initialized.
 #[unsafe(no_mangle)]
 pub extern "C" fn scintilla_client_new(
     include_stubs: bool,
     enable_vendor_probing: bool,
+    deduplicate_by_accuracy: bool,
 ) -> *mut ScintillaClient {
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -60,6 +65,7 @@ pub extern "C" fn scintilla_client_new(
     let config = ManagerConfig {
         include_stubs,
         enable_vendor_probing,
+        deduplicate_by_accuracy,
         ..ManagerConfig::default()
     };
 

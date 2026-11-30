@@ -383,10 +383,10 @@ impl ReadSource {
     #[must_use]
     pub fn priority(&self) -> u8 {
         match self {
-            Self::BleGattBas => 60,
+            Self::KdeConnect | Self::GsConnect => 55,
+            Self::BleGattBas => 52,
             Self::Sysfs => 50,
             Self::Nut => 48,
-            Self::KdeConnect | Self::GsConnect => 45,
             Self::UPower => 40,
             Self::BluezBattery1 => 35,
             Self::HidPowerPage => 30,
@@ -464,7 +464,16 @@ impl BatteryReport {
         } else {
             0
         };
-        base + multi_cell_bonus + exact_pct_bonus
+        let charging_bonus = if self
+            .cells
+            .iter()
+            .any(|c| c.charging != ChargingState::Unknown)
+        {
+            5
+        } else {
+            0
+        };
+        base + multi_cell_bonus + exact_pct_bonus + charging_bonus
     }
 }
 

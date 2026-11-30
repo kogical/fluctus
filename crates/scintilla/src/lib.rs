@@ -56,6 +56,7 @@ pub mod watch;
 
 mod correlate;
 
+pub use correlate::deduplicate_by_accuracy;
 pub use error::{Error, Result};
 pub use manager::{Manager, ManagerConfig};
 pub use model::{
