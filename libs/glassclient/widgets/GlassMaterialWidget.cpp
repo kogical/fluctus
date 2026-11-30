@@ -17,6 +17,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace fluctus::glass {
@@ -28,12 +29,12 @@ struct MaterialPresetEntry {
     const char *label;
 };
 
-constexpr MaterialPresetEntry kMaterialPresets[] = {
-    {"default", "Default"},
-    {"light", "Light"},
-    {"medium", "Medium"},
-    {"full", "Full"},
-    {"crystal", "Crystal"},
+constexpr std::array kMaterialPresets{
+    MaterialPresetEntry{.id = "default", .label = "Default"},
+    MaterialPresetEntry{.id = "light", .label = "Light"},
+    MaterialPresetEntry{.id = "medium", .label = "Medium"},
+    MaterialPresetEntry{.id = "full", .label = "Full"},
+    MaterialPresetEntry{.id = "crystal", .label = "Crystal"},
 };
 
 int pct(qreal v) {
@@ -78,13 +79,13 @@ bool matchesVisibleParameters(const GlassParameters &a, const GlassParameters &b
 } // namespace
 
 GlassMaterialWidget::GlassMaterialWidget(QWidget *parent)
-    : QWidget(parent) {
+    : QWidget(parent)
+    , m_presetButtons(new QButtonGroup(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
     m_presetGroup = new QGroupBox(tr("Preset"), this);
     auto *presetRow = new QHBoxLayout(m_presetGroup);
-    m_presetButtons = new QButtonGroup(this);
     m_presetButtons->setExclusive(true);
 
     int presetIndex = 0;
@@ -119,7 +120,8 @@ GlassMaterialWidget::GlassMaterialWidget(QWidget *parent)
     m_saturation = addSliderRow(materialForm, tr("Saturation:"), 0, 300, tr("%"));
     m_brightness = addSliderRow(materialForm, tr("Brightness:"), 50, 200, tr("%"));
 
-    m_tintButton = new QPushButton(m_materialGroup);
+    // Parented to m_materialGroup, which only exists from here on.
+    m_tintButton = new QPushButton(m_materialGroup); // NOLINT(cppcoreguidelines-prefer-member-initializer)
     m_tintButton->setMinimumWidth(84);
     connect(m_tintButton, &QPushButton::clicked, this, [this]() {
         const QColor chosen = QColorDialog::getColor(m_tintColor, this, tr("Glass Tint Color"));

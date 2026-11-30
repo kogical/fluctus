@@ -105,6 +105,8 @@ public:
 
     GlassEffect(const GlassEffect &) = delete;
     GlassEffect &operator=(const GlassEffect &) = delete;
+    GlassEffect(GlassEffect &&) = delete;
+    GlassEffect &operator=(GlassEffect &&) = delete;
 
     static bool supported();
     static bool enabledByDefault();

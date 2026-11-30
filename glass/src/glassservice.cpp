@@ -216,7 +216,7 @@ QString GlassService::Register(const QVariantMap &match, const QVariantMap &para
     if (owner.isEmpty()) {
         return {};
     }
-    const QString handle = registerFor(owner, match, params);
+    QString handle = registerFor(owner, match, params);
     if (handle.isEmpty()) {
         sendErrorReply(QDBusError::LimitsExceeded, QStringLiteral("Too many glass registrations"));
         return {};
