@@ -99,9 +99,15 @@ constexpr qreal kCaptureMaxOversize = 2.5;
 /// Capture textures of windows not drawn for this long are freed.
 constexpr std::chrono::seconds kRenderDataIdle{5};
 
+/// Menus, popups and tooltips. Plasma applet popups (calendar, notifications, system tray and any
+/// third-party plasmoid's popup) are their own window type, not a popup menu, so name them here.
+bool isPopupLike(const EffectWindow *w) {
+    return w->isMenu() || w->isPopupMenu() || w->isDropdownMenu() || w->isTooltip() || w->isPopupWindow()
+        || w->isAppletPopup();
+}
+
 bool isAppWindow(const EffectWindow *w) {
-    return !(w->isDock() || w->isMenu() || w->isPopupMenu() || w->isDropdownMenu() || w->isTooltip()
-        || w->isPopupWindow() || w->isNotification() || w->isCriticalNotification() || w->isOnScreenDisplay());
+    return !(w->isDock() || isPopupLike(w) || w->isNotification() || w->isCriticalNotification() || w->isOnScreenDisplay());
 }
 
 QMatrix4x4 saturationMatrix(qreal saturation) {
@@ -193,7 +199,7 @@ bool matchesWindowType(const EffectWindow *w, const QString &type) {
         return w->isDialog();
     }
     if (type == QLatin1String("popup")) {
-        return w->isPopupWindow() || w->isMenu() || w->isPopupMenu() || w->isDropdownMenu();
+        return w->isPopupWindow() || w->isMenu() || w->isPopupMenu() || w->isDropdownMenu() || w->isAppletPopup();
     }
     if (type == QLatin1String("tooltip")) {
         return w->isTooltip();
@@ -557,7 +563,7 @@ bool GlassEffect::globallyEligible(const EffectWindow *w) const {
     if (w->isDock()) {
         return m_globalPanels;
     }
-    if (w->isMenu() || w->isPopupMenu() || w->isDropdownMenu() || w->isTooltip() || w->isPopupWindow()) {
+    if (isPopupLike(w)) {
         return m_globalMenus;
     }
     if (w->isNotification() || w->isCriticalNotification() || w->isOnScreenDisplay()) {
@@ -584,7 +590,7 @@ qreal GlassEffect::globalRadius(const EffectWindow *w, const Island &island) con
     int configured = m_windowRadius;
     if (w->isDock()) {
         configured = m_panelRadius;
-    } else if (w->isMenu() || w->isPopupMenu() || w->isDropdownMenu() || w->isTooltip() || w->isPopupWindow()) {
+    } else if (isPopupLike(w)) {
         configured = m_menuRadius;
     }
     if (configured >= 0) {
@@ -1599,12 +1605,13 @@ QString GlassEffect::debug(const QString &parameter) const {
     }
     QString out;
     for (const auto &[w, state] : m_windows) {
-        out += QStringLiteral("%1 shapes=%2 plain=%3 global=%4 pointer=%5\n")
+        out += QStringLiteral("%1 type=%6 shapes=%2 plain=%3 global=%4 pointer=%5\n")
                    .arg(w->windowClass())
                    .arg(state.shapes.size())
                    .arg(state.plainRects.size())
                    .arg(state.global)
-                   .arg(state.pointerStrength);
+                   .arg(state.pointerStrength)
+                   .arg(static_cast<int>(w->windowType()));
         // Where an automatic radius comes from: the region's islands, or KWin's border radius.
         const BorderRadius border = w->window()->borderRadius();
         out += QStringLiteral("  regionRects=%1 borderRadius=%2,%3,%4,%5\n")
