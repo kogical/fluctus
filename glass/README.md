@@ -29,8 +29,8 @@ You can also turn it on under **System Settings → Desktop Effects → Fluctus 
 settings page lives too.
 
 > **After every KWin update, rebuild:** `just glass update`. KWin effects are built against
-> KWin's private headers, so an effect built for an older KWin will not load. Log out and back
-> in if the reload does not pick up the new build.
+> KWin's private headers, so an effect built for an older KWin will not load. Then log out and
+> back in: KWin never unloads a plugin, so the running session keeps the code it loaded at login.
 
 ## Settings
 
@@ -43,6 +43,22 @@ All of these are in the effect's settings page:
 - **Material.** Overall intensity, refraction, glass thickness, magnification, color fringing,
   frost, saturation, brightness, tint, edge highlight and shading, sheen.
 - **Pointer.** Light and lens that follow the pointer, and how much the lens bulges.
+
+## Resource usage
+
+Measured on a Ryzen 7 7700 + RTX 5060 Ti with the Fluctus Dock pill as the glass (`just glass bench`,
+3 × 40 s per scenario), compared with KWin's stock blur in the same place:
+
+| | KWin CPU (one core) | GPU power |
+|---|---|---|
+| Nothing changing next to the glass | no glass redraws | no glass redraws |
+| An animating window touching the glass (e.g. a maximized app) | +2.6% | +0.5 W |
+| Window dragged behind the glass | +5.1% | +1.9 W |
+| Video playing behind the glass | +5.7% | +2.8 W |
+| Pointer moving over the glass | +4.9% | +2.4 W |
+
+Memory, VRAM and plasmashell CPU do not change measurably. Full method and raw data:
+[docs/performance.md](docs/performance.md).
 
 ## Asking for glass from your own app
 

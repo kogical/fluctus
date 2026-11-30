@@ -1,319 +1,354 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Liquid Glass shading core of the Kogical.LiquidGlass Qt Quick module (inlined before qsb runs).
-// The Fluctus Glass KWin effect renders with the Rust engine in crates/liquidglass instead
-// (shaders/liquidglass.wgsl); keep the two looks in step when changing either.
-//
-// Written in a portable GLSL subset (GLSL 4.40 for qsb, also valid GLSL ES 3.00):
-// no #version, no uniforms, no layout qualifiers. Hosts fill LGParams from their own uniforms.
-//
-// Coordinate convention: `p` and every length are in one consistent pixel space (logical px in
-// Qt Quick, device px in KWin) with y pointing down; `px` is the size of one device pixel in
-// that space (1 / devicePixelRatio in Qt Quick, 1.0 in KWin).
-
-struct LGParams {
-    vec4 glassRect;        // glass rect (x, y, w, h)
-    float radius;          // corner radius
-    float bezel;           // lens bezel width
-    float refraction;      // max refraction displacement
-    float dispersion;      // chromatic dispersion factor 0..1
-    float saturation;      // backdrop saturation multiplier
-    float brightness;      // backdrop brightness multiplier
-    vec4 tint;             // straight-alpha RGBA
-    float rimLight;        // specular rim intensity
-    float rimWidth;        // specular rim falloff
-    vec2 lightDir;         // direction towards the key light (y down)
-    float edgeShade;       // refraction darkening inside the bezel
-    float sheen;           // soft highlight on the lit half
-    vec4 innerBorder;      // straight-alpha RGBA, just inside the edge
-    vec4 outerBorder;      // straight-alpha RGBA, just outside the edge
-    float borderWidth;     // hairline width
-    float grain;           // film grain 0..1
-    vec4 shadowColor;      // straight-alpha RGBA
-    float shadowBlur;      // shadow softness
-    vec2 shadowOffset;     // shadow offset
-    float px;              // one device pixel
-    vec2 pointerPos;       // pointer, glass-local
-    float pointerStrength; // 0..1 presence
-    float pointerLight;    // pointer-driven lighting amount
-    float pointerBulge;    // lens bulge displacement under the pointer
-    float pointerRadius;   // lens bulge radius
-    float magnify;         // whole-body dome magnification 0..0.35 (thick convex slab)
-    float edgeBend;        // extra steep outer-lip refraction bend 0..1
-    vec3 white;            // reference white of the output (1.0 for SDR)
+// GENERATED from crates/liquidglass/shaders/optics.wgsl by naga. Do not edit by hand:
+// change optics.wgsl, then run `just liquidglass qt-core`.
+// liquidglass.frag inlines this file before qsb compiles it.
+struct LgParams {
+    vec4 glass_rect;
+    float radius;
+    float bezel;
+    float refraction;
+    float dispersion;
+    float magnify;
+    float edge_bend;
+    float saturation;
+    float brightness;
+    vec4 tint;
+    float rim_light;
+    float rim_width;
+    vec2 light_dir;
+    float edge_shade;
+    float sheen;
+    vec4 inner_border;
+    vec4 outer_border;
+    float border_width;
+    float grain;
+    vec4 shadow_color;
+    float shadow_blur;
+    vec2 shadow_offset;
+    float px;
+    vec2 pointer_pos;
+    float pointer_strength;
+    float pointer_light;
+    float pointer_bulge;
+    float pointer_radius;
+    vec3 white;
+};
+struct LgGeom {
+    vec2 lp;
+    vec2 half_size;
+    float min_half;
+    float r;
+    float d;
+    float inside;
+    float depth;
+    vec2 n;
+    float eff_bezel;
+    float t;
+    float lens;
+    float outer_lens;
 };
 
-struct LGGeom {
-    vec2 lp;          // position relative to the glass centre
-    vec2 halfSize;
-    float minHalf;    // min(halfSize.x, halfSize.y) for scale-invariant pill/card optics
-    float r;          // effective corner radius
-    float d;          // signed distance to the edge (negative inside)
-    float inside;     // anti-aliased coverage
-    float depth;      // distance inside the edge (0 outside)
-    vec2 n;           // outward surface normal
-    float effBezel;   // bezel width clamped cleanly to shape thickness
-    float t;          // 0 at the rim, 1 past the bezel
-    float lens;       // inner convex Snell lens profile (1 at rim, C1-smooth to 0 at t=1)
-    float outerLens;  // outer lip fold profile (Apple's positive outer refraction zone)
-};
-
-/// Continuous-curvature rounded box SDF (superellipse / Lamé corner with n = 2.2 on rounded
-/// rects, smoothly relaxing to n = 2.0 on full capsules and circles so circular buttons stay
-/// true circles just like Core Animation's `.continuous` corner curve).
-float lgSdRoundRect(vec2 p, vec2 halfSize, float r) {
-    vec2 q = abs(p) - halfSize + vec2(r);
-    if (r > 0.5 && q.x > 0.0 && q.y > 0.0) {
-        float minH = max(min(halfSize.x, halfSize.y), 1.0);
-        float circleMix = smoothstep(0.76, 0.98, r / minH);
-        float n = mix(2.2, 2.0, circleMix);
-        vec2 u = q / r;
-        float s = pow(pow(u.x, n) + pow(u.y, n), 1.0 / n);
-        return (s - 1.0) * r;
+float sd_round_rect(vec2 p, vec2 half_size, float r) {
+    bool local = false;
+    bool local_1 = false;
+    vec2 q = ((abs(p) - half_size) + vec2(r, r));
+    if ((r > 0.5)) {
+        local = (q.x > 0.0);
+    } else {
+        local = false;
     }
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    bool _e15 = local;
+    if (_e15) {
+        local_1 = (q.y > 0.0);
+    } else {
+        local_1 = false;
+    }
+    bool _e22 = local_1;
+    if (_e22) {
+        float min_h = max(min(half_size.x, half_size.y), 1.0);
+        float circle_mix = smoothstep(0.76, 0.98, (r / min_h));
+        float n = mix(2.2, 2.0, circle_mix);
+        vec2 uq = (q / vec2(r));
+        float s = pow((pow(uq.x, n) + pow(uq.y, n)), (1.0 / n));
+        return ((s - 1.0) * r);
+    }
+    return ((length(max(q, vec2(0.0, 0.0))) + min(max(q.x, q.y), 0.0)) - r);
 }
 
-vec2 lgSdNormal(vec2 p, vec2 halfSize, float r) {
-    float e = 0.5;
-    vec2 g = vec2(
-        lgSdRoundRect(p + vec2(e, 0.0), halfSize, r) - lgSdRoundRect(p - vec2(e, 0.0), halfSize, r),
-        lgSdRoundRect(p + vec2(0.0, e), halfSize, r) - lgSdRoundRect(p - vec2(0.0, e), halfSize, r));
-    float l = length(g);
-    return l > 1e-5 ? g / l : vec2(0.0, -1.0);
+vec2 sd_normal(vec2 p_1, vec2 half_size_1, float r_1) {
+    float _e7 = sd_round_rect((p_1 + vec2(0.5, 0.0)), half_size_1, r_1);
+    float _e11 = sd_round_rect((p_1 - vec2(0.5, 0.0)), half_size_1, r_1);
+    float _e16 = sd_round_rect((p_1 + vec2(0.0, 0.5)), half_size_1, r_1);
+    float _e20 = sd_round_rect((p_1 - vec2(0.0, 0.5)), half_size_1, r_1);
+    vec2 g_7 = vec2((_e7 - _e11), (_e16 - _e20));
+    float l = length(g_7);
+    if ((l > 1e-5)) {
+        return (g_7 / vec2(l));
+    }
+    return vec2(0.0, -1.0);
 }
 
-/// C1-smooth 3D Snell refraction profile (IOR 1.5) for a convex circular bezel
-/// h(x) = sqrt(1 - (1 - x)^2), damped smoothly to zero derivative at x = 1 so interior lines
-/// curve organically into the bezel without any kink seam.
-float lgSnellSquircle(float x) {
+float snell_bezel(float x) {
     float xc = clamp(x, 0.0, 1.0);
-    float a = 1.0 - xc;
-    float b = max(1.0 - a * a, 1e-4);
+    float a = (1.0 - xc);
+    float b = max((1.0 - (a * a)), 0.0001);
     float height = sqrt(b);
-    float smoothTail = 1.0 - xc * xc * (3.0 - 2.0 * xc);
-    float slope = min(a / height, 4.5) * smoothTail;
-    vec3 N = normalize(vec3(-slope, 0.0, 1.0));
-    vec3 T = refract(vec3(0.0, 0.0, -1.0), N, 1.0 / 1.5);
-    float lateral = abs(T.x) / max(-T.z, 1e-4);
-    float slabH = 0.70;
-    return min(lateral * (slabH + height) / 0.72, 1.0);
+    float smooth_tail = (1.0 - ((xc * xc) * (3.0 - (2.0 * xc))));
+    float slope = (min((a / height), 4.5) * smooth_tail);
+    vec3 n3_ = normalize(vec3(-(slope), 0.0, 1.0));
+    vec3 t3_ = refract(vec3(0.0, 0.0, -1.0), n3_, 0.6666667);
+    float lateral = (abs(t3_.x) / max(-(t3_.z), 0.0001));
+    return min(((lateral * (0.7 + height)) / 0.72), 1.0);
 }
 
-/// Schlick Fresnel approximation for glass (IOR 1.5 => F0 = 0.04).
-float lgFresnel(float cosTheta) {
-    float c = 1.0 - clamp(cosTheta, 0.0, 1.0);
-    float c2 = c * c;
-    return 0.04 + 0.96 * c2 * c2 * c;
+float grain_hash(vec2 p_2) {
+    vec3 p3_ = vec3(0.0);
+    p3_ = fract((vec3(p_2.x, p_2.y, p_2.x) * 0.1031));
+    vec3 _e9 = p3_;
+    vec3 _e10 = p3_;
+    float _e12 = p3_.y;
+    float _e14 = p3_.z;
+    float _e16 = p3_.x;
+    p3_ = (_e9 + vec3(dot(_e10, (vec3(_e12, _e14, _e16) + vec3(33.33)))));
+    float _e25 = p3_.x;
+    float _e27 = p3_.y;
+    float _e30 = p3_.z;
+    return fract(((_e25 + _e27) * _e30));
 }
 
-float lgHash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+vec4 over(vec4 top, vec4 bottom) {
+    return (top + (bottom * (1.0 - top.w)));
 }
 
-vec4 lgOver(vec4 top, vec4 bottom) {
-    return top + bottom * (1.0 - top.a);
+LgGeom compute_geometry(vec2 p_3, LgParams lg) {
+    LgGeom g = LgGeom(vec2(0.0), vec2(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+    float px = max(lg.px, 0.0001);
+    g.half_size = (lg.glass_rect.zw * 0.5);
+    float _e14 = g.half_size.x;
+    float _e17 = g.half_size.y;
+    g.min_half = max(min(_e14, _e17), 1.0);
+    vec2 _e24 = g.half_size;
+    vec2 centre = (lg.glass_rect.xy + _e24);
+    float _e29 = g.min_half;
+    g.r = clamp(lg.radius, 0.0, _e29);
+    g.lp = (p_3 - centre);
+    vec2 _e36 = g.lp;
+    vec2 _e38 = g.half_size;
+    float _e40 = g.r;
+    float _e41 = sd_round_rect(_e36, _e38, _e40);
+    g.d = _e41;
+    float _e44 = g.d;
+    g.inside = clamp((0.5 - (_e44 / px)), 0.0, 1.0);
+    float _e53 = g.d;
+    g.depth = max(-(_e53), 0.0);
+    vec2 _e59 = g.lp;
+    vec2 _e61 = g.half_size;
+    float _e63 = g.r;
+    vec2 _e64 = sd_normal(_e59, _e61, _e63);
+    g.n = _e64;
+    float _e68 = g.min_half;
+    g.eff_bezel = min(lg.bezel, (_e68 * 0.48));
+    float _e74 = g.depth;
+    float _e76 = g.eff_bezel;
+    g.t = clamp((_e74 / max(_e76, 0.001)), 0.0, 1.0);
+    float _e85 = g.t;
+    float _e86 = snell_bezel(_e85);
+    g.lens = _e86;
+    float _e88 = g.eff_bezel;
+    float outer_w = max((_e88 * 0.36), (3.0 * px));
+    float _e95 = g.depth;
+    float u_out = clamp((_e95 / outer_w), 0.0, 1.0);
+    g.outer_lens = pow((1.0 - u_out), 2.2);
+    LgGeom _e105 = g;
+    return _e105;
 }
 
-LGGeom lgGeometry(vec2 p, LGParams P) {
-    LGGeom g;
-    g.halfSize = P.glassRect.zw * 0.5;
-    g.minHalf = max(min(g.halfSize.x, g.halfSize.y), 1.0);
-    vec2 centre = P.glassRect.xy + g.halfSize;
-    g.r = clamp(P.radius, 0.0, g.minHalf);
-    g.lp = p - centre;
-    g.d = lgSdRoundRect(g.lp, g.halfSize, g.r);
-    g.inside = clamp(0.5 - g.d / P.px, 0.0, 1.0);
-    g.depth = max(-g.d, 0.0);
-    g.n = lgSdNormal(g.lp, g.halfSize, g.r);
-    g.effBezel = min(P.bezel, g.minHalf * 0.48);
-    g.t = clamp(g.depth / max(g.effBezel, 0.001), 0.0, 1.0);
-    g.lens = lgSnellSquircle(g.t);
-    // Outer lip zone (~36% of bezel width): Apple's positive outer refraction zone that bends
-    // surrounding light tightly around the outer glass wall and drives vivid rim dispersion.
-    float outerW = max(g.effBezel * 0.36, 3.0 * P.px);
-    float uOut = clamp(g.depth / outerW, 0.0, 1.0);
-    g.outerLens = pow(1.0 - uOut, 2.2);
-    return g;
-}
-
-/// Smooth pillow-dome magnification vector across the glass body. Gently increases towards the
-/// bezel so straight background lines bend organically like a thick curved lens, while clamping
-/// the lever arm on wide pills/docks so narrow horizontal bars never stretch excessively.
-vec2 lgDomeOffset(LGGeom g, LGParams P) {
-    if (P.magnify <= 0.0001) {
-        return vec2(0.0);
+vec2 dome_offset(LgGeom g_1, LgParams lg_1) {
+    if ((lg_1.magnify <= 0.0001)) {
+        return vec2(0.0, 0.0);
     }
-    float domeWall = pow(clamp(1.0 - g.depth / max(g.minHalf * 0.95, 1.0), 0.0, 1.0), 1.6);
-    float domeM = P.magnify * (0.78 + 0.52 * domeWall);
-    float lpLen = length(g.lp);
-    float armScale = min(1.0, (g.minHalf * 1.65) / max(lpLen, 1.0));
-    return -g.lp * (domeM * armScale);
+    float dome_wall = pow(clamp((1.0 - (g_1.depth / max((g_1.min_half * 0.95), 1.0))), 0.0, 1.0), 1.6);
+    float dome_m = (lg_1.magnify * (0.78 + (0.52 * dome_wall)));
+    float lp_len = length(g_1.lp);
+    float arm_scale = min(1.0, ((g_1.min_half * 1.65) / max(lp_len, 1.0)));
+    return (-(g_1.lp) * (dome_m * arm_scale));
 }
 
-/// Two-zone curved-bezel refraction displacement (inner convex inward bend + outer lip outward
-/// fold, plus pointer bulge). Scaled proportionally to `effBezel` so small pills and circles stay
-/// jewel-like without clipping. Chromatic dispersion couples strictly to this curved-glass vector.
-vec2 lgLensOffset(LGGeom g, vec2 p, LGParams P) {
-    float bezelScale = P.bezel > 0.001 ? clamp(g.effBezel / P.bezel, 0.0, 1.0) : 0.0;
-    float effRef = P.refraction * bezelScale;
-    // Two-zone opposite-sign refraction (matches Apple's negative inner + positive outer zones):
-    // inner zone bends rays inward (-n), outer lip releases the dome pull and folds outward (+n)
-    // far enough to catch surrounding highlights into a vivid, jewel-like liquid meniscus.
-    vec2 dome = lgDomeOffset(g, P);
-    vec2 o = -g.n * (effRef * g.lens)
-             + (-dome + g.n * (effRef * (1.65 + 0.70 * P.edgeBend))) * g.outerLens;
-    float ptr = clamp(P.pointerStrength, 0.0, 1.0);
-    if (ptr > 0.0 && P.pointerBulge > 0.0) {
-        vec2 dP = (p - P.glassRect.xy) - P.pointerPos;
-        float sigma = max(P.pointerRadius, 1.0);
-        float f = exp(-dot(dP, dP) / (2.0 * sigma * sigma));
-        // Sample towards the pointer: magnifies what is under it, like a drop of water.
-        o -= dP * (P.pointerBulge / sigma) * f * ptr;
+vec2 lens_offset(LgGeom g_2, vec2 p_4, LgParams lg_2) {
+    float bezel_scale = 0.0;
+    vec2 o = vec2(0.0);
+    bool local_2 = false;
+    if ((lg_2.bezel > 0.001)) {
+        bezel_scale = clamp((g_2.eff_bezel / lg_2.bezel), 0.0, 1.0);
     }
-    return o;
+    float _e15 = bezel_scale;
+    float eff_ref = (lg_2.refraction * _e15);
+    vec2 _e17 = dome_offset(g_2, lg_2);
+    o = ((-(g_2.n) * (eff_ref * g_2.lens)) + ((-(_e17) + (g_2.n * (eff_ref * (1.65 + (0.7 * lg_2.edge_bend))))) * g_2.outer_lens));
+    float ptr = clamp(lg_2.pointer_strength, 0.0, 1.0);
+    if ((ptr > 0.0)) {
+        local_2 = (lg_2.pointer_bulge > 0.0);
+    } else {
+        local_2 = false;
+    }
+    bool _e49 = local_2;
+    if (_e49) {
+        vec2 dp = ((p_4 - lg_2.glass_rect.xy) - lg_2.pointer_pos);
+        float sigma = max(lg_2.pointer_radius, 1.0);
+        float f = exp((-(dot(dp, dp)) / ((2.0 * sigma) * sigma)));
+        vec2 _e65 = o;
+        o = (_e65 - (((dp * (lg_2.pointer_bulge / sigma)) * f) * ptr));
+    }
+    vec2 _e72 = o;
+    return _e72;
 }
 
-/// Total refraction displacement (same units as p) for the green/centre backdrop lookup:
-/// smooth convex pillow dome + two-zone curved bezel refraction.
-vec2 lgRefractionOffset(LGGeom g, vec2 p, LGParams P) {
-    return lgDomeOffset(g, P) + lgLensOffset(g, p, P);
+vec2 refraction_offset(LgGeom g_3, vec2 p_5, LgParams lg_3) {
+    vec2 _e3 = dome_offset(g_3, lg_3);
+    vec2 _e4 = lens_offset(g_3, p_5, lg_3);
+    return (_e3 + _e4);
 }
 
-/// Per-channel chromatic dispersion offset (Cauchy: R = -d, B = +d). Strictly coupled to the
-/// curved bezel refraction and pointer bulge so the interior stays crisp and color-pure while
-/// the steep curved rim splits high-contrast edges into silky cyan & magenta prisms.
-vec2 lgDispersionOffset(LGGeom g, vec2 p, LGParams P) {
-    return lgLensOffset(g, p, P) * P.dispersion;
+vec2 dispersion_offset(LgGeom g_4, vec2 p_6, LgParams lg_4) {
+    vec2 _e3 = lens_offset(g_4, p_6, lg_4);
+    return (_e3 * lg_4.dispersion);
 }
 
-/// Progressive bezel clarity (0 = diffused interior, ~0.95 = crystal-sharp curved rim).
-float lgRimClarity(LGGeom g) {
-    return clamp(pow(max(g.lens, g.outerLens), 1.15) * 0.95, 0.0, 0.95);
+float rim_clarity(LgGeom g_5) {
+    return clamp((pow(max(g_5.lens, g_5.outer_lens), 1.15) * 0.95), 0.0, 0.95);
 }
 
-vec3 lgGrade(vec3 bg, LGParams P) {
+vec3 cauchy_blend(vec3 c_r, vec3 c_rg, vec3 c_g, vec3 c_gb, vec3 c_b) {
+    return vec3(((c_r.x * 0.65) + (c_rg.x * 0.35)), (((c_rg.y * 0.2) + (c_g.y * 0.6)) + (c_gb.y * 0.2)), ((c_gb.z * 0.35) + (c_b.z * 0.65)));
+}
+
+vec3 grade_bg(vec3 bg, LgParams lg_5) {
+    vec3 w = lg_5.white;
     float lum = dot(bg, vec3(0.2126, 0.7152, 0.0722));
-    vec3 graded = max(mix(vec3(lum), bg, P.saturation) * P.brightness, vec3(0.0));
-    // Never push SDR content past reference white; HDR highlights keep their own peak.
-    float peak = max(max(bg.r, max(bg.g, bg.b)), max(P.white.r, max(P.white.g, P.white.b)));
+    vec3 graded = max((mix(vec3(lum), bg, lg_5.saturation) * lg_5.brightness), vec3(0.0));
+    float peak = max(max(bg.x, max(bg.y, bg.z)), max(w.x, max(w.y, w.z)));
     return min(graded, vec3(peak));
 }
 
-/// Apple's verified QuartzCore `vibrantColorMatrix` for `CASDFGlassHighlightEffect` passes:
-/// lifts saturated backdrop colors into luminous glowing tints on dark glass while staying soft
-/// and pearlescent on bright backgrounds (avoiding chalky grey CSS-style outlines).
-vec3 lgVibrantHighlightColor(vec3 rgb, vec3 white) {
-    vec3 safeW = max(white, vec3(1e-4));
-    vec3 c = clamp(rgb / safeW, 0.0, 1.0);
-    vec3 vib = vec3(
-         2.6705 * c.r - 1.1088 * c.g - 0.1117 * c.b + 0.05,
-        -0.3295 * c.r + 1.8914 * c.g - 0.1119 * c.b + 0.05,
-        -0.3297 * c.r - 1.1084 * c.g + 2.8881 * c.b + 0.05
-    );
-    vib = clamp(vib, 0.0, 1.0);
-    return (0.50 * vib + 0.50) * white;
+vec3 vibrant_highlight_color(vec3 rgb, vec3 white) {
+    vec3 safe_w = max(white, vec3(0.0001));
+    vec3 c = clamp((rgb / safe_w), vec3(0.0), vec3(1.0));
+    vec3 vib = clamp(vec3(((((2.6705 * c.x) - (1.1088 * c.y)) - (0.1117 * c.z)) + 0.05), ((((-0.3295 * c.x) + (1.8914 * c.y)) - (0.1119 * c.z)) + 0.05), ((((-0.3297 * c.x) - (1.1084 * c.y)) + (2.8881 * c.z)) + 0.05)), vec3(0.0), vec3(1.0));
+    return (((0.5 * vib) + vec3(0.5)) * white);
 }
 
-/// Lighting, borders, coverage and the outside-only shadow on top of a glass body colour
-/// (premultiplied). Returns the final premultiplied colour.
-vec4 lgShade(vec4 glass, LGGeom g, vec2 p, vec2 fragCoord, LGParams P) {
-    vec3 W = P.white;
-    float px = P.px;
-    vec2 gpx = p - P.glassRect.xy;
-    vec2 dP = gpx - P.pointerPos;
-    float ptr = clamp(P.pointerStrength, 0.0, 1.0);
-
-    // Optional mid-bezel refractive darkening band (0 in clear Liquid Glass, available for dark glass).
-    if (P.edgeShade > 0.0001) {
-        float band = sin(3.14159265 * g.t) * (1.0 - g.t * 0.35);
-        float shade = clamp(P.edgeShade * band, 0.0, 1.0);
-        glass = lgOver(vec4(0.0, 0.0, 0.0, shade), glass);
+vec4 shade_glass(vec4 glass_in, LgGeom g_6, vec2 p_7, vec2 frag_coord, LgParams lg_6) {
+    vec4 glass = vec4(0.0);
+    float along01_ = 0.0;
+    float spec_amt = 0.0;
+    vec3 unpremul = vec3(0.0);
+    vec4 under = vec4(0.0);
+    glass = glass_in;
+    vec3 w_1 = lg_6.white;
+    float px_1 = max(lg_6.px, 0.0001);
+    if ((lg_6.edge_shade > 0.0001)) {
+        float band = (sin((3.1415927 * g_6.t)) * (1.0 - (g_6.t * 0.35)));
+        float shade = clamp((lg_6.edge_shade * band), 0.0, 1.0);
+        vec4 _e32 = glass;
+        vec4 _e33 = over(vec4(0.0, 0.0, 0.0, shade), _e32);
+        glass = _e33;
     }
-
-    // Key light: resting direction (-135 deg top-left), swung along the long axis towards pointer.
-    vec2 L0 = normalize(P.lightDir);
-    float interact = ptr * P.pointerLight;
-    bool horizontal = P.glassRect.z >= P.glassRect.w;
-    float along01 = horizontal ? (P.pointerPos.x - g.halfSize.x) / max(g.halfSize.x, 1.0)
-                               : (P.pointerPos.y - g.halfSize.y) / max(g.halfSize.y, 1.0);
-    float swing = clamp(along01, -1.0, 1.0) * 0.7 * interact;
+    vec2 gpx = (p_7 - lg_6.glass_rect.xy);
+    vec2 dp_1 = (gpx - lg_6.pointer_pos);
+    float ptr_1 = clamp(lg_6.pointer_strength, 0.0, 1.0);
+    vec2 l0_ = normalize(lg_6.light_dir);
+    float interact = (ptr_1 * lg_6.pointer_light);
+    along01_ = ((lg_6.pointer_pos.y - g_6.half_size.y) / max(g_6.half_size.y, 1.0));
+    if ((lg_6.glass_rect.z >= lg_6.glass_rect.w)) {
+        along01_ = ((lg_6.pointer_pos.x - g_6.half_size.x) / max(g_6.half_size.x, 1.0));
+    }
+    float _e73 = along01_;
+    float swing = ((clamp(_e73, -1.0, 1.0) * 0.7) * interact);
     float cs = cos(swing);
     float sn = sin(swing);
-    vec2 L = vec2(L0.x * cs - L0.y * sn, L0.x * sn + L0.y * cs);
-
-    // Soft light spot following the pointer.
-    float sigma = max(g.minHalf * 1.6, 1.0);
-    float spot = interact * exp(-dot(dP, dP) / (2.0 * sigma * sigma));
-
-    // Subtle sheen over the lit half of the surface.
-    if (P.sheen > 0.0001) {
-        vec2 q = g.lp / max(g.halfSize, vec2(1.0));
-        float along = dot(vec2(q.x * 0.35, q.y), L);
-        float sh = clamp(P.sheen * smoothstep(0.0, 1.0, along), 0.0, 1.0);
-        glass = lgOver(vec4(W * sh, sh), glass);
+    vec2 l_dir = vec2(((l0_.x * cs) - (l0_.y * sn)), ((l0_.x * sn) + (l0_.y * cs)));
+    float sigma_1 = max((g_6.min_half * 1.6), 1.0);
+    float spot = (interact * exp((-(dot(dp_1, dp_1)) / ((2.0 * sigma_1) * sigma_1))));
+    if ((lg_6.sheen > 0.0001)) {
+        vec2 q_1 = (g_6.lp / max(g_6.half_size, vec2(1.0)));
+        float along = dot(vec2((q_1.x * 0.35), q_1.y), l_dir);
+        float sh = clamp((lg_6.sheen * smoothstep(0.0, 1.0, along)), 0.0, 1.0);
+        vec4 _e131 = glass;
+        vec4 _e132 = over(vec4((w_1 * sh), sh), _e131);
+        glass = _e132;
     }
-    if (spot > 0.0001) {
-        float sp = clamp(0.12 * spot, 0.0, 1.0);
-        glass = lgOver(vec4(W * sp, sp), glass);
+    if ((spot > 0.0001)) {
+        float sp = clamp((0.12 * spot), 0.0, 1.0);
+        vec4 _e142 = glass;
+        vec4 _e143 = over(vec4((w_1 * sp), sp), _e142);
+        glass = _e143;
     }
-
-    // Dual opposing-corner specular rim (Apple's verified -135 deg + +45 deg CASDFGlassHighlightEffect
-    // passes paired with vibrantColorMatrix): luminous pearlescent top-left and vibrant cyan/white
-    // bottom-right arcs, fading nearly to zero on the cross-diagonal corners so refracted glass shines.
-    float ndl = dot(g.n, L);
+    float ndl = dot(g_6.n, l_dir);
     float key = pow(max(ndl, 0.0), 1.85);
-    float fill = pow(max(-ndl, 0.0), 2.05) * 1.05;
-    float dirLight = max(key, fill);
-
-    float rimW = max(P.rimWidth * 0.85, px);
-    float dRim = (g.depth - 1.05 * px) / rimW;
-    float rimCore = exp(-0.5 * dRim * dRim);
-    float rimHalo = pow(max(1.0 - g.depth / (rimW * 5.0), 0.0), 2.4) * 0.12;
-
-    float specAmt = P.rimLight * (dirLight * 0.89 + 0.11) * (rimCore + rimHalo);
-    specAmt = clamp(specAmt * (1.0 + 1.8 * spot), 0.0, 1.0);
-
-    // Luminance-adaptive vibrant highlight: shines brightly over rich dark color without
-    // clipping or chalking out over bright light backgrounds.
-    vec3 unpremul = glass.a > 1e-4 ? (glass.rgb / glass.a) : glass.rgb;
-    float bgLuma = clamp(dot(unpremul / max(W, vec3(1e-4)), vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    float lumaGain = 1.0 - 0.35 * bgLuma;
-    float wRim = specAmt * lumaGain;
-    vec3 specRgb = lgVibrantHighlightColor(unpremul, W);
-
-    vec3 peakLimit = max(glass.rgb, W);
-    glass.rgb = min(glass.rgb + specRgb * (wRim * 0.50), peakLimit);
-    float overSpec = wRim * 0.42;
-    glass = lgOver(vec4(specRgb * overSpec, overSpec), glass);
-
-    // Film grain (acrylic).
-    if (P.grain > 0.0) {
-        float gr = lgHash12(floor(fragCoord)) - 0.5;
-        glass.rgb = max(glass.rgb + W * (gr * P.grain) * glass.a, vec3(0.0));
+    float fill = (pow(max(-(ndl), 0.0), 2.05) * 1.05);
+    float dir_light = max(key, fill);
+    float rim_w = max((lg_6.rim_width * 0.85), px_1);
+    float d_rim = ((g_6.depth - (1.05 * px_1)) / rim_w);
+    float rim_core = exp(((-0.5 * d_rim) * d_rim));
+    float rim_halo = (pow(max((1.0 - (g_6.depth / (rim_w * 5.0))), 0.0), 2.4) * 0.12);
+    spec_amt = ((lg_6.rim_light * ((dir_light * 0.89) + 0.11)) * (rim_core + rim_halo));
+    float _e192 = spec_amt;
+    spec_amt = clamp((_e192 * (1.0 + (1.8 * spot))), 0.0, 1.0);
+    vec4 _e201 = glass;
+    unpremul = _e201.xyz;
+    float _e205 = glass.w;
+    if ((_e205 > 0.0001)) {
+        vec4 _e208 = glass;
+        float _e211 = glass.w;
+        unpremul = (_e208.xyz / vec3(_e211));
     }
-
-    // Inner hairline.
-    float ib = P.innerBorder.a * (1.0 - smoothstep(P.borderWidth - 0.5 * px, P.borderWidth + 0.5 * px, g.depth));
-    glass = lgOver(vec4(P.innerBorder.rgb * ib, ib), glass);
-
-    glass *= g.inside;
-
-    // Outside: hairline + shadow.
-    float outside = 1.0 - g.inside;
-    float obCov = clamp(0.5 - (g.d - P.borderWidth) / px, 0.0, 1.0) * outside;
-    float ob = P.outerBorder.a * obCov;
-
-    float ds = lgSdRoundRect(g.lp - P.shadowOffset, g.halfSize, g.r);
-    float sb = max(P.shadowBlur, 0.001);
-    float f = 1.0 - smoothstep(-0.35 * sb, sb, ds);
-    float sa = P.shadowColor.a * f * f * outside;
-
-    vec4 under = vec4(P.shadowColor.rgb * sa, sa);
-    under = lgOver(vec4(P.outerBorder.rgb * ob, ob), under);
-
-    return lgOver(glass, under);
+    vec3 _e214 = unpremul;
+    float bg_luma = clamp(dot((_e214 / max(w_1, vec3(0.0001))), vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    float luma_gain = (1.0 - (0.35 * bg_luma));
+    float _e231 = spec_amt;
+    float w_rim = (_e231 * luma_gain);
+    vec3 _e233 = unpremul;
+    vec3 _e234 = vibrant_highlight_color(_e233, w_1);
+    vec4 _e235 = glass;
+    vec3 peak_limit = max(_e235.xyz, w_1);
+    vec4 _e238 = glass;
+    float _e246 = glass.w;
+    glass = vec4(min((_e238.xyz + (_e234 * (w_rim * 0.5))), peak_limit), _e246);
+    float over_spec = (w_rim * 0.42);
+    vec4 _e252 = glass;
+    vec4 _e253 = over(vec4((_e234 * over_spec), over_spec), _e252);
+    glass = _e253;
+    if ((lg_6.grain > 0.0)) {
+        float _e258 = grain_hash(floor(frag_coord));
+        float gr = (_e258 - 0.5);
+        vec4 _e261 = glass;
+        float _e267 = glass.w;
+        float _e274 = glass.w;
+        glass = vec4(max((_e261.xyz + ((w_1 * (gr * lg_6.grain)) * _e267)), vec3(0.0)), _e274);
+    }
+    float bw = lg_6.border_width;
+    float ib = (lg_6.inner_border.w * (1.0 - smoothstep((bw - (0.5 * px_1)), (bw + (0.5 * px_1)), g_6.depth)));
+    vec4 _e294 = glass;
+    vec4 _e295 = over(vec4((lg_6.inner_border.xyz * ib), ib), _e294);
+    glass = _e295;
+    vec4 _e296 = glass;
+    glass = (_e296 * g_6.inside);
+    float outside = (1.0 - g_6.inside);
+    float ob_cov = (clamp((0.5 - ((g_6.d - bw) / px_1)), 0.0, 1.0) * outside);
+    float ob = (lg_6.outer_border.w * ob_cov);
+    float _e319 = sd_round_rect((g_6.lp - lg_6.shadow_offset), g_6.half_size, g_6.r);
+    float sb = max(lg_6.shadow_blur, 0.001);
+    float f_1 = (1.0 - smoothstep((-0.35 * sb), sb, _e319));
+    float sa = (((lg_6.shadow_color.w * f_1) * f_1) * outside);
+    under = vec4((lg_6.shadow_color.xyz * sa), sa);
+    vec4 _e342 = under;
+    vec4 _e343 = over(vec4((lg_6.outer_border.xyz * ob), ob), _e342);
+    under = _e343;
+    vec4 _e344 = glass;
+    vec4 _e345 = under;
+    vec4 _e346 = over(_e344, _e345);
+    return _e346;
 }
+
