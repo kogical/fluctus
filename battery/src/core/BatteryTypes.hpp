@@ -33,6 +33,7 @@ enum class Transport : std::uint8_t {
     WirelessDongle,
     BluetoothClassic,
     Ble,
+    Network,
     Unknown,
 };
 

@@ -16,9 +16,15 @@ typedef struct ScintillaClient ScintillaClient;
 
 /**
  * Creates a new scintilla client with its own internal Tokio runtime.
+ * When deduplicate_by_accuracy is true, cross-transport duplicates (e.g. Bluetooth + KDE Connect)
+ * are merged by picking the more accurate battery source; when false, both entries are returned.
  * Returns NULL if initialization fails.
  */
-ScintillaClient *scintilla_client_new(bool include_stubs, bool enable_vendor_probing);
+ScintillaClient *scintilla_client_new(
+    bool include_stubs,
+    bool enable_vendor_probing,
+    bool deduplicate_by_accuracy
+);
 
 /**
  * Frees a client created by scintilla_client_new. Passing NULL is a no-op.

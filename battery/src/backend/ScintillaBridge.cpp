@@ -57,7 +57,9 @@ void ScintillaBridge::requestDiscovery() {
 void ScintillaBridge::workerLoop(const std::stop_token &stopToken) {
     // Always include stubs at the provider level; BatteryDeviceModel filters them cleanly
     // in memory so toggling "Show connected stubs" in settings takes effect instantaneously.
-    ScintillaClientPtr client(scintilla_client_new(true, true));
+    // Opt into cross-transport deduplication so phones connected over both Bluetooth and
+    // KDE Connect / GSConnect appear once with the more accurate reading.
+    ScintillaClientPtr client(scintilla_client_new(true, true, true));
     if (!client) {
         qWarning("Fluctus Battery: could not start the scintilla client; no devices will be listed");
         return;
