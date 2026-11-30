@@ -41,6 +41,7 @@
 #include <QEvent>
 #include <QLoggingCategory>
 #include <QMatrix4x4>
+#include <QTimer>
 #include <QWindow>
 
 #include <algorithm>
@@ -307,8 +308,44 @@ GlassEffect::GlassEffect()
         slotWindowAdded(w);
     }
 
+    // Toggling an effect in Desktop Effects rewrites kwinrc [Plugins] and then loads or unloads it.
+    m_pluginsWatcher = KConfigWatcher::create(KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals));
+    connect(m_pluginsWatcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+        if (group.name() != QLatin1String("Plugins")) {
+            return;
+        }
+        // The (un)load request arrives after this notification: catch a Blur that is about to be
+        // unloaded now, and a newly loaded one shortly after.
+        trackStockBlur();
+        QTimer::singleShot(std::chrono::milliseconds(250), this, [this]() {
+            trackStockBlur();
+            if (m_advertisedBlur) {
+                waylandServer()->backgroundEffectManager()->addBlurCapability(); // no-op unless lost
+            }
+        });
+    });
+
     m_service.start();
     m_valid = true;
+}
+
+void GlassEffect::trackStockBlur() {
+    if (m_stockBlur || !m_advertisedBlur) {
+        return;
+    }
+    m_stockBlur = effects->findEffect(QStringLiteral("blur"));
+    if (!m_stockBlur) {
+        return;
+    }
+    // The blur capability of ext_background_effect_v1 is a single flag, not a count: stock Blur
+    // clears it in its destructor even while global mode serves blur. KWin delays the removal by
+    // 100 ms, so setting it again right away means clients never see blur go away (otherwise
+    // Plasma falls back to opaque surfaces and stops requesting blur, and global mode goes dark).
+    connect(m_stockBlur.data(), &QObject::destroyed, this, [this]() {
+        if (m_advertisedBlur) {
+            waylandServer()->backgroundEffectManager()->addBlurCapability();
+        }
+    });
 }
 
 GlassEffect::~GlassEffect() {
@@ -401,6 +438,7 @@ void GlassEffect::reconfigure(ReconfigureFlags) {
         }
         m_advertisedBlur = false;
     }
+    trackStockBlur();
     m_service.setGlobalMode(m_globalMode);
     m_service.setGlobalMaterial(m_globalMaterial);
 
@@ -416,6 +454,7 @@ void GlassEffect::reconfigure(ReconfigureFlags) {
 // -----------------------------------------------------------------------------
 
 void GlassEffect::slotWindowAdded(EffectWindow *w) {
+    trackStockBlur(); // effects can finish loading after us (cheap once found)
     auto &connections = m_windowConnections[w];
     if (SurfaceInterface *surface = w->surface()) {
         connections.push_back(connect(surface, &SurfaceInterface::blurChanged, this, [this, w]() {
