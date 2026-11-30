@@ -182,6 +182,7 @@ Transport parseTransport(std::string_view value) noexcept {
     if (value == "wireless_dongle") return Transport::WirelessDongle;
     if (value == "bluetooth_classic") return Transport::BluetoothClassic;
     if (value == "ble") return Transport::Ble;
+    if (value == "network") return Transport::Network;
     return Transport::Unknown;
 }
 
