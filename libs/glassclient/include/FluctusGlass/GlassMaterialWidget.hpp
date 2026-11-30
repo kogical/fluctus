@@ -26,6 +26,7 @@ class GlassMaterialWidget : public QWidget {
 public:
     explicit GlassMaterialWidget(QWidget *parent = nullptr);
     ~GlassMaterialWidget() override;
+    Q_DISABLE_COPY_MOVE(GlassMaterialWidget)
 
     void setParameters(const GlassParameters &parameters);
     [[nodiscard]] GlassParameters parameters() const;

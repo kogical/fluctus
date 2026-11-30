@@ -10,12 +10,13 @@
 #include <QColor>
 #include <QVariantMap>
 
+#include <cstdint>
 #include <vector>
 
 namespace fluctus::glass {
 
 struct Material {
-    enum class Mode {
+    enum class Mode : std::uint8_t {
         Glass, ///< Liquid Glass
         Plain, ///< plain frosted blur (opt-out of global mode)
         None,  ///< no backdrop effect at all

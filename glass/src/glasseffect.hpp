@@ -20,6 +20,8 @@
 #include "effect/effect.h"
 #include "opengl/glvertexbuffer.h"
 
+#include <KConfigWatcher>
+
 #include <QPointer>
 #include <QUuid>
 
@@ -105,6 +107,8 @@ public:
 
     GlassEffect(const GlassEffect &) = delete;
     GlassEffect &operator=(const GlassEffect &) = delete;
+    GlassEffect(GlassEffect &&) = delete;
+    GlassEffect &operator=(GlassEffect &&) = delete;
 
     static bool supported();
     static bool enabledByDefault();
@@ -134,6 +138,8 @@ private:
     void slotWindowAdded(KWin::EffectWindow *w);
     void slotWindowDeleted(KWin::EffectWindow *w);
     void slotViewRemoved(KWin::RenderView *view);
+    /// Follows the stock Blur effect so its unloading cannot withdraw our blur capability.
+    void trackStockBlur();
     void slotMouseChanged(const QPointF &pos);
     /// Another window moved or closed: repaint glass whose refraction samples where it is.
     void backdropChanged(KWin::EffectWindow *other, const QRectF &extraArea = {});
@@ -199,6 +205,8 @@ private:
     KWin::Region m_frameDamage;   ///< device region repainted this frame (valid backdrop pixels)
     std::chrono::steady_clock::time_point m_lastFrame{};
     QMetaObject::Connection m_mouseConnection;
+    QPointer<KWin::Effect> m_stockBlur;
+    KConfigWatcher::Ptr m_pluginsWatcher;
     QStringList m_excludedClasses;
     QStringList m_forcedClasses;
     int m_windowRadius{-1};

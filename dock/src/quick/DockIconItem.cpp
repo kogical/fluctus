@@ -86,10 +86,10 @@ struct TapTable {
         if (std::abs(sum) > 1e-6f) {
             const float invSum = 1.0f / sum;
             for (int k = 0; k < count; ++k) {
-                table.weights[static_cast<std::size_t>(offset + k)] *= invSum;
+                table.weights[static_cast<std::size_t>(offset) + static_cast<std::size_t>(k)] *= invSum;
             }
         }
-        table.rows[static_cast<std::size_t>(dst)] = TapTable::Row{left, count, offset};
+        table.rows[static_cast<std::size_t>(dst)] = TapTable::Row{.start = left, .count = count, .weightOffset = offset};
     }
 
     return table;
@@ -208,7 +208,7 @@ QImage DockIconItem::resampleLanczos3(const QImage &src, int targetWidth, int ta
             float b = 0.0f;
             float a = 0.0f;
             for (int k = 0; k < row.count; ++k) {
-                const float w = hTable.weights[static_cast<std::size_t>(row.weightOffset + k)];
+                const float w = hTable.weights[static_cast<std::size_t>(row.weightOffset) + static_cast<std::size_t>(k)];
                 const std::uint8_t *px = srcLine + static_cast<std::ptrdiff_t>(row.start + k) * 4;
                 r += w * static_cast<float>(px[0]);
                 g += w * static_cast<float>(px[1]);
@@ -234,7 +234,7 @@ QImage DockIconItem::resampleLanczos3(const QImage &src, int targetWidth, int ta
             float b = 0.0f;
             float a = 0.0f;
             for (int k = 0; k < row.count; ++k) {
-                const float w = vTable.weights[static_cast<std::size_t>(row.weightOffset + k)];
+                const float w = vTable.weights[static_cast<std::size_t>(row.weightOffset) + static_cast<std::size_t>(k)];
                 const float *px = tmp.data()
                     + (static_cast<std::size_t>(row.start + k) * static_cast<std::size_t>(dstW)
                        + static_cast<std::size_t>(x))
@@ -294,12 +294,12 @@ QImage DockIconItem::loadHighResSource(int targetPhysicalPx) const {
             }
         }
     } else if (m_source.metaType() == QMetaType::fromType<QPixmap>()) {
-        const QPixmap pm = m_source.value<QPixmap>();
+        const auto pm = m_source.value<QPixmap>();
         if (!pm.isNull()) {
             return pm.toImage();
         }
     } else if (m_source.metaType() == QMetaType::fromType<QImage>()) {
-        const QImage img = m_source.value<QImage>();
+        const auto img = m_source.value<QImage>();
         if (!img.isNull()) {
             return img;
         }
@@ -341,7 +341,8 @@ QSGNode *DockIconItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *da
         return nullptr;
     }
 
-    auto *node = static_cast<QSGImageNode *>(oldNode);
+    // oldNode is always the QSGImageNode this function returned last time.
+    auto *node = static_cast<QSGImageNode *>(oldNode); // NOLINT(cppcoreguidelines-pro-type-static-cast-downcast)
     if (!node) {
         node = window()->createImageNode();
         node->setOwnsTexture(true);

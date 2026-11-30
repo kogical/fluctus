@@ -42,7 +42,6 @@ namespace {
     case core::Transport::WirelessDongle:
         return QStringLiteral("2.4 GHz");
     case core::Transport::BluetoothClassic:
-        return QStringLiteral("Bluetooth");
     case core::Transport::Ble:
         return QStringLiteral("Bluetooth");
     case core::Transport::Network:

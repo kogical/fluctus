@@ -87,6 +87,8 @@ public:
 
     GlassRequest(const GlassRequest &) = delete;
     GlassRequest &operator=(const GlassRequest &) = delete;
+    GlassRequest(GlassRequest &&) = delete;
+    GlassRequest &operator=(GlassRequest &&) = delete;
 
     void setWindow(QWindow *window);
     [[nodiscard]] QWindow *window() const;

@@ -25,12 +25,9 @@ void ShortcutManager::registerApplet(FluctusApplet *applet) {
     if (!applet) {
         return;
     }
-    m_applets.erase(
-        std::remove_if(m_applets.begin(), m_applets.end(), [](const QPointer<FluctusApplet> &p) {
-            return p.isNull();
-        }),
-        m_applets.end()
-    );
+    m_applets.removeIf([](const QPointer<FluctusApplet> &p) {
+        return p.isNull();
+    });
     if (!m_applets.contains(applet)) {
         m_applets.push_back(applet);
     }
@@ -38,12 +35,9 @@ void ShortcutManager::registerApplet(FluctusApplet *applet) {
 }
 
 void ShortcutManager::unregisterApplet(FluctusApplet *applet) {
-    m_applets.erase(
-        std::remove_if(m_applets.begin(), m_applets.end(), [applet](const QPointer<FluctusApplet> &p) {
-            return p.isNull() || p.data() == applet;
-        }),
-        m_applets.end()
-    );
+    m_applets.removeIf([applet](const QPointer<FluctusApplet> &p) {
+        return p.isNull() || p.data() == applet;
+    });
 }
 
 void ShortcutManager::ensureActionsInitialized() {
@@ -81,12 +75,9 @@ void ShortcutManager::activateTaskEntry(int zeroBasedIndex) {
 }
 
 FluctusApplet *ShortcutManager::selectTargetApplet() {
-    m_applets.erase(
-        std::remove_if(m_applets.begin(), m_applets.end(), [](const QPointer<FluctusApplet> &p) {
-            return p.isNull();
-        }),
-        m_applets.end()
-    );
+    m_applets.removeIf([](const QPointer<FluctusApplet> &p) {
+        return p.isNull();
+    });
     if (m_applets.isEmpty()) {
         return nullptr;
     }

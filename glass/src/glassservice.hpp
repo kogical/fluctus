@@ -47,6 +47,8 @@ public:
 
     GlassService(const GlassService &) = delete;
     GlassService &operator=(const GlassService &) = delete;
+    GlassService(GlassService &&) = delete;
+    GlassService &operator=(GlassService &&) = delete;
 
     /// Exports the object and claims the well-known name. Returns false if either failed.
     bool start();

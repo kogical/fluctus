@@ -16,6 +16,8 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 
+#include <array>
+
 namespace fluctus::glass {
 
 namespace {
@@ -25,20 +27,21 @@ struct PresetEntry {
     const char *label;
 };
 
-constexpr PresetEntry kPresetEntries[] = {
-    {"global", "Global Default"},
-    {"light", "Light"},
-    {"medium", "Medium"},
-    {"full", "Full"},
-    {"crystal", "Crystal"},
-    {"plain", "Plain Blur"},
-    {"none", "Off"},
+constexpr std::array kPresetEntries{
+    PresetEntry{.id = "global", .label = "Global Default"},
+    PresetEntry{.id = "light", .label = "Light"},
+    PresetEntry{.id = "medium", .label = "Medium"},
+    PresetEntry{.id = "full", .label = "Full"},
+    PresetEntry{.id = "crystal", .label = "Crystal"},
+    PresetEntry{.id = "plain", .label = "Plain Blur"},
+    PresetEntry{.id = "none", .label = "Off"},
 };
 
 } // namespace
 
 GlassSettingsDialog::GlassSettingsDialog(QWidget *parent)
-    : QDialog(parent) {
+    : QDialog(parent)
+    , m_presetButtons(new QButtonGroup(this)) {
     setWindowTitle(tr("Liquid Glass Settings"));
     resize(520, 660);
 
@@ -53,7 +56,6 @@ GlassSettingsDialog::GlassSettingsDialog(QWidget *parent)
 
     auto *presetGroup = new QGroupBox(tr("Preset"), this);
     auto *presetGrid = new QGridLayout(presetGroup);
-    m_presetButtons = new QButtonGroup(this);
     m_presetButtons->setExclusive(true);
 
     int index = 0;
