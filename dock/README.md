@@ -71,6 +71,14 @@ Right-click the dock → **Configure Fluctus Dock…**:
 > **Using Panel Colorizer?** Keep the background on **Default (Panel)**. Fluctus then draws no
 > pill of its own and leaves KWin's panel blur alone.
 
+## Resource usage
+
+The dock itself is cheap: Liquid Glass adds no measurable plasmashell CPU or memory. The glass is
+drawn by the KWin effect, which does not redraw the glass while nothing next to the dock changes, about 2.5% of
+one core while a window touching the dock animates, and 5–6% while something moves
+behind or over the dock (+0.5 to +2.8 W of GPU power). See
+[Fluctus Glass: resource usage](../glass/README.md#resource-usage) for the measurements.
+
 ## For developers
 
 ```bash

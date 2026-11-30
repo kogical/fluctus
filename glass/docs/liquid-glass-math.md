@@ -1,6 +1,6 @@
 # Liquid Glass — Math, Optics and Shader Specification
 
-Target: the Liquid Glass shader of the Rust engine (`crates/liquidglass/shaders/liquidglass.wgsl`), which
+Target: the Liquid Glass shader of the Rust engine (`crates/liquidglass/shaders/optics.wgsl` + `liquidglass.wgsl`), which
 the Fluctus Glass KWin effect renders with. This spec was first written against the effect's former
 GLSL pass (`glass/src/shaders/glass.frag`, since removed); read its uniform references as the matching
 `LgMaterial` fields in `crates/liquidglass/src/core.rs`.

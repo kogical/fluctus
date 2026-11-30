@@ -15,8 +15,9 @@
 // in-scene liquid glass. Without one, it renders as an overlay meant to sit on top
 // of compositor blur (e.g. KWin blur-behind).
 //
-// The shading itself lives in liquidglass_core.glsl; CMake inlines it at the #include line
-// below before qsb compiles this file.
+// The shading itself is generated from crates/liquidglass/shaders/optics.wgsl (the same source
+// the KWin effect renders with) into liquidglass_core.glsl; CMake inlines it at the #include line
+// below before qsb compiles this file. Change optics.wgsl, then run `just liquidglass qt-core`.
 
 #version 440
 
@@ -62,68 +63,64 @@ layout(binding = 1) uniform sampler2D source;
 #include "liquidglass_core.glsl"
 
 void main() {
-    LGParams P;
-    P.glassRect = glassRect;
+    LgParams P;
+    P.glass_rect = glassRect;
     P.radius = radius;
     P.bezel = bezel;
     P.refraction = refraction;
     P.dispersion = dispersion;
+    P.magnify = magnify;
+    P.edge_bend = edgeBend;
     P.saturation = saturation;
     P.brightness = brightness;
     P.tint = tint;
-    P.rimLight = rimLight;
-    P.rimWidth = rimWidth;
-    P.lightDir = lightDir;
-    P.edgeShade = edgeShade;
+    P.rim_light = rimLight;
+    P.rim_width = rimWidth;
+    P.light_dir = lightDir;
+    P.edge_shade = edgeShade;
     P.sheen = sheen;
-    P.innerBorder = innerBorder;
-    P.outerBorder = outerBorder;
-    P.borderWidth = borderWidth;
+    P.inner_border = innerBorder;
+    P.outer_border = outerBorder;
+    P.border_width = borderWidth;
     P.grain = grain;
-    P.shadowColor = shadowColor;
-    P.shadowBlur = shadowBlur;
-    P.shadowOffset = shadowOffset;
+    P.shadow_color = shadowColor;
+    P.shadow_blur = shadowBlur;
+    P.shadow_offset = shadowOffset;
     P.px = 1.0 / max(dpr, 1.0);
-    P.pointerPos = pointerPos;
-    P.pointerStrength = pointerStrength;
-    P.pointerLight = pointerLight;
-    P.pointerBulge = 0.0; // in-app backdrops are static previews; the compositor adds the bulge
-    P.pointerRadius = 1.0;
-    P.magnify = magnify;
-    P.edgeBend = edgeBend;
+    P.pointer_pos = pointerPos;
+    P.pointer_strength = pointerStrength;
+    P.pointer_light = pointerLight;
+    P.pointer_bulge = 0.0; // in-app backdrops are static previews; the compositor adds the bulge
+    P.pointer_radius = 1.0;
     P.white = vec3(1.0);
 
     vec2 p = qt_TexCoord0 * itemSize;
-    LGGeom g = lgGeometry(p, P);
+    LgGeom g = compute_geometry(p, P);
 
-    vec4 glass;
+    vec4 body;
     if (hasSource > 0.5) {
         vec2 texSize = glassRect.zw + vec2(2.0 * sourceMargin);
         vec2 gp = p - glassRect.xy + vec2(sourceMargin);
         vec2 base = gp / texSize;
-        vec2 o = lgRefractionOffset(g, p, P) / texSize;
-        vec2 d = lgDispersionOffset(g, p, P) / texSize;
+        vec2 o = refraction_offset(g, p, P) / texSize;
+        vec2 d = dispersion_offset(g, p, P) / texSize;
         // 5-tap spectral Cauchy dispersion (n_B > n_G > n_R): blue refracts further than red.
         vec3 rgb;
         if (dot(d * texSize, d * texSize) > 0.01) {
-            vec3 cR  = texture(source, base + o - d).rgb;
-            vec3 cRG = texture(source, base + o - d * 0.5).rgb;
-            vec3 cG  = texture(source, base + o).rgb;
-            vec3 cGB = texture(source, base + o + d * 0.5).rgb;
-            vec3 cB  = texture(source, base + o + d).rgb;
-            rgb = vec3(
-                cR.r * 0.65 + cRG.r * 0.35,
-                cRG.g * 0.20 + cG.g * 0.60 + cGB.g * 0.20,
-                cGB.b * 0.35 + cB.b * 0.65
-            );
+            rgb = cauchy_blend(
+                texture(source, base + o - d).rgb,
+                texture(source, base + o - d * 0.5).rgb,
+                texture(source, base + o).rgb,
+                texture(source, base + o + d * 0.5).rgb,
+                texture(source, base + o + d).rgb);
         } else {
             rgb = texture(source, base + o).rgb;
         }
-        vec3 bg = clamp(lgGrade(rgb, P), 0.0, 1.0);
-        glass = vec4(mix(bg, tint.rgb, tint.a), 1.0);
+        vec3 bg = clamp(grade_bg(rgb, P), 0.0, 1.0);
+        body = vec4(mix(bg, tint.rgb, tint.a), 1.0);
     } else {
-        glass = vec4(tint.rgb * tint.a, tint.a);
+        body = vec4(tint.rgb * tint.a, tint.a);
     }
 
-    fragColor = lgShade(glass, g, p, gl_FragCoord.xy, P) * qt_Opacity;
+    fragColor = shade_glass(body, g, p, gl_FragCoord.xy, P) * qt_Opacity;
 }

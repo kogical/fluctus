@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 Q_LOGGING_CATEGORY(FLUCTUS_GLASS, "fluctus.glass", QtWarningMsg)
 
@@ -618,6 +619,7 @@ void GlassEffect::updateWindow(EffectWindow *w) {
     }
     state.item->setPixelsToExpandRepaintsBelowOpaqueRegions(static_cast<uint32_t>(expand));
     state.item->setEffectBoundingRect(toRectF(state.effectBounds));
+    ++m_stats.update;
     repaintShapes(w, state);
 }
 
@@ -930,6 +932,7 @@ void GlassEffect::slotMouseChanged(const QPointF &pos) {
             if (m_lastFrame == std::chrono::steady_clock::time_point{}) {
                 m_lastFrame = std::chrono::steady_clock::now();
             }
+            ++m_stats.pointer;
             repaintShapes(w, state);
         }
     }
@@ -959,6 +962,7 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data) {
 
 bool GlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen) {
     m_frameDamage = deviceRegion;
+    ++m_stats.frames;
     const bool painted = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
     refreshBackdrops(viewport, deviceRegion);
     return painted;
@@ -996,6 +1000,7 @@ void GlassEffect::refreshBackdrops(const RenderViewport &viewport, const Region 
             const Rect sample = toRectF(state.sampleBounds.translated(w->pos())).roundedOut();
             const Region margin = Region(sample) - w->frameGeometry().roundedIn();
             if (changed.intersects(margin)) {
+                ++m_stats.margin;
                 repaintShapes(w, state);
             }
         }
@@ -1046,6 +1051,7 @@ void GlassEffect::backdropChanged(EffectWindow *other, const QRectF &extraArea) 
         // Inside our own window KWin already repaints us (BackgroundEffectItem); only react to
         // changes in the margin the refraction reaches beyond it.
         if (area.intersects(sample) && !window.contains(area.intersected(sample))) {
+            ++m_stats.backdrop;
             repaintShapes(w, state);
         }
     }
@@ -1056,6 +1062,7 @@ void GlassEffect::postPaintScreen() {
     for (auto &[w, state] : m_windows) {
         if (state.pointerStrength != state.pointerTarget) {
             animating = true;
+            ++m_stats.fade;
             repaintShapes(w, state);
         }
     }
@@ -1309,9 +1316,11 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     stale = stale - frameDirty;
     rd.lastNeeded = needed;
     if (!stale.isEmpty()) {
+        ++m_stats.stale;
         effects->addRepaint(stale);
     }
 
+    ++m_stats.renders;
     const QSizeF texSizeF(texSize);
     const QPointF captureOrigin(scaledCapture.x(), scaledCapture.y());
     auto toLocal = [&](const QRectF &logical) {
@@ -1480,8 +1489,25 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
 
 QString GlassEffect::debug(const QString &parameter) const {
     // qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.debug fluctusglass "pointer 640 400"
-    // simulates the pointer (for headless tests); "state" dumps the tracked windows.
+    // simulates the pointer (for headless tests); "stats" reports what repainted the glass since the
+    // last "stats" call (and resets it); "state" dumps the tracked windows.
     const QStringList args = parameter.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (args.size() == 1 && args[0] == QLatin1String("stats")) {
+        const auto now = std::chrono::steady_clock::now();
+        const double seconds = std::chrono::duration<double>(now - m_statsSince).count();
+        const Stats s = std::exchange(m_stats, Stats{});
+        m_statsSince = now;
+        return QStringLiteral("seconds=%1 frames=%2 renders=%3 pointer=%4 fade=%5 margin=%6 backdrop=%7 stale=%8 update=%9")
+            .arg(seconds, 0, 'f', 1)
+            .arg(s.frames)
+            .arg(s.renders)
+            .arg(s.pointer)
+            .arg(s.fade)
+            .arg(s.margin)
+            .arg(s.backdrop)
+            .arg(s.stale)
+            .arg(s.update);
+    }
     if (args.size() == 3 && args[0] == QLatin1String("pointer")) {
         const_cast<GlassEffect *>(this)->slotMouseChanged(QPointF(args[1].toDouble(), args[2].toDouble()));
         return QStringLiteral("ok");

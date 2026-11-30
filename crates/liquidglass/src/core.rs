@@ -506,10 +506,10 @@ pub fn expand_for_iterations(iterations: usize) -> u32 {
 }
 
 // -----------------------------------------------------------------------------
-// Pure CPU Optics Math Mirror (unit-tested for exact parity with WGSL)
+// Pure CPU Optics Math Mirror (unit-tested for exact parity with shaders/optics.wgsl)
 // -----------------------------------------------------------------------------
 
-/// Continuous superellipse rounded-rect SDF (exact CPU mirror of `liquidglass.wgsl::sd_round_rect`).
+/// Continuous superellipse rounded-rect SDF (exact CPU mirror of `optics.wgsl::sd_round_rect`).
 #[must_use]
 pub fn sd_round_rect(p: [f32; 2], half_size: [f32; 2], r: f32) -> f32 {
     let qx = p[0].abs() - half_size[0] + r;

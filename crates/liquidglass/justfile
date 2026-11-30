@@ -31,6 +31,10 @@ lint:
 header:
     cargo build --locked --no-default-features --features ffi
 
+# Regenerate libs/liquidglass/shaders/liquidglass_core.glsl from shaders/optics.wgsl
+qt-core:
+    LIQUIDGLASS_BLESS=1 cargo test --locked --lib qt_core_glsl_is_up_to_date
+
 # Build and open the API documentation
 doc:
     cargo doc --locked --no-deps --features gl,ffi,wgpu --open

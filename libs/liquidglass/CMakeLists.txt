@@ -30,6 +30,8 @@ qt_add_qml_module(kogical_liquidglass
 )
 
 # qsb has no #include support: inline the shading core into the Qt Quick shader before baking it.
+# liquidglass_core.glsl is generated from crates/liquidglass/shaders/optics.wgsl and committed, so
+# this module builds without Rust; `cargo test` in crates/liquidglass fails while it is stale.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/liquidglass_core.glsl" _lg_core)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/liquidglass.frag" _lg_frag)
 string(REPLACE "#include \"liquidglass_core.glsl\"" "${_lg_core}" _lg_frag "${_lg_frag}")
@@ -45,6 +47,19 @@ qt_add_shaders(kogical_liquidglass "kogical_liquidglass_shaders"
     FILES
         "${CMAKE_CURRENT_BINARY_DIR}/shaders/liquidglass.frag"
 )
+
+# Qt Quick's ShaderEffect binds the stage input, sampler and uniforms by name: check that the baked
+# shader still exposes the names LiquidGlass.qml and Qt's vertex shader rely on.
+if(FLUCTUS_BUILD_TESTS AND TARGET Qt6::qsb)
+    add_test(
+        NAME LiquidGlassQsbReflection
+        COMMAND "${CMAKE_COMMAND}"
+            "-DQSB=$<TARGET_FILE:Qt6::qsb>"
+            "-DQSB_FILE=${CMAKE_CURRENT_BINARY_DIR}/.qsb/shaders/liquidglass.frag.qsb"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/verify_qsb_reflection.cmake"
+    )
+    set_tests_properties(LiquidGlassQsbReflection PROPERTIES LABELS "liquidglass")
+endif()
 
 set_target_properties(kogical_liquidglass PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
