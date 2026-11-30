@@ -35,6 +35,10 @@ class FluctusApplet final : public Plasma::Applet {
     Q_PROPERTY(bool panelBackgroundHidden READ panelBackgroundHidden NOTIFY panelBackgroundStateChanged)
     /// Plasma's "Panel Height" (PanelView::thickness, logical px); 0 when not in a panel.
     Q_PROPERTY(int panelThickness READ panelThickness NOTIFY panelGeometryChanged)
+    /// Plasma's panel "Opacity" (PanelView::opacityMode): 0 = Adaptive, 1 = Opaque,
+    /// 2 = Translucent; -1 when not in a panel. In Adaptive (once a window touches the panel) and
+    /// Opaque, Plasma draws the panel and its widgets' popups solid, which hides any blur or glass.
+    Q_PROPERTY(int panelOpacityMode READ panelOpacityMode NOTIFY panelOpacityModeChanged)
     /// Cross-axis size the dock actually receives inside the panel (logical px), reported by QML.
     Q_PROPERTY(qreal dockCrossExtent READ dockCrossExtent WRITE setDockCrossExtent NOTIFY panelGeometryChanged)
     /// KWin's system-wide blur strength (Effect-blur/BlurStrength in kwinrc, 1..15). Writing it
@@ -84,6 +88,9 @@ public:
     Q_INVOKABLE void setPanelWindow(QObject *window);
     /// Sets Plasma's panel height; PanelView persists it itself. Returns false outside a panel.
     Q_INVOKABLE bool setPanelThickness(int thickness);
+    [[nodiscard]] int panelOpacityMode() const;
+    /// Sets Plasma's panel opacity mode; PanelView persists it itself. Returns false outside a panel.
+    Q_INVOKABLE bool setPanelOpacityMode(int mode);
 
     [[nodiscard]] int systemBlurStrength() const;
     /// Invokable so QML can call it: the attached Plasmoid object is statically typed as
@@ -134,6 +141,7 @@ Q_SIGNALS:
     void smartLauncherUpdated(const QString &normalizedAppId);
     void panelBackgroundStateChanged();
     void panelGeometryChanged();
+    void panelOpacityModeChanged();
     void systemBlurStrengthChanged();
     void glassEffectStateChanged();
     void stockBlurRedundantChanged();
@@ -157,6 +165,7 @@ private:
     KConfigWatcher::Ptr m_kdeGlobalsWatcher;
     qreal m_systemAnimationDurationFactor{1.0};
     QMetaObject::Connection m_thicknessConnection;
+    QMetaObject::Connection m_opacityModeConnection;
     qreal m_dockCrossExtent{0.0};
     void applyGlassState(int state, const QString &provider);
     void refreshStockBlurRedundant();
