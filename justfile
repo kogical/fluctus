@@ -28,19 +28,9 @@ mod scintilla 'crates/scintilla'
 default:
     @just --list --list-submodules
 
-# Check that the build tools are installed
+# Check the build tools and libraries, and say what to install and run next
 doctor:
-    #!/usr/bin/env bash
-    missing=0
-    for tool in cmake ninja c++ cargo; do
-        if command -v "$tool" >/dev/null; then printf '  ok       %s\n' "$tool"
-        else printf '  missing  %s\n' "$tool"; missing=1; fi
-    done
-    for tool in ccache sccache mold lld run-clang-tidy rsvg-convert; do
-        command -v "$tool" >/dev/null && printf '  ok       %s (optional)\n' "$tool"
-    done
-    [ $missing -eq 0 ] || { echo "Install the missing tools; README.md lists the libraries too."; exit 1; }
-    echo "All set. CMake reports missing libraries when you run 'just build'."
+    @"{{ root }}/tools/doctor.sh" "{{ root }}" "{{ build_dir }}" "{{ state_dir }}"
 
 # Build everything
 build: (compile preset)
@@ -69,7 +59,7 @@ install: dock::install battery::install
     if grep -q '^FLUCTUS_GLASS_KWIN_VERSION:' "{{ build_dir }}/CMakeCache.txt"; then
         just glass install
     else
-        echo "Skipped Fluctus Glass: CMake did not find KWin's development files."
+        "{{ root }}/tools/glass-skipped.sh" "{{ build_dir }}/CMakeCache.txt" "{{ state_dir }}"
     fi
 
 # Remove every installed component
@@ -82,6 +72,8 @@ update restart="ask": (validate-restart restart) dock::install battery::install 
     set -euo pipefail
     if grep -q '^FLUCTUS_GLASS_KWIN_VERSION:' "{{ build_dir }}/CMakeCache.txt"; then
         just glass update
+    else
+        "{{ root }}/tools/glass-skipped.sh" "{{ build_dir }}/CMakeCache.txt" "{{ state_dir }}"
     fi
 
 # Export the PNG logos (64 to 512 px) from docs/branding/logo.svg
