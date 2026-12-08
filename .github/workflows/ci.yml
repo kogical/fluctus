@@ -93,7 +93,7 @@ jobs:
             just cmake ninja ccache lld clang rust \
             extra-cmake-modules qt6-base qt6-declarative qt6-shadertools \
             kconfig kcoreaddons kguiaddons ki18n kwindowsystem kglobalaccel kservice kio kcmutils \
-            libplasma plasma-workspace kwin kdecoration
+            libplasma plasma-workspace kwin kdecoration vulkan-headers
 
       - name: Zero ccache stats
         run: ccache -z
