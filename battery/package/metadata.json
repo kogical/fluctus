@@ -9,7 +9,6 @@
         "Category": "System Information",
         "Description": "Adaptive Liquid Glass battery monitor for laptops and connected peripherals",
         "Icon": "battery-good",
-        "Id": "com.kogical.fluctus.battery",
         "License": "Apache-2.0",
         "Name": "Fluctus Battery"
     },
