@@ -5,21 +5,41 @@
 # delegating all Liquid Glass rendering to the standalone Apache-2.0 Rust `liquidglass` engine.
 # Built against KWin's private development headers: rebuild after every KWin upgrade.
 
+# Why the effect is skipped, for `just install` and `just glass build` to show (CMake's own output
+# scrolls by unread). Cleared once everything is found.
+unset(FLUCTUS_GLASS_SKIP_REASON CACHE)
+function(fluctus_skip_glass reason)
+    unset(FLUCTUS_GLASS_KWIN_VERSION CACHE)
+    set(FLUCTUS_GLASS_SKIP_REASON "${reason}" CACHE INTERNAL "Why Fluctus Glass is not built")
+endfunction()
+
 find_package(KWin 6.8 CONFIG)
 if(NOT KWin_FOUND)
-    message(STATUS "Fluctus Glass: KWin development files not found; skipping the KWin effect.")
+    if(KWin_DIR AND NOT Vulkan_FOUND)
+        # Since 6.8.4, KWin's headers include <vulkan/vulkan_core.h>, and KWinConfig.cmake needs
+        # Vulkan; distro kwin packages do not pull in the headers.
+        fluctus_skip_glass("KWin's headers need the Vulkan headers (vulkan/vulkan_core.h), which are not installed.")
+        message(WARNING "Fluctus Glass: ${FLUCTUS_GLASS_SKIP_REASON} Skipping the KWin effect; "
+            "`just doctor` names the package to install.")
+    else()
+        fluctus_skip_glass("KWin's development files were not found.")
+        message(STATUS "Fluctus Glass: KWin development files not found; skipping the KWin effect.")
+    endif()
     return()
 endif()
 
+# Effects only load into the exact KWin version they were built against. Reconfigure when KWin is
+# upgraded, so a header change (like 6.8.4 starting to need Vulkan) is caught here and reported,
+# not as a compile error deep in KWin's headers.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${KWin_CONFIG}")
+
 if(NOT ECM_FOUND)
+    fluctus_skip_glass("extra-cmake-modules was not found.")
     message(STATUS "Fluctus Glass: needs extra-cmake-modules; skipping the KWin effect.")
     return()
 endif()
 
-find_program(CARGO_EXECUTABLE cargo)
-if(NOT CARGO_EXECUTABLE)
-    message(FATAL_ERROR "Fluctus Glass requires Cargo (Rust toolchain) to build crates/liquidglass.")
-endif()
+fluctus_find_cargo("Fluctus Glass (crates/liquidglass)")
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
 find_package(KF6 6.0 REQUIRED COMPONENTS Config ConfigWidgets CoreAddons I18n KCMUtils WidgetsAddons)
