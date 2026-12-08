@@ -86,10 +86,7 @@ set_source_files_properties(
 )
 
 if(ECM_FOUND)
-    find_program(CARGO_EXECUTABLE cargo)
-    if(NOT CARGO_EXECUTABLE)
-        message(FATAL_ERROR "Fluctus Battery requires Cargo (Rust toolchain) to build crates/scintilla.")
-    endif()
+    fluctus_find_cargo("Fluctus Battery (crates/scintilla)")
 
     find_package(KF6CoreAddons 6.0 REQUIRED)
     find_package(KF6I18n 6.0 REQUIRED)
