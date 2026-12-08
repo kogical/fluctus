@@ -65,7 +65,7 @@ if(FLUCTUS_BUILD_TESTS OR NOT ECM_FOUND)
     )
     set_target_properties(fluctus_quick PROPERTIES POSITION_INDEPENDENT_CODE ON)
     if(FLUCTUS_USE_PCH)
-        target_precompile_headers(fluctus_quick PRIVATE ${FLUCTUS_PCH_HEADERS})
+        fluctus_precompile_headers(fluctus_quick ${FLUCTUS_PCH_HEADERS})
     endif()
 endif()
 
@@ -160,7 +160,7 @@ if(ECM_FOUND)
     fluctus_allow_sanitizer_undefs(${FLUCTUS_APPLET_ID})
 
     if(FLUCTUS_USE_PCH)
-        target_precompile_headers(${FLUCTUS_APPLET_ID} PRIVATE ${FLUCTUS_PCH_HEADERS})
+        fluctus_precompile_headers(${FLUCTUS_APPLET_ID} ${FLUCTUS_PCH_HEADERS})
     endif()
 
     # Bundled Plasma/LayoutTemplate for a pre-configured dock panel
