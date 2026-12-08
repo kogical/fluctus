@@ -85,11 +85,10 @@ endfunction()
 
 # target_precompile_headers() that also rebuilds the precompiled header when the compiler changes.
 # Neither CMake nor Ninja track the compiler binary, so after a GCC upgrade every file warns
-# "created by a different GCC executable [-Winvalid-pch]" and compiles without the PCH.
+# "created by a different GCC executable [-Winvalid-pch]" and compiles without the PCH. The PCH
+# includes a generated header holding a hash of the compiler, rewritten only when the hash changes.
 function(fluctus_precompile_headers target)
-    target_precompile_headers(${target} PRIVATE ${ARGN})
-
-    set(stamp "${CMAKE_BINARY_DIR}/fluctus_compiler.stamp")
+    set(stamp "${CMAKE_BINARY_DIR}/fluctus_compiler_stamp.h")
     if(NOT TARGET fluctus_compiler_stamp)
         # GCC's driver (c++) stays the same across upgrades; cc1plus is the compiler proper.
         set(compiler "${CMAKE_CXX_COMPILER}")
@@ -104,6 +103,10 @@ function(fluctus_precompile_headers target)
             endif()
         endif()
         file(REAL_PATH "${compiler}" compiler)
+        # The PCH needs the header to exist before the first build fills in the hash.
+        if(NOT EXISTS "${stamp}")
+            file(WRITE "${stamp}" "// Compiler stamp, written at build time.\n")
+        endif()
         add_custom_target(fluctus_compiler_stamp
             BYPRODUCTS "${stamp}"
             COMMAND "${CMAKE_COMMAND}" -DCOMPILER=${compiler} -DSTAMP=${stamp}
@@ -111,9 +114,6 @@ function(fluctus_precompile_headers target)
             VERBATIM
         )
     endif()
+    target_precompile_headers(${target} PRIVATE ${ARGN} "${stamp}")
     add_dependencies(${target} fluctus_compiler_stamp)
-    set_source_files_properties(
-        "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.dir/cmake_pch.hxx.cxx"
-        PROPERTIES OBJECT_DEPENDS "${stamp}"
-    )
 endfunction()
