@@ -35,6 +35,7 @@ makedepends=(
     'rust'
     'extra-cmake-modules'
     'qt6-shadertools'
+    'vulkan-headers'
 )
 provides=('fluctus' 'fluctus-plasma')
 conflicts=('fluctus' 'fluctus-plasma' 'fluctus-plasma-git')

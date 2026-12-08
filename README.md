@@ -34,7 +34,7 @@ You need Plasma 6.8+, Qt 6.8+, CMake, Ninja, a C++23 compiler, Rust and
 ```bash
 sudo pacman -S --needed base-devel cmake ninja just rust extra-cmake-modules \
     qt6-base qt6-declarative qt6-shadertools libplasma plasma-workspace kwin \
-    kcoreaddons kconfig ki18n kwindowsystem kglobalaccel kservice kio kcmutils
+    kcoreaddons kconfig ki18n kwindowsystem kglobalaccel kservice kio kcmutils vulkan-headers
 ```
 
 Then:
@@ -52,8 +52,10 @@ Now right-click your panel → **Add Widgets…** → **Fluctus Dock** or **Fluc
 2.4 GHz receivers from vendors that skip the standard interfaces (see
 [battery/](battery/README.md#receivers-that-need-permission)).
 
-Not sure everything is in place? `just doctor` checks your tools. No KWin development files?
-`just install` still installs the dock and tells you it skipped the glass effect.
+Not sure everything is in place? `just doctor` checks the tools and libraries, prints the
+`pacman`, `apt` or `dnf` command for anything missing, and says what to run next. It also spots
+a Fluctus Glass left behind by a KWin upgrade. No KWin development files? `just install` still
+installs the dock and battery, and tells you why it skipped the glass effect.
 
 ## Everyday commands
 

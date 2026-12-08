@@ -75,8 +75,8 @@ bench *args:
 disable-if-installed:
     @[ ! -f "{{ state_dir }}/glass.manifest" ] || just disable
 
-# Stop with a clear message when CMake did not find KWin's development files.
+# Stop with a clear message when CMake skipped the effect (missing KWin or Vulkan headers).
 [private]
 has-kwin p:
     @grep -q '^FLUCTUS_GLASS_KWIN_VERSION:' "{{ root }}/build/{{ p }}/CMakeCache.txt" || \
-        { echo "Fluctus Glass needs KWin's development files (and Rust). Install them, then run 'just reconfigure'." >&2; exit 1; }
+        { "{{ root }}/tools/glass-skipped.sh" "{{ root }}/build/{{ p }}/CMakeCache.txt" "{{ state_dir }}"; exit 1; }
