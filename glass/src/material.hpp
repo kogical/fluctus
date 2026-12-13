@@ -51,6 +51,14 @@ struct Material {
     qreal pointerLight{1.0};
     qreal pointerBulge{6.0};
     qreal pointerRadius{56.0};
+    bool shimmerActive{false};
+    int shimmerDurationMs{2400};
+    QColor shimmerColor{QColor::fromRgbF(0.95F, 0.98F, 1.0F, 0.95F)};
+    int rippleSeq{0};
+    int rippleDurationMs{2500};
+    qreal rippleOriginX{0.5};
+    qreal rippleOriginY{0.5};
+    QColor rippleColor{QColor::fromRgbF(0.55F, 0.98F, 0.78F, 0.22F)};
     /// Explicit shapes (window-local logical px). Used as island selectors and as fallback geometry.
     std::vector<GlassShape> shapes;
 

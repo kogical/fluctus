@@ -174,6 +174,19 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: preview.panelBarHeight + Math.round((availableH - height) / 2)
 
+        property point lastPointer: Qt.point(width / 2, height / 2)
+
+        HoverHandler {
+            id: previewCardHover
+            blocking: false
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+            onPointChanged: {
+                if (hovered) {
+                    card.lastPointer = point.position;
+                }
+            }
+        }
+
         LiquidGlass {
             anchors.fill: parent
             visible: !preview.plasmaTheme
@@ -182,6 +195,11 @@ Item {
             radius: Math.min(preview.cornerRadius, Math.min(width, height) / 2)
             backdrop: wall
             backdropRevision: Math.round(preview.width) + Math.round(preview.height) * 10000 + preview.wallpaper
+            pointer: card.lastPointer
+            pointerStrength: (preview.showsLiquid && previewCardHover.hovered) ? 1.0 : 0.0
+            Behavior on pointerStrength {
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
         }
 
         KSvg.FrameSvgItem {

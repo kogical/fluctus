@@ -56,6 +56,13 @@ layout(std140, binding = 0) uniform buf {
     float pointerLight;  // amount of pointer-driven lighting (spot + light swing)
     float magnify;       // whole-body magnification (backdrop mode)
     float edgeBend;      // steep extra bend at the rim (backdrop mode)
+    float shimmerStrength; // 0..1 orbiting bezel specular sheen
+    float shimmerPhase;    // 0..2pi angle in radians
+    vec4 shimmerTint;      // straight-alpha RGBA
+    float rippleProgress;  // 0..1 eased expansion progress (0 or >=1 = inactive)
+    float rippleStrength;  // peak radial refraction displacement in px
+    vec2 rippleOrigin;     // normalized 0..1 origin inside glassRect
+    vec4 rippleTint;       // straight-alpha RGBA (subtle specular tint)
 };
 
 layout(binding = 1) uniform sampler2D source;
@@ -93,6 +100,13 @@ void main() {
     P.pointer_bulge = 0.0; // in-app backdrops are static previews; the compositor adds the bulge
     P.pointer_radius = 1.0;
     P.white = vec3(1.0);
+    P.shimmer_strength = shimmerStrength;
+    P.shimmer_phase = shimmerPhase;
+    P.shimmer_tint = shimmerTint;
+    P.ripple_progress = rippleProgress;
+    P.ripple_strength = rippleStrength;
+    P.ripple_origin = rippleOrigin;
+    P.ripple_tint = rippleTint;
 
     vec2 p = qt_TexCoord0 * itemSize;
     LgGeom g = compute_geometry(p, P);

@@ -55,6 +55,13 @@ struct LgParams {
     pointer_bulge: f32,         // lens bulge displacement under the pointer
     pointer_radius: f32,        // lens bulge radius
     white: vec3<f32>,           // reference white of the output (1.0 for SDR)
+    shimmer_strength: f32,      // 0..1 orbiting bezel specular sheen
+    shimmer_phase: f32,         // 0..2pi angle in radians
+    shimmer_tint: vec4<f32>,    // straight-alpha RGBA
+    ripple_progress: f32,       // 0..1 eased expansion progress (0 or >=1 = inactive)
+    ripple_strength: f32,       // peak radial refraction displacement
+    ripple_origin: vec2<f32>,   // normalized 0..1 wave center inside glass_rect
+    ripple_tint: vec4<f32>,     // straight-alpha RGBA (subtle specular tint)
 };
 
 struct LgGeom {
@@ -164,9 +171,50 @@ fn dome_offset(g: LgGeom, lg: LgParams) -> vec2<f32> {
     return -g.lp * (dome_m * arm_scale);
 }
 
+/// Smooth single-crest optical ripple wave field inside `glass_rect`.
+/// Returns `(grad_x, grad_y, height_env, env)` where `grad` is the outward radial slope
+/// weighted by the lifecycle envelope; returns zeros when inactive (0 cost at rest).
+fn ripple_wave(g: LgGeom, p: vec2<f32>, lg: LgParams) -> vec4<f32> {
+    let prog = lg.ripple_progress;
+    if (prog <= 0.001 || prog >= 0.999 || lg.ripple_strength <= 0.001) {
+        return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    }
+    let env_in = smoothstep(0.0, 0.14, prog);
+    let env_out = pow(1.0 - smoothstep(0.28, 1.0, prog), 1.35);
+    let env = env_in * env_out;
+    if (env <= 0.001) {
+        return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    }
+
+    let sz = max(lg.glass_rect.zw, vec2<f32>(1.0, 1.0));
+    let origin_px = lg.glass_rect.xy + lg.ripple_origin * sz;
+    let c_tl = length(origin_px - lg.glass_rect.xy);
+    let c_tr = length(origin_px - (lg.glass_rect.xy + vec2<f32>(sz.x, 0.0)));
+    let c_bl = length(origin_px - (lg.glass_rect.xy + vec2<f32>(0.0, sz.y)));
+    let c_br = length(origin_px - (lg.glass_rect.xy + sz));
+    let max_dist = max(max(c_tl, c_tr), max(c_bl, c_br)) + g.min_half * 0.45;
+
+    let delta = p - origin_px;
+    let dist = length(delta);
+    var rdir = vec2<f32>(0.0, 0.0);
+    if (dist > 0.001) {
+        rdir = delta / dist;
+    }
+
+    let wave_r = prog * max_dist;
+    let sigma = max(mix(g.min_half * 0.18, g.min_half * 0.36, prog), 18.0 * max(lg.px, 1e-4));
+    let u = (dist - wave_r) / sigma;
+    let height = exp(-0.5 * u * u);
+    if (height <= 0.004) {
+        return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    }
+    let slope = -u * exp(0.5 - 0.5 * u * u);
+    return vec4<f32>(rdir * (slope * env), height * env, env);
+}
+
 /// Two-zone opposite-sign curved-bezel refraction (inner zone bends inward along -n, the outer
-/// lip releases the dome pull and folds outward along +n) plus the pointer bulge. Dispersion
-/// couples strictly to this vector.
+/// lip releases the dome pull and folds outward along +n), plus pointer bulge and optical ripple.
+/// Dispersion couples strictly to this vector.
 fn lens_offset(g: LgGeom, p: vec2<f32>, lg: LgParams) -> vec2<f32> {
     var bezel_scale = 0.0;
     if (lg.bezel > 0.001) {
@@ -183,6 +231,10 @@ fn lens_offset(g: LgGeom, p: vec2<f32>, lg: LgParams) -> vec2<f32> {
         let f = exp(-dot(dp, dp) / (2.0 * sigma * sigma));
         // Sample towards the pointer: magnifies what is under it, like a drop of water.
         o -= dp * (lg.pointer_bulge / sigma) * f * ptr;
+    }
+    let rw = ripple_wave(g, p, lg);
+    if (rw.z > 0.001) {
+        o += rw.xy * lg.ripple_strength;
     }
     return o;
 }
@@ -315,6 +367,53 @@ fn shade_glass(glass_in: vec4<f32>, g: LgGeom, p: vec2<f32>, frag_coord: vec2<f3
     if (lg.grain > 0.0) {
         let gr = grain_hash(floor(frag_coord)) - 0.5;
         glass = vec4<f32>(max(glass.rgb + w * (gr * lg.grain) * glass.a, vec3<f32>(0.0)), glass.a);
+    }
+
+    // Optional optical ripple specular lighting & bezel kiss (matches the single-pass refraction).
+    let rw = ripple_wave(g, p, lg);
+    if (rw.z > 0.001) {
+        let r_normal = normalize(vec3<f32>(rw.xy * 0.72, 1.0));
+        let r_light = normalize(vec3<f32>(l_dir.x, l_dir.y, 0.85));
+        let r_ndotl = dot(r_normal.xy, r_light.xy);
+        let r_spec = pow(max(dot(r_normal, r_light), 0.0), 14.0) * length(rw.xy);
+        let r_rim = (1.0 - smoothstep(0.0, 1.6 + px, abs(g.depth - 0.8))) * rw.z * 0.60;
+        let r_tint = mix(w, lg.ripple_tint.rgb * w, clamp(lg.ripple_tint.a, 0.0, 1.0));
+
+        // Subtle trough/crest shading across the refracted glass body.
+        let r_shade = 1.0 + clamp(r_ndotl * 0.14, -0.09, 0.12) + rw.z * 0.05;
+        glass = vec4<f32>(min(max(glass.rgb * r_shade, vec3<f32>(0.0)), peak_limit), glass.a);
+        let r_hi = clamp(r_spec * 0.36 + r_rim * 0.65, 0.0, 1.0);
+        glass = over(vec4<f32>(r_tint * r_hi, r_hi), glass);
+    }
+
+    // Optional orbiting specular outline shimmer (strictly on the exact squircle bezel).
+    if (lg.shimmer_strength > 0.001) {
+        let crisp_rim = 1.0 - smoothstep(0.0, 1.45 + px, abs(g.depth - 0.8));
+        let bevel_glow = exp(-g.depth * 0.55) * 0.28;
+        let rim_mask = clamp(crisp_rim * 0.92 + bevel_glow, 0.0, 1.0);
+        if (rim_mask > 0.001) {
+            let nq = g.lp / max(g.half_size, vec2<f32>(1.0, 1.0));
+            let theta = atan2(nq.y, nq.x);
+
+            let diff_a = atan2(sin(theta - lg.shimmer_phase), cos(theta - lg.shimmer_phase));
+            var sig_a = 0.62;
+            if (diff_a > 0.0) {
+                sig_a = 0.24;
+            }
+            let lobe_a = exp(-(diff_a * diff_a) / (2.0 * sig_a * sig_a));
+
+            let phase_opp = lg.shimmer_phase + 3.14159265;
+            let diff_b = atan2(sin(theta - phase_opp), cos(theta - phase_opp));
+            var sig_b = 0.55;
+            if (diff_b > 0.0) {
+                sig_b = 0.30;
+            }
+            let lobe_b = 0.38 * exp(-(diff_b * diff_b) / (2.0 * sig_b * sig_b));
+
+            let sweep = clamp(lobe_a + lobe_b, 0.0, 1.0);
+            let sh_alpha = clamp(rim_mask * sweep * lg.shimmer_strength * lg.shimmer_tint.a, 0.0, 1.0);
+            glass = over(vec4<f32>(lg.shimmer_tint.rgb * w * sh_alpha, sh_alpha), glass);
+        }
     }
 
     // Optional inner hairline.

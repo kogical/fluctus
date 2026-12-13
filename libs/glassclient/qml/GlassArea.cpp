@@ -5,6 +5,8 @@
 
 #include "FluctusGlass/GlassProtocol.hpp"
 
+#include <algorithm>
+
 namespace fluctus::glass {
 
 GlassArea::GlassArea(QQuickItem *parent)
@@ -113,6 +115,74 @@ void GlassArea::pushParameters() {
     m_lastRect = {}; // radius may have changed: refresh the blur region too
     updateRegion();
     Q_EMIT parametersChanged();
+}
+
+void GlassArea::setShimmerActive(bool active) {
+    if (m_shimmerActive == active) {
+        return;
+    }
+    m_shimmerActive = active;
+    pushEffects();
+    Q_EMIT parametersChanged();
+}
+
+void GlassArea::setShimmerDuration(int ms) {
+    const int clamped = std::clamp(ms, 300, 30'000);
+    if (m_shimmerDuration == clamped) {
+        return;
+    }
+    m_shimmerDuration = clamped;
+    pushEffects();
+    Q_EMIT parametersChanged();
+}
+
+void GlassArea::setRippleDuration(int ms) {
+    const int clamped = std::clamp(ms, 300, 15'000);
+    if (m_rippleDuration == clamped) {
+        return;
+    }
+    m_rippleDuration = clamped;
+    pushEffects();
+    Q_EMIT parametersChanged();
+}
+
+void GlassArea::setShimmerColor(const QColor &color) {
+    if (m_shimmerColor == color) {
+        return;
+    }
+    m_shimmerColor = color;
+    pushEffects();
+    Q_EMIT parametersChanged();
+}
+
+void GlassArea::setRippleColor(const QColor &color) {
+    if (m_rippleColor == color) {
+        return;
+    }
+    m_rippleColor = color;
+    pushEffects();
+    Q_EMIT parametersChanged();
+}
+
+void GlassArea::triggerRipple(const QPointF &origin) {
+    ++m_rippleSeq;
+    m_rippleOrigin = QPointF(std::clamp(origin.x(), 0.0, 1.0), std::clamp(origin.y(), 0.0, 1.0));
+    pushEffects();
+}
+
+void GlassArea::pushEffects() {
+    QVariantMap extra;
+    extra.insert(QString(protocol::param::kShimmerActive), m_shimmerActive);
+    extra.insert(QString(protocol::param::kShimmerDuration), m_shimmerDuration);
+    extra.insert(QString(protocol::param::kShimmerColor), m_shimmerColor.name(QColor::HexArgb));
+    extra.insert(QString(protocol::param::kRippleDuration), m_rippleDuration);
+    extra.insert(QString(protocol::param::kRippleColor), m_rippleColor.name(QColor::HexArgb));
+    if (m_rippleSeq > 0) {
+        extra.insert(QString(protocol::param::kRippleSeq), m_rippleSeq);
+        extra.insert(QString(protocol::param::kRippleOriginX), m_rippleOrigin.x());
+        extra.insert(QString(protocol::param::kRippleOriginY), m_rippleOrigin.y());
+    }
+    m_request.setExtraParameters(extra);
 }
 
 void GlassArea::itemChange(ItemChange change, const ItemChangeData &value) {

@@ -40,12 +40,30 @@ Item {
             (contentLoader.item ? contentLoader.item.contentHeight : 0) + padding * 2))
         : Kirigami.Units.gridUnit * 12
 
+    property point lastPointer: Qt.point(width / 2, height / 2)
+
+    // Passive ancestor HoverHandler (same pattern as Fluctus Dock): keeps Liquid Glass
+    // mouse backlight active across rows, rings, and buttons without blocking child hover.
+    HoverHandler {
+        id: glassPointerHover
+        blocking: false
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+        onPointChanged: {
+            if (hovered) {
+                fullView.lastPointer = point.position;
+            }
+        }
+    }
+
     WidgetSurface {
         anchors.fill: parent
         material: Plasmoid.configuration.surfaceMaterial
         glassProfile: Plasmoid.configuration.glassProfile
         radius: Plasmoid.configuration.cornerRadius
         windowType: fullView.inPanel ? "popup" : "desktop"
+        externalPointer: true
+        pointerPos: fullView.lastPointer
+        pointerHovered: glassPointerHover.hovered
     }
 
     Loader {

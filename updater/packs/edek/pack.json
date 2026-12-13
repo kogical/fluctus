@@ -1,0 +1,81 @@
+{
+  "id": "edek",
+  "name": "Edek",
+  "author": "Fluctus",
+  "version": "1.0",
+  "description": "Sleepy, lazy tuxedo cat who only gets up when food (or fresh updates) hits the bowl.",
+  "pixelArt": false,
+  "sprites": {
+    "updating": "sprites/updating.webp",
+    "celebrating": "sprites/celebrating.webp",
+    "happy": "sprites/happy.webp",
+    "curious": "sprites/curious.webp",
+    "bored": "sprites/bored.webp",
+    "sad": "sprites/sad.webp",
+    "dramatic": "sprites/dramatic.webp",
+    "reboot": "sprites/reboot.webp"
+  },
+  "headlines": {
+    "updating": [
+      "Munching updates.",
+      "Munching updates..",
+      "Munching updates..."
+    ],
+    "celebrating": [
+      "Fed & sleepy"
+    ],
+    "reboot": [
+      "Reboot waiting"
+    ]
+  },
+  "quips": {
+    "updating": [
+      "*nom nom* Okay fine, I got up for this.",
+      "Crunching fresh packages... then straight back to sleep."
+    ],
+    "celebrating": [
+      "Full belly. Do not pet me, I am napping now.",
+      "Acceptable treats. Returning to loaf mode immediately."
+    ],
+    "happy": [
+      "*slow blink* Everything's current. Wake me at dinner.",
+      "Too cozy to move. Good human, I guess."
+    ],
+    "curious": [
+      "Wait... did a treat bag rustle, or are those updates?",
+      "I might stand up if you run that update. Might."
+    ],
+    "bored": [
+      "*unimpressed sleepy stare* Still no fresh packages in the bowl...",
+      "Not coming over for pets. Only coming over for updates."
+    ],
+    "sad": [
+      "Bowl's been empty for days... too sleepy to even meow loudly.",
+      "*tiny pathetic stare* Please feed the system already..."
+    ],
+    "dramatic": [
+      "Literally too weak from outdated packages to lift my head...",
+      "I have flopped over permanently. Only an update can revive me."
+    ],
+    "reboot": [
+      "Fresh packages are in. Time for a quick catnap (restart).",
+      "*curls into donut* Reboot whenever you're ready, human."
+    ]
+  },
+  "colors": {
+    "updating": "#7CC8F8",
+    "celebrating": "#A8D695",
+    "happy": "#B8C991",
+    "curious": "#82C6F2",
+    "bored": "#E6BD6A",
+    "sad": "#EE9B58",
+    "dramatic": "#F26B6B",
+    "reboot": "#F5CC5C",
+    "shimmer": "#8ECFF8",
+    "ripple": "#B8C991"
+  },
+  "labels": {
+    "title": "Edek",
+    "rebootButton": "Catnap & Restart"
+  }
+}
