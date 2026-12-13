@@ -74,6 +74,10 @@
         <entry name="glassInteractive" type="Bool">
             <default>true</default>
         </entry>
+        <!-- Use Fluctus Liquid Glass on hover tooltips and window group popups (when Fluctus Glass is active) -->
+        <entry name="popupLiquidGlass" type="Bool">
+            <default>true</default>
+        </entry>
         <!-- Fluctus Glass tuning (multipliers on the material, 1.0 = natural look) -->
         <entry name="glassIntensity" type="Double">
             <default>1.0</default>
@@ -153,6 +157,15 @@
         <entry name="groupPopupHideDelayMs" type="Int">
             <default>280</default>
         </entry>
+        <entry name="popupSlideDurationMs" type="Int">
+            <default>160</default>
+        </entry>
+        <entry name="popupMorphEnabled" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="popupMorphDurationMs" type="Int">
+            <default>220</default>
+        </entry>
 
         <!-- Behavior & Tooltips -->
         <entry name="showTooltips" type="Bool">
@@ -196,6 +209,17 @@
         </entry>
         <entry name="launchers" type="StringList">
             <default>applications:systemsettings.desktop,preferred://filemanager,preferred://browser</default>
+        </entry>
+
+        <!-- Context Menu Section Order & Visibility -->
+        <entry name="contextMenuSectionOrder" type="StringList">
+            <default>media,recentFiles,jumpLists,taskActions,window,config,close</default>
+        </entry>
+        <entry name="contextMenuDisabledSections" type="StringList">
+            <default></default>
+        </entry>
+        <entry name="contextMenuShowSectionHeaders" type="Bool">
+            <default>true</default>
         </entry>
     </group>
 </kcfg>

@@ -22,6 +22,8 @@ PlasmaCore.Dialog {
     property int hoverOpenDelayMs: 250
     /// Grace delay (ms) before closing after pointer leaves both icon and popup.
     property int leaveDismissMs: 280
+    /// Duration (ms) of the popup slide-in entrance animation (0 = instant).
+    property int slideDurationMs: 160
 
     property var rootRef
     property var tasksModelRef
@@ -36,8 +38,28 @@ PlasmaCore.Dialog {
     property string highlightedWinId: ""
     property bool pinned: false
     property bool suppressDeactivateClose: false
-    property bool ownerHovered: false
+    readonly property bool ownerHovered: Boolean(ownerDelegate && ownerDelegate.containsPointer)
+    readonly property bool inPopupBridge: Boolean(rootRef && rootRef.pointerInPopupBridge)
     readonly property bool popupHovered: Boolean(Plasmoid && Plasmoid.popupWindowHovered)
+    readonly property bool useLiquidGlass: Boolean(rootRef && rootRef.popupLiquidGlassEnabled)
+    readonly property bool ownerBusy: Boolean(ownerDelegate && (ownerDelegate.smartProgressVisible || ownerDelegate.isStartup))
+    property bool _wasOwnerProgressVisible: false
+
+    onOwnerDelegateChanged: {
+        _wasOwnerProgressVisible = Boolean(ownerDelegate && ownerDelegate.smartProgressVisible);
+    }
+
+    readonly property Connections _ownerBusyConnections: Connections {
+        target: groupDialog.ownerDelegate
+        ignoreUnknownSignals: true
+        function onSmartProgressVisibleChanged() {
+            const nowBusy = Boolean(groupDialog.ownerDelegate && groupDialog.ownerDelegate.smartProgressVisible);
+            if (groupDialog.visible && groupDialog._wasOwnerProgressVisible && !nowBusy) {
+                groupGlassBackdrop.triggerRipple();
+            }
+            groupDialog._wasOwnerProgressVisible = nowBusy;
+        }
+    }
 
     Component.onCompleted: {
         if (Plasmoid && typeof Plasmoid.setPopupWindow === "function") {
@@ -47,15 +69,20 @@ PlasmaCore.Dialog {
     }
 
     function syncSlideAnimation() {
+        // Always disable KWin's fixed-duration Sliding Popups effect on this dialog so our
+        // QML slide animation honors the user's exact slideDurationMs (including 0ms Instant).
         if (Plasmoid && typeof Plasmoid.setPopupSlideAnimation === "function") {
             const edge = rootRef ? rootRef.dockEdge : 0;
-            Plasmoid.setPopupSlideAnimation(edge, durationFactor > 0);
+            Plasmoid.setPopupSlideAnimation(edge, false);
         }
     }
 
     onDurationFactorChanged: syncSlideAnimation()
+    onSlideDurationMsChanged: syncSlideAnimation()
     onLocationChanged: syncSlideAnimation()
 
+    onOwnerHoveredChanged: updateDismissState()
+    onInPopupBridgeChanged: updateDismissState()
     onPopupHoveredChanged: updateDismissState()
 
     readonly property int childWindowCount: windowGroup.count
@@ -66,18 +93,19 @@ PlasmaCore.Dialog {
     // Tooltip window role ensures KWin's HighlightWindow effect does not fade out this popup.
     type: PlasmaCore.Dialog.Tooltip
     location: Plasmoid.location
-    floating: Kirigami.Units.smallSpacing
+    floating: useLiquidGlass ? 0 : Kirigami.Units.smallSpacing
+    backgroundHints: useLiquidGlass ? PlasmaCore.Dialog.NoBackground : PlasmaCore.Dialog.StandardBackground
     hideOnWindowDeactivate: pinned && !suppressDeactivateClose
 
     onVisibleChanged: {
         if (visible) {
             syncSlideAnimation();
-            if (durationFactor > 0) {
+            if (durationFactor > 0 && slideDurationMs > 0) {
                 openAnim.restart();
             } else {
                 openAnim.stop();
-                mainColumn.scale = 1.0;
-                mainColumn.opacity = 1.0;
+                cardHost.scale = 1.0;
+                cardHost.opacity = 1.0;
                 slideTranslate.x = 0;
                 slideTranslate.y = 0;
             }
@@ -92,7 +120,6 @@ PlasmaCore.Dialog {
                 rootRef.clearTooltipSwitchLock();
             }
             ownerDelegate = null;
-            ownerHovered = false;
             pinned = false;
             parentRow = -1;
         }
@@ -117,7 +144,7 @@ PlasmaCore.Dialog {
             dismissTimer.stop();
             return;
         }
-        if (popupHovered || ownerHovered) {
+        if (popupHovered || ownerHovered || inPopupBridge) {
             dismissTimer.stop();
             return;
         }
@@ -151,19 +178,18 @@ PlasmaCore.Dialog {
         }
     }
 
-    function scheduleHoverOpen(delegateItem) {
+    function scheduleHoverOpen(delegateItem, immediate) {
         if (!delegateItem || !delegateItem.isGroupedTask) {
             return;
         }
         if (visible && ownerDelegate === delegateItem) {
-            ownerHovered = true;
             hoverOpenTimer.stop();
             pendingHoverDelegate = null;
             updateDismissState();
             return;
         }
         pendingHoverDelegate = delegateItem;
-        if (visible || hoverOpenDelayMs <= 0) {
+        if (visible || immediate || hoverOpenDelayMs <= 0) {
             openForDelegate(delegateItem, false);
         } else {
             hoverOpenTimer.restart();
@@ -180,7 +206,6 @@ PlasmaCore.Dialog {
     function notifyOwnerExited(delegateItem) {
         cancelHoverOpen(delegateItem);
         if (visible && ownerDelegate === delegateItem) {
-            ownerHovered = false;
             updateDismissState();
         }
     }
@@ -188,8 +213,7 @@ PlasmaCore.Dialog {
     function notifyDockExited() {
         hoverOpenTimer.stop();
         pendingHoverDelegate = null;
-        if (visible && ownerHovered) {
-            ownerHovered = false;
+        if (visible) {
             updateDismissState();
         }
     }
@@ -242,13 +266,12 @@ PlasmaCore.Dialog {
         dismissTimer.stop();
         suppressDeactivateClose = false;
 
-        ownerDelegate = delegateItem;
         visualParent = delegateItem;
+        ownerDelegate = delegateItem;
         groupTitle = delegateItem.appName || delegateItem.displayTitle;
         groupIcon = delegateItem.decorationIcon;
         groupCount = delegateItem.childCount || 0;
         pinned = shouldPin;
-        ownerHovered = Boolean(delegateItem.containsPointer);
 
         // Enable windowGroup before showing so implicitWidth/implicitHeight are already final
         // when Dialog computes its initial geometry and Wayland popup position.
@@ -302,8 +325,19 @@ PlasmaCore.Dialog {
 
     mainItem: Item {
         id: contentRoot
-        implicitWidth: Math.max(280, mainColumn.implicitWidth + Kirigami.Units.largeSpacing * 2)
-        implicitHeight: mainColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
+        readonly property int edge: groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0
+        readonly property int runway: groupDialog.useLiquidGlass ? 14 : 0
+        readonly property int padLeft: edge === 2 ? runway : 0
+        readonly property int padRight: edge === 3 ? runway : 0
+        readonly property int padTop: edge === 1 ? runway : 0
+        readonly property int padBottom: edge === 0 ? runway : 0
+        readonly property int contentPadding: groupDialog.useLiquidGlass
+            ? (Kirigami.Units.largeSpacing + Kirigami.Units.mediumSpacing)
+            : Kirigami.Units.largeSpacing
+        readonly property real cardWidth: Math.max(280, mainColumn.implicitWidth + contentPadding * 2)
+        readonly property real cardHeight: mainColumn.implicitHeight + contentPadding * 2
+        implicitWidth: cardWidth + padLeft + padRight
+        implicitHeight: cardHeight + padTop + padBottom
         Layout.minimumWidth: implicitWidth
         Layout.maximumWidth: implicitWidth
         Layout.minimumHeight: implicitHeight
@@ -329,7 +363,7 @@ PlasmaCore.Dialog {
             interval: groupDialog.leaveDismissMs
             repeat: false
             onTriggered: {
-                if (!groupDialog.popupHovered && !groupDialog.ownerHovered) {
+                if (!groupDialog.popupHovered && !groupDialog.ownerHovered && !groupDialog.inPopupBridge) {
                     groupDialog.closePopup();
                 }
             }
@@ -342,54 +376,72 @@ PlasmaCore.Dialog {
             onTriggered: groupDialog.suppressDeactivateClose = false
         }
 
-        ParallelAnimation {
-            id: openAnim
-            NumberAnimation {
-                target: slideTranslate
-                property: "x"
-                from: {
-                    const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
-                    return edge === 2 ? -14 : (edge === 3 ? 14 : 0);
-                }
-                to: 0
-                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
-                easing.type: Easing.OutCubic
-            }
-            NumberAnimation {
-                target: slideTranslate
-                property: "y"
-                from: {
-                    const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
-                    return edge === 1 ? -14 : (edge === 0 ? 14 : 0);
-                }
-                to: 0
-                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
-                easing.type: Easing.OutCubic
-            }
-            NumberAnimation {
-                target: mainColumn
-                property: "scale"
-                from: 0.94
-                to: 1.0
-                duration: Math.max(1, Math.round(180 * groupDialog.durationFactor))
-                easing.type: Easing.OutCubic
-            }
-            NumberAnimation {
-                target: mainColumn
-                property: "opacity"
-                from: 0.0
-                to: 1.0
-                duration: Math.max(1, Math.round(140 * groupDialog.durationFactor))
-                easing.type: Easing.OutCubic
-            }
-        }
-
-        ColumnLayout {
-            id: mainColumn
-            anchors.fill: parent
-            anchors.margins: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.smallSpacing
+        Item {
+            id: cardHost
+            x: contentRoot.padLeft
+            y: contentRoot.padTop
+            width: contentRoot.cardWidth
+            height: contentRoot.cardHeight
+            transformOrigin: Item.Center
             transform: Translate { id: slideTranslate }
+
+            ParallelAnimation {
+                id: openAnim
+                readonly property int slideMs: Math.max(1, Math.round(groupDialog.slideDurationMs * groupDialog.durationFactor))
+                readonly property int fadeMs: Math.max(1, Math.round(groupDialog.slideDurationMs * 0.75 * groupDialog.durationFactor))
+                NumberAnimation {
+                    target: slideTranslate
+                    property: "x"
+                    from: contentRoot.edge === 2 ? -14 : (contentRoot.edge === 3 ? 14 : 0)
+                    to: 0
+                    duration: openAnim.slideMs
+                    easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    target: slideTranslate
+                    property: "y"
+                    from: contentRoot.edge === 1 ? -14 : (contentRoot.edge === 0 ? 14 : 0)
+                    to: 0
+                    duration: openAnim.slideMs
+                    easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    target: cardHost
+                    property: "scale"
+                    from: 0.94
+                    to: 1.0
+                    duration: openAnim.slideMs
+                    easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    target: cardHost
+                    property: "opacity"
+                    from: 0.0
+                    to: 1.0
+                    duration: openAnim.fadeMs
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            PopupGlassBackdrop {
+                id: groupGlassBackdrop
+                anchors.fill: parent
+                glassEnabled: groupDialog.useLiquidGlass && groupDialog.visible
+                glassParameters: groupDialog.rootRef ? (groupDialog.rootRef.popupGlassParameters || ({})) : ({})
+                cornerRadius: Math.min(18, Math.max(12, Plasmoid.configuration.pillCornerRadius))
+                windowType: "tooltip"
+                shimmerActive: groupDialog.visible && groupDialog.ownerBusy && groupDialog.durationFactor > 0
+                shimmerColor: "#ffffff"
+                shimmerDuration: Math.max(800, Math.round(2400 * Math.max(0.25, groupDialog.durationFactor)))
+                rippleColor: "#ffffff"
+                rippleDuration: Math.max(350, Math.round(925 * Math.max(0.25, groupDialog.durationFactor)))
+            }
+
+            ColumnLayout {
+                id: mainColumn
+                anchors.fill: parent
+                anchors.margins: contentRoot.contentPadding
+                spacing: Kirigami.Units.smallSpacing
             transformOrigin: {
                 const edge = groupDialog.rootRef ? groupDialog.rootRef.dockEdge : 0;
                 switch (edge) {
@@ -536,8 +588,10 @@ PlasmaCore.Dialog {
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                radius: Math.max(2, Kirigami.Units.cornerRadius - 2)
-                                color: Qt.rgba(0, 0, 0, 0.28)
+                                radius: groupDialog.useLiquidGlass ? 8 : Math.max(2, Kirigami.Units.cornerRadius - 2)
+                                color: Qt.rgba(0, 0, 0, groupDialog.useLiquidGlass ? 0.22 : 0.28)
+                                border.width: groupDialog.useLiquidGlass ? 1 : 0
+                                border.color: Qt.rgba(1, 1, 1, 0.10)
                                 clip: true
 
                                 Loader {
@@ -557,13 +611,11 @@ PlasmaCore.Dialog {
                                     }
                                 }
 
-                                Kirigami.Icon {
-                                    anchors.centerIn: parent
-                                    width: Kirigami.Units.iconSizes.large
-                                    height: width
-                                    source: cardDelegate.model.decoration
-                                    visible: !cardPipeWireLoader.item || !cardPipeWireLoader.item.ready
-                                    opacity: 0.75
+                                ThumbnailShimmer {
+                                    anchors.fill: parent
+                                    active: !cardPipeWireLoader.item || !cardPipeWireLoader.item.ready
+                                    iconSource: cardDelegate.model.decoration
+                                    durationFactor: groupDialog.durationFactor
                                 }
                             }
                         }
@@ -693,6 +745,7 @@ PlasmaCore.Dialog {
                     }
                 }
             }
+        }
         }
     }
 }

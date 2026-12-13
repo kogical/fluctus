@@ -18,6 +18,9 @@ KCM.SimpleKCM {
     property alias cfg_bounceRatio: bounceSlider.value
     property alias cfg_groupPopupShowDelayMs: popupShowSlider.value
     property alias cfg_groupPopupHideDelayMs: popupHideSlider.value
+    property alias cfg_popupSlideDurationMs: popupSlideSlider.value
+    property alias cfg_popupMorphEnabled: popupMorphCheck.checked
+    property alias cfg_popupMorphDurationMs: popupMorphSlider.value
 
     readonly property bool systemReducedMotion: Boolean(Plasmoid && Plasmoid.systemReducedMotion)
     readonly property real systemAnimationSpeed: (Plasmoid && Plasmoid.systemAnimationSpeed > 0)
@@ -138,6 +141,48 @@ KCM.SimpleKCM {
 
         ConfigHint {
             text: i18n("How long a grouped window preview stays open after the pointer leaves both the icon and the preview.")
+        }
+
+        ConfigSlider {
+            id: popupSlideSlider
+            enabled: !page.effectiveReducedMotion
+            Kirigami.FormData.label: i18n("Slide-in duration:")
+            from: 0
+            to: 600
+            stepSize: 20
+            format: function(v) {
+                const ms = Math.round(v);
+                return ms <= 0 ? i18n("Instant") : i18n("%1 ms", ms);
+            }
+        }
+
+        ConfigHint {
+            text: page.effectiveReducedMotion
+                ? i18n("Popup slide-in animations are turned off while reduced motion is active.")
+                : i18n("How long tooltips and window previews take to slide in when hovering an icon. Set to Instant to open without sliding.")
+        }
+
+        QQC2.CheckBox {
+            id: popupMorphCheck
+            enabled: !page.effectiveReducedMotion
+            Kirigami.FormData.label: i18n("Size morphing:")
+            text: i18n("Smoothly morph hover popups when content size changes")
+        }
+
+        ConfigSlider {
+            id: popupMorphSlider
+            enabled: !page.effectiveReducedMotion && popupMorphCheck.checked
+            Kirigami.FormData.label: i18n("Morph duration:")
+            from: 60
+            to: 600
+            stepSize: 20
+            format: function(v) { return i18n("%1 ms", Math.round(v)); }
+        }
+
+        ConfigHint {
+            text: page.effectiveReducedMotion
+                ? i18n("Popup size morphing is turned off while reduced motion is active.")
+                : i18n("Animates the popup frame smoothly when moving between icons or when previews, progress bars, or media controls appear.")
         }
     }
 }
