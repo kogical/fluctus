@@ -32,4 +32,9 @@ ConfigModel {
         icon: "preferences-system-windows"
         source: "ConfigBehavior.qml"
     }
+    ConfigCategory {
+        name: i18n("Context Menu")
+        icon: "application-menu"
+        source: "ConfigContextMenu.qml"
+    }
 }

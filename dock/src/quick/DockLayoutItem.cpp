@@ -1,10 +1,14 @@
 #include "quick/DockLayoutItem.hpp"
 
+#include <QCoreApplication>
+#include <QEvent>
 #include <QIcon>
+#include <QInputEvent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QVariantMap>
+#include <QWindow>
 
 #include <algorithm>
 #include <array>
@@ -55,7 +59,7 @@ constexpr std::array kUsedRoleNames{
     "IsActive", "IsLauncher", "IsWindow", "IsStartup", "IsDemandingAttention", "IsMinimized",
     "IsMaximized", "IsFullScreen", "IsKeepAbove", "IsKeepBelow", "IsClosable", "IsMinimizable",
     "IsMaximizable", "IsMovable", "IsResizable", "IsFullScreenable", "IsOnAllVirtualDesktops",
-    "VirtualDesktops", "WinIdList", "IsGroupParent", "ChildCount", "AppId", "AppName", "AppPid",
+    "VirtualDesktops", "Activities", "WinIdList", "IsGroupParent", "ChildCount", "AppId", "AppName", "GenericName", "AppPid",
     "LauncherUrlWithoutIcon", "LauncherUrl", "StorageId",
 };
 
@@ -124,6 +128,12 @@ DockLayoutItem::DockLayoutItem(QQuickItem *parent)
 }
 
 DockLayoutItem::~DockLayoutItem() {
+    if (m_appEventFilterInstalled) {
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            app->removeEventFilter(this);
+        }
+        m_appEventFilterInstalled = false;
+    }
     m_reconcileTimer.stop();
     m_driver->stopImmediately();
     clearAllDelegates();
@@ -324,6 +334,71 @@ void DockLayoutItem::setEditModeFrozen(bool frozen) {
     polish();
     m_driver->ensureRunning();
     Q_EMIT configChanged();
+}
+
+void DockLayoutItem::setPopupMenuOpen(bool open) {
+    if (m_popupMenuOpen == open) {
+        return;
+    }
+    m_popupMenuOpen = open;
+    if (QCoreApplication *app = QCoreApplication::instance()) {
+        if (m_popupMenuOpen && !m_appEventFilterInstalled) {
+            app->installEventFilter(this);
+            m_appEventFilterInstalled = true;
+        } else if (!m_popupMenuOpen && m_appEventFilterInstalled) {
+            app->removeEventFilter(this);
+            m_appEventFilterInstalled = false;
+        }
+    }
+    Q_EMIT popupMenuOpenChanged();
+}
+
+bool DockLayoutItem::eventFilter(QObject *watched, QEvent *event) {
+    if (!m_popupMenuOpen || !isVisible() || width() <= 0.0 || height() <= 0.0) {
+        return QQuickItem::eventFilter(watched, event);
+    }
+
+    QQuickWindow *dockWindow = window();
+    if (!dockWindow) {
+        return QQuickItem::eventFilter(watched, event);
+    }
+
+    auto *win = qobject_cast<QWindow *>(watched);
+    if (!win) {
+        return QQuickItem::eventFilter(watched, event);
+    }
+
+    const QEvent::Type type = event->type();
+    if (win == dockWindow) {
+        if (type == QEvent::MouseMove || type == QEvent::HoverMove || type == QEvent::Enter) {
+            if (const auto *pe = dynamic_cast<const QSinglePointEvent *>(event)) {
+                const QPointF local = mapFromScene(pe->position());
+                updatePointer(local.x(), local.y());
+                Q_EMIT popupPointerMoved(local.x(), local.y());
+            }
+        }
+        // Keep current amplification on QEvent::Leave while the context menu is open so moving
+        // from the dock into the menu holds magnification; moving outside both relaxes below.
+    } else if ((win->flags() & Qt::Popup) == Qt::Popup) {
+        if (type == QEvent::MouseMove || type == QEvent::HoverMove || type == QEvent::Enter) {
+            if (const auto *pe = dynamic_cast<const QSinglePointEvent *>(event)) {
+                const QRectF popupRect(QPointF(0.0, 0.0), QSizeF(win->size()));
+                if (!popupRect.contains(pe->position())) {
+                    // Qt's popup grab redirected a pointer move outside the menu; project it back into the dock.
+                    const QPointF scenePos = dockWindow->mapFromGlobal(pe->globalPosition());
+                    const QPointF local = mapFromScene(scenePos);
+                    if (local.x() >= 0.0 && local.x() <= width() && local.y() >= 0.0 && local.y() <= height()) {
+                        updatePointer(local.x(), local.y());
+                        Q_EMIT popupPointerMoved(local.x(), local.y());
+                    } else {
+                        clearPointer();
+                    }
+                }
+            }
+        }
+    }
+
+    return QQuickItem::eventFilter(watched, event);
 }
 
 void DockLayoutItem::setAutoScaleToPanel(bool enabled) {
@@ -1353,6 +1428,7 @@ void DockLayoutItem::syncDelegateProperties(ManagedDelegate &entry, int activeIn
     setPropertyIfChanged(entry.item, "isFullScreenable", readRole(QByteArrayLiteral("IsFullScreenable"), true).toBool());
     setPropertyIfChanged(entry.item, "isOnAllVirtualDesktops", readRole(QByteArrayLiteral("IsOnAllVirtualDesktops"), false).toBool());
     setPropertyIfChanged(entry.item, "virtualDesktops", readRole(QByteArrayLiteral("VirtualDesktops"), QVariantList()));
+    setPropertyIfChanged(entry.item, "activities", readRole(QByteArrayLiteral("Activities"), QVariantList()));
     if (setPropertyIfChanged(entry.item, "winIdList", readRole(QByteArrayLiteral("WinIdList"), QVariantList()))) {
         entry.publishedGeometry = {}; // new windows in the group need the geometry too
     }
@@ -1361,6 +1437,7 @@ void DockLayoutItem::syncDelegateProperties(ManagedDelegate &entry, int activeIn
     const QString appId = readRole(QByteArrayLiteral("AppId"), QString()).toString();
     setPropertyIfChanged(entry.item, "appId", appId);
     setPropertyIfChanged(entry.item, "appName", readRole(QByteArrayLiteral("AppName"), QString()).toString());
+    setPropertyIfChanged(entry.item, "genericName", readRole(QByteArrayLiteral("GenericName"), QString()).toString());
     setPropertyIfChanged(entry.item, "appPid", readRole(QByteArrayLiteral("AppPid"), 0).toInt());
     const QUrl launcherUrl = readRole(QByteArrayLiteral("LauncherUrlWithoutIcon"), QUrl()).toUrl();
     setPropertyIfChanged(entry.item, "launcherUrl", launcherUrl);
