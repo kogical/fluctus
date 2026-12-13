@@ -64,6 +64,56 @@ Item {
     /// How strongly lighting follows the pointer (light swing + spot).
     property real pointerLight: recipe.pointerLight
 
+    // ---- Animated optical effects (single-pass in optics.wgsl) ------------
+    /// Orbit a specular sheen strictly around the rounded-rect bezel (0% idle CPU when false).
+    property bool shimmerActive: false
+    property int shimmerDuration: 2400
+    property color shimmerColor: Qt.rgba(0.95, 0.98, 1.0, 0.95)
+
+    /// Single-pass optical ripple wave refracting the live backdrop with Cauchy dispersion.
+    property real rippleStrength: 22.0
+    property int rippleDuration: 2500
+    property point rippleOrigin: Qt.point(0.5, 0.5)
+    property color rippleColor: Qt.rgba(0.55, 0.98, 0.78, 0.22)
+    readonly property bool ripplePlaying: rippleAnim.running
+
+    property real _shimmerStrength: shimmerActive ? 1.0 : 0.0
+    property real _shimmerPhase: 0.0
+    property real _rippleProgress: 0.0
+
+    Behavior on _shimmerStrength {
+        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+    }
+
+    NumberAnimation on _shimmerPhase {
+        running: root._shimmerStrength > 0.001 && root.visible
+        from: 0.0
+        to: Math.PI * 2.0
+        duration: root.shimmerDuration
+        loops: Animation.Infinite
+        onStopped: root._shimmerPhase = 0.0
+    }
+
+    NumberAnimation {
+        id: rippleAnim
+        target: root
+        property: "_rippleProgress"
+        from: 0.002
+        to: 1.0
+        duration: root.rippleDuration
+        easing.type: Easing.OutCubic
+        onFinished: root._rippleProgress = 0.0
+    }
+
+    function triggerRipple(originPoint) {
+        if (originPoint !== undefined) {
+            rippleOrigin = originPoint;
+        }
+        rippleAnim.stop();
+        _rippleProgress = 0.002;
+        rippleAnim.start();
+    }
+
     // ---- Borders ----------------------------------------------------------
     property color innerBorderColor: recipe.innerBorderColor
     property color outerBorderColor: recipe.outerBorderColor
@@ -183,6 +233,13 @@ Item {
         property point pointerPos: root.pointer
         property real pointerStrength: root.pointerStrength
         property real pointerLight: root.pointerLight
+        property real shimmerStrength: root._shimmerStrength
+        property real shimmerPhase: root._shimmerPhase
+        property vector4d shimmerTint: root.v4(root.shimmerColor)
+        property real rippleProgress: root._rippleProgress
+        property real rippleStrength: root.rippleStrength
+        property point rippleOrigin: root.rippleOrigin
+        property vector4d rippleTint: root.v4(root.rippleColor)
         property var source: !root.hasBackdrop ? dummySource
             : (blurredBackdrop.blurEnabled ? blurredBackdrop : backdropSource)
 

@@ -11,7 +11,8 @@ use core::ffi::{c_char, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::core::{
-    expand_for_iterations, kawase_for_strength, strength_for_frost, LgKawaseStep, LgMaterial,
+    expand_for_iterations, kawase_for_strength, strength_for_frost, LgEffectsState, LgKawaseStep,
+    LgMaterial,
 };
 #[cfg(feature = "gl")]
 use crate::core::{LgRenderParams, LgStatus};
@@ -37,6 +38,45 @@ pub type LgGlProcAddr = Option<unsafe extern "C" fn(name: *const c_char, user_da
 #[unsafe(no_mangle)]
 pub extern "C" fn lg_material_default() -> LgMaterial {
     LgMaterial::default()
+}
+
+/// Returns the default inactive optical effects state (zero shimmer, zero ripple).
+#[unsafe(no_mangle)]
+pub extern "C" fn lg_effects_default() -> LgEffectsState {
+    LgEffectsState::default()
+}
+
+/// Steps the orbiting bezel shimmer state; returns non-zero while another frame is needed.
+///
+/// # Safety
+/// `effects` must be null or point to a valid, mutable `LgEffectsState`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lg_effects_step_shimmer(
+    effects: *mut LgEffectsState,
+    active: u8,
+    dt_seconds: f32,
+    period_seconds: f32,
+) -> u8 {
+    if effects.is_null() {
+        return 0;
+    }
+    u8::from(unsafe { (*effects).step_shimmer(active != 0, dt_seconds, period_seconds) })
+}
+
+/// Steps an active refraction ripple; returns non-zero while another frame is needed.
+///
+/// # Safety
+/// `effects` must be null or point to a valid, mutable `LgEffectsState`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lg_effects_step_ripple(
+    effects: *mut LgEffectsState,
+    dt_seconds: f32,
+    duration_seconds: f32,
+) -> u8 {
+    if effects.is_null() {
+        return 0;
+    }
+    u8::from(unsafe { (*effects).step_ripple(dt_seconds, duration_seconds) })
 }
 
 /// Returns the ultra-clear Crystal preset material parameters.

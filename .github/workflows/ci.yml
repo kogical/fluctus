@@ -91,8 +91,8 @@ jobs:
           mkdir -p /var/cache/pacman/pkg
           pacman -Syu --noconfirm --needed \
             just cmake ninja ccache lld clang rust \
-            extra-cmake-modules qt6-base qt6-declarative qt6-shadertools \
-            kconfig kcoreaddons kguiaddons ki18n kwindowsystem kglobalaccel kservice kio kcmutils \
+            extra-cmake-modules qt6-base qt6-declarative qt6-imageformats qt6-shadertools qt6-svg \
+            karchive kconfig kcoreaddons kguiaddons ki18n kwindowsystem kglobalaccel kservice kio kcmutils \
             libplasma plasma-workspace kwin kdecoration vulkan-headers
 
       - name: Zero ccache stats
@@ -111,6 +111,8 @@ jobs:
           name: fluctus-plugins-linux-x86_64
           path: |
             build/release/bin/plasma/applets/com.kogical.fluctus.dock.so
+            build/release/bin/plasma/applets/com.kogical.fluctus.battery.so
+            build/release/bin/plasma/applets/com.kogical.fluctus.updater.so
             build/release/bin/fluctusglass.so
             build/release/bin/kwin_fluctusglass_config.so
           retention-days: 14

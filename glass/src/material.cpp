@@ -170,6 +170,14 @@ QVariantMap Material::toVariantMap() const {
         {QString(p::kPointerLight), pointerLight},
         {QString(p::kPointerBulge), pointerBulge},
         {QString(p::kPointerRadius), pointerRadius},
+        {QString(p::kShimmerActive), shimmerActive},
+        {QString(p::kShimmerDuration), shimmerDurationMs},
+        {QString(p::kShimmerColor), shimmerColor.name(QColor::HexArgb)},
+        {QString(p::kRippleSeq), rippleSeq},
+        {QString(p::kRippleDuration), rippleDurationMs},
+        {QString(p::kRippleOriginX), rippleOriginX},
+        {QString(p::kRippleOriginY), rippleOriginY},
+        {QString(p::kRippleColor), rippleColor.name(QColor::HexArgb)},
     };
 }
 
@@ -221,6 +229,34 @@ Material Material::fromVariantMap(const QVariantMap &map, const Material &base) 
     readReal(map, p::kPointerLight, m.pointerLight, 0.0, 1.0);
     readReal(map, p::kPointerBulge, m.pointerBulge, 0.0, 64.0);
     readReal(map, p::kPointerRadius, m.pointerRadius, 1.0, 1024.0);
+    if (const auto sh = map.constFind(QString(p::kShimmerActive)); sh != map.cend()) {
+        m.shimmerActive = sh->toBool();
+    }
+    if (const auto sd = map.constFind(QString(p::kShimmerDuration)); sd != map.cend()) {
+        bool ok = false;
+        const int v = sd->toInt(&ok);
+        if (ok) {
+            m.shimmerDurationMs = std::clamp(v, 300, 30'000);
+        }
+    }
+    readColor(map, p::kShimmerColor, m.shimmerColor);
+    if (const auto seq = map.constFind(QString(p::kRippleSeq)); seq != map.cend()) {
+        bool ok = false;
+        const int v = seq->toInt(&ok);
+        if (ok && v >= 0) {
+            m.rippleSeq = v;
+        }
+    }
+    if (const auto rd = map.constFind(QString(p::kRippleDuration)); rd != map.cend()) {
+        bool ok = false;
+        const int v = rd->toInt(&ok);
+        if (ok) {
+            m.rippleDurationMs = std::clamp(v, 300, 15'000);
+        }
+    }
+    readReal(map, p::kRippleOriginX, m.rippleOriginX, 0.0, 1.0);
+    readReal(map, p::kRippleOriginY, m.rippleOriginY, 0.0, 1.0);
+    readColor(map, p::kRippleColor, m.rippleColor);
     readShapes(map, m.shapes);
     return m;
 }

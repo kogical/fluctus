@@ -18,6 +18,9 @@ Item {
     property string glassProfile: '{"preset":"global"}'
     property real radius: 20
     property string windowType: "desktop"
+    property bool externalPointer: false
+    property point pointerPos: Qt.point(width / 2, height / 2)
+    property bool pointerHovered: false
 
     readonly property bool liquidRequested: material === 0 && Plasmoid.glassEffectState === 2
     readonly property bool liquidShown: liquidRequested && liquidLoader.status === Loader.Ready
@@ -33,6 +36,9 @@ Item {
             item.glassProfile = Qt.binding(() => surface.glassProfile);
             item.radius = Qt.binding(() => surface.radius);
             item.windowType = Qt.binding(() => surface.windowType);
+            item.externalPointer = Qt.binding(() => surface.externalPointer);
+            item.pointerPos = Qt.binding(() => surface.pointerPos);
+            item.pointerHovered = Qt.binding(() => surface.pointerHovered);
         }
     }
 

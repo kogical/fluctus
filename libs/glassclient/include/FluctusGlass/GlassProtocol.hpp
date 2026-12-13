@@ -112,6 +112,15 @@ inline constexpr QLatin1StringView kShadowOffsetY{"shadowOffsetY"}; // double, p
 inline constexpr QLatin1StringView kPointerLight{"pointerLight"}; // double 0..1, light swing + spot
 inline constexpr QLatin1StringView kPointerBulge{"pointerBulge"}; // double, px of lens bulge under the cursor
 inline constexpr QLatin1StringView kPointerRadius{"pointerRadius"}; // double, px radius of the bulge
+// Animated optical effects (single-pass in crates/liquidglass)
+inline constexpr QLatin1StringView kShimmerActive{"shimmerActive"};     // bool: orbit specular rim sheen
+inline constexpr QLatin1StringView kShimmerDuration{"shimmerDuration"}; // int, ms per full 360deg orbit (default 2400)
+inline constexpr QLatin1StringView kShimmerColor{"shimmerColor"};       // string #AARRGGBB
+inline constexpr QLatin1StringView kRippleSeq{"rippleSeq"};             // int: increment to trigger one-shot ripple
+inline constexpr QLatin1StringView kRippleDuration{"rippleDuration"};   // int, ms for full wave expansion (default 2500)
+inline constexpr QLatin1StringView kRippleOriginX{"rippleOriginX"};     // double 0..1 normalized X
+inline constexpr QLatin1StringView kRippleOriginY{"rippleOriginY"};     // double 0..1 normalized Y
+inline constexpr QLatin1StringView kRippleColor{"rippleColor"};         // string #AARRGGBB
 } // namespace param
 
 } // namespace fluctus::glass::protocol

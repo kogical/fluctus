@@ -1,0 +1,61 @@
+{
+  "id": "cat",
+  "name": "Neko",
+  "author": "Fluctus",
+  "version": "1.0",
+  "description": "An emotionally manipulative little cat who thrives on fresh packages.",
+  "pixelArt": false,
+  "sprites": {
+    "updating": "sprites/updating.svg",
+    "celebrating": "sprites/celebrating.svg",
+    "happy": "sprites/happy.svg",
+    "curious": "sprites/curious.svg",
+    "bored": "sprites/bored.svg",
+    "sad": "sprites/sad.svg",
+    "dramatic": "sprites/dramatic.svg"
+  },
+  "headlines": {
+    "updating": [
+      "Updating system.",
+      "Updating system..",
+      "Updating system..."
+    ],
+    "reboot": [
+      "Reboot waiting"
+    ]
+  },
+  "quips": {
+    "updating": [
+      "Nom nom... fresh packages!",
+      "Crunch crunch... installing shiny bits."
+    ],
+    "celebrating": [
+      "Purrfect! Everything is fresh and shiny!",
+      "Best human ever! *happy purring*"
+    ],
+    "happy": [
+      "All fed and up to date. *purr*",
+      "Cozy and current. Good human."
+    ],
+    "curious": [
+      "Meow? A few fresh updates just showed up.",
+      "Psst... smells like new releases."
+    ],
+    "bored": [
+      "*stares at empty update bowl*",
+      "Not saying you forgot me, but those packages aren't getting fresher."
+    ],
+    "sad": [
+      "My bowl has been empty for days... please run paru.",
+      "*tiny sad meow* Your packages are getting stale."
+    ],
+    "dramatic": [
+      "I am literally wasting away from outdated packages!!",
+      "SO MANY UPDATES. Feed me before I dramatically flop over!"
+    ],
+    "reboot": [
+      "Fresh treats are in! A quick nap (restart) will wake them up.",
+      "All shiny and fed — just need a little reboot to purr at full speed."
+    ]
+  }
+}

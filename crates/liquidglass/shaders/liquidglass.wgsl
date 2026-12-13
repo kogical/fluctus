@@ -26,6 +26,10 @@ struct GlassUniforms {
     pointer_b: vec4<f32>,      // (pointer_bulge, pointer_radius, opacity, use_blur)
     misc: vec4<f32>,           // (blur_offset, y_bottom_up, premult_out, _pad)
     white_ref: vec4<f32>,      // (white.r, white.g, white.b, _pad)
+    shimmer_params: vec4<f32>, // (shimmer_strength, shimmer_phase, _pad, _pad)
+    shimmer_tint: vec4<f32>,   // straight-alpha RGBA
+    ripple_params: vec4<f32>,  // (ripple_progress, ripple_strength, origin_x, origin_y)
+    ripple_tint: vec4<f32>,    // straight-alpha RGBA
 };
 
 @group(0) @binding(0) var<uniform> u: GlassUniforms;
@@ -115,6 +119,13 @@ fn unpack_params() -> LgParams {
     lg.pointer_bulge = u.pointer_b.x;
     lg.pointer_radius = u.pointer_b.y;
     lg.white = u.white_ref.xyz;
+    lg.shimmer_strength = u.shimmer_params.x;
+    lg.shimmer_phase = u.shimmer_params.y;
+    lg.shimmer_tint = u.shimmer_tint;
+    lg.ripple_progress = u.ripple_params.x;
+    lg.ripple_strength = u.ripple_params.y;
+    lg.ripple_origin = u.ripple_params.zw;
+    lg.ripple_tint = u.ripple_tint;
     return lg;
 }
 
