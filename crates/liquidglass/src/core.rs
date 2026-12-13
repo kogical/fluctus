@@ -315,6 +315,97 @@ impl LgPointerState {
     }
 }
 
+/// Per-shape optical effect state (orbiting bezel shimmer + single-pass refraction ripple).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LgEffectsState {
+    /// Orbiting specular bezel sheen strength `0..1` (`0` = off, zero shader work).
+    pub shimmer_strength: f32,
+    /// Orbiting specular angle in radians `0..2pi`.
+    pub shimmer_phase: f32,
+    /// Straight-alpha RGBA tint for the bezel shimmer.
+    pub shimmer_tint: LgColor,
+    /// Eased ripple expansion progress `0..1` (`0` or `>=1` = inactive, zero shader work).
+    pub ripple_progress: f32,
+    /// Peak radial refraction displacement of the ripple wave in logical px.
+    pub ripple_strength: f32,
+    /// Normalized `0..1` wave origin X inside the shape rect.
+    pub ripple_origin_x: f32,
+    /// Normalized `0..1` wave origin Y inside the shape rect.
+    pub ripple_origin_y: f32,
+    /// Straight-alpha RGBA specular tint for the ripple crest.
+    pub ripple_tint: LgColor,
+}
+
+impl Default for LgEffectsState {
+    fn default() -> Self {
+        Self {
+            shimmer_strength: 0.0,
+            shimmer_phase: 0.0,
+            shimmer_tint: LgColor::new(0.95, 0.98, 1.0, 0.95),
+            ripple_progress: 0.0,
+            ripple_strength: 20.0,
+            ripple_origin_x: 0.5,
+            ripple_origin_y: 0.5,
+            ripple_tint: LgColor::new(0.55, 0.98, 0.78, 0.22),
+        }
+    }
+}
+
+impl LgEffectsState {
+    /// Default orbiting bezel shimmer rotation period in seconds.
+    pub const DEFAULT_SHIMMER_PERIOD_S: f32 = 2.4;
+    /// Default optical refraction ripple duration in seconds (slow, smooth liquid swell).
+    pub const DEFAULT_RIPPLE_DURATION_S: f32 = 2.5;
+
+    /// Advances the orbiting bezel shimmer smoothly toward `active` (0% idle CPU once settled off).
+    /// Returns `true` if another frame is needed.
+    pub fn step_shimmer(&mut self, active: bool, dt_seconds: f32, period_seconds: f32) -> bool {
+        let dt = dt_seconds.clamp(0.0, 0.1);
+        let target = if active { 1.0 } else { 0.0 };
+        let fade_step = dt / 0.24;
+        if (self.shimmer_strength - target).abs() <= 1e-5 {
+            self.shimmer_strength = target;
+        } else if self.shimmer_strength < target {
+            self.shimmer_strength = (self.shimmer_strength + fade_step).min(target);
+        } else {
+            self.shimmer_strength = (self.shimmer_strength - fade_step).max(target);
+        }
+        if self.shimmer_strength > 1e-5 {
+            let tau = core::f32::consts::TAU;
+            self.shimmer_phase = (self.shimmer_phase + tau * (dt / period_seconds.max(0.1))) % tau;
+            true
+        } else {
+            self.shimmer_phase = 0.0;
+            false
+        }
+    }
+
+    /// Starts a new one-shot ripple expanding from normalized `(origin_x, origin_y)`.
+    pub fn trigger_ripple(&mut self, origin_x: f32, origin_y: f32) {
+        self.ripple_origin_x = origin_x.clamp(0.0, 1.0);
+        self.ripple_origin_y = origin_y.clamp(0.0, 1.0);
+        self.ripple_progress = 0.002;
+    }
+
+    /// Advances an active ripple by `dt_seconds` over `duration_seconds` (returns `false` at rest).
+    pub fn step_ripple(&mut self, dt_seconds: f32, duration_seconds: f32) -> bool {
+        if self.ripple_progress <= 0.001 || self.ripple_progress >= 1.0 {
+            self.ripple_progress = 0.0;
+            return false;
+        }
+        let dt = dt_seconds.clamp(0.0, 0.1);
+        let next = self.ripple_progress + dt / duration_seconds.max(0.1);
+        if next >= 1.0 {
+            self.ripple_progress = 0.0;
+            false
+        } else {
+            self.ripple_progress = next;
+            true
+        }
+    }
+}
+
 /// One rounded-rect glass shape to render in capture-local device pixels.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -331,6 +422,8 @@ pub struct LgShape {
     pub material: LgMaterial,
     /// Interactive pointer state (shape-local device px).
     pub pointer: LgPointerState,
+    /// Animated optical effects (orbiting bezel shimmer & refraction ripple).
+    pub effects: LgEffectsState,
 }
 
 /// Borrowed host backdrop texture descriptor (zero-copy).
@@ -578,6 +671,10 @@ pub struct GlassUniforms {
     pub pointer_b: [f32; 4],
     pub misc: [f32; 4],
     pub white_ref: [f32; 4],
+    pub shimmer_params: [f32; 4],
+    pub shimmer_tint: [f32; 4],
+    pub ripple_params: [f32; 4],
+    pub ripple_tint: [f32; 4],
 }
 
 impl GlassUniforms {
@@ -678,6 +775,20 @@ impl GlassUniforms {
                 0.0,
             ],
             white_ref: [ref_white[0], ref_white[1], ref_white[2], 0.0],
+            shimmer_params: [
+                shape.effects.shimmer_strength.clamp(0.0, 1.0),
+                shape.effects.shimmer_phase,
+                0.0,
+                0.0,
+            ],
+            shimmer_tint: shape.effects.shimmer_tint.to_array(),
+            ripple_params: [
+                shape.effects.ripple_progress.clamp(0.0, 1.0),
+                shape.effects.ripple_strength.max(0.0) * s,
+                shape.effects.ripple_origin_x.clamp(0.0, 1.0),
+                shape.effects.ripple_origin_y.clamp(0.0, 1.0),
+            ],
+            ripple_tint: shape.effects.ripple_tint.to_array(),
         }
     }
 }
@@ -721,8 +832,8 @@ mod tests {
     fn uniform_layout_is_16_byte_aligned() {
         assert_eq!(core::mem::size_of::<KawaseUniforms>(), 16);
         assert_eq!(core::mem::size_of::<GlassUniforms>() % 16, 0);
-        // 1 mat4 (64B) + 17 vec4 (272B) = 336 bytes
-        assert_eq!(core::mem::size_of::<GlassUniforms>(), 336);
+        // 1 mat4 (64B) + 21 vec4 (336B) = 400 bytes
+        assert_eq!(core::mem::size_of::<GlassUniforms>(), 400);
     }
 
     #[test]
@@ -758,5 +869,29 @@ mod tests {
         assert!(p.step_fade(1.0, 0.10, 0.14));
         assert_eq!(p.strength, 1.0);
         assert!(!p.step_fade(1.0, 0.016, 0.14));
+    }
+
+    #[test]
+    fn effects_shimmer_and_ripple_settle_to_zero_idle_work() {
+        let mut fx = LgEffectsState::default();
+        assert!(!fx.step_shimmer(false, 0.016, 2.4));
+        assert!(fx.step_shimmer(true, 0.10, 2.4));
+        assert!(fx.shimmer_strength > 0.0);
+        assert!(fx.shimmer_phase > 0.0);
+        for _ in 0..10 {
+            let _ = fx.step_shimmer(false, 0.05, 2.4);
+        }
+        assert!(!fx.step_shimmer(false, 0.016, 2.4));
+        assert_eq!(fx.shimmer_strength, 0.0);
+
+        assert!(!fx.step_ripple(0.016, 1.2));
+        fx.trigger_ripple(0.5, 0.5);
+        assert!(fx.step_ripple(0.10, 1.0));
+        assert!(fx.ripple_progress > 0.0 && fx.ripple_progress < 1.0);
+        for _ in 0..20 {
+            let _ = fx.step_ripple(0.10, 1.0);
+        }
+        assert!(!fx.step_ripple(0.016, 1.0));
+        assert_eq!(fx.ripple_progress, 0.0);
     }
 }

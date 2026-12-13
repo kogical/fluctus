@@ -96,6 +96,14 @@ struct WindowState {
     QPointF pointer;           ///< window-local logical px
     qreal pointerStrength{0};
     qreal pointerTarget{0};
+
+    // Animated optical effects stepped via crates/liquidglass FFI (0% idle CPU when inactive)
+    LgEffectsState effects{lg_effects_default()};
+    bool shimmerActive{false};
+    float shimmerPeriodSeconds{2.4F};
+    float rippleDurationSeconds{2.5F};
+    int lastRippleSeq{0};
+    bool effectsAnimating{false};
 };
 
 class GlassEffect : public KWin::Effect {

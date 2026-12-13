@@ -65,6 +65,14 @@ class GlassArea : public QQuickItem {
     Q_PROPERTY(qreal pointerLight READ pointerLight WRITE setPointerLight NOTIFY parametersChanged)
     Q_PROPERTY(qreal pointerBulge READ pointerBulge WRITE setPointerBulge NOTIFY parametersChanged)
     Q_PROPERTY(qreal pointerRadius READ pointerRadius WRITE setPointerRadius NOTIFY parametersChanged)
+    /// Orbit a specular sheen along the window's glass bezel (0% idle CPU when false).
+    Q_PROPERTY(bool shimmerActive READ shimmerActive WRITE setShimmerActive NOTIFY parametersChanged)
+    /// Milliseconds per full 360-degree bezel shimmer rotation (default 2400).
+    Q_PROPERTY(int shimmerDuration READ shimmerDuration WRITE setShimmerDuration NOTIFY parametersChanged)
+    /// Milliseconds for a full optical refraction ripple wave (default 2500).
+    Q_PROPERTY(int rippleDuration READ rippleDuration WRITE setRippleDuration NOTIFY parametersChanged)
+    Q_PROPERTY(QColor shimmerColor READ shimmerColor WRITE setShimmerColor NOTIFY parametersChanged)
+    Q_PROPERTY(QColor rippleColor READ rippleColor WRITE setRippleColor NOTIFY parametersChanged)
 
 public:
     explicit GlassArea(QQuickItem *parent = nullptr);
@@ -138,6 +146,18 @@ public:
     void setPointerBulge(qreal value) { setReal(m_params.pointerBulge, value); }
     [[nodiscard]] qreal pointerRadius() const { return m_params.pointerRadius; }
     void setPointerRadius(qreal value) { setReal(m_params.pointerRadius, value); }
+    [[nodiscard]] bool shimmerActive() const { return m_shimmerActive; }
+    void setShimmerActive(bool active);
+    [[nodiscard]] int shimmerDuration() const { return m_shimmerDuration; }
+    void setShimmerDuration(int ms);
+    [[nodiscard]] int rippleDuration() const { return m_rippleDuration; }
+    void setRippleDuration(int ms);
+    [[nodiscard]] QColor shimmerColor() const { return m_shimmerColor; }
+    void setShimmerColor(const QColor &color);
+    [[nodiscard]] QColor rippleColor() const { return m_rippleColor; }
+    void setRippleColor(const QColor &color);
+    /// Triggers a one-shot optical refraction ripple at normalized `(0..1, 0..1)` coordinates.
+    Q_INVOKABLE void triggerRipple(const QPointF &origin = QPointF(0.5, 0.5));
 
 Q_SIGNALS:
     void parametersChanged();
@@ -152,6 +172,7 @@ protected:
 private:
     void applyProfile();
     void pushParameters();
+    void pushEffects();
     void setReal(qreal &field, qreal value);
     void setColor(QColor &field, const QColor &value);
     void updateRegion();
@@ -166,6 +187,13 @@ private:
     QString m_profileJson;
     QRectF m_lastRect;
     bool m_glassEnabled{true};
+    bool m_shimmerActive{false};
+    int m_shimmerDuration{2400};
+    int m_rippleDuration{2500};
+    QColor m_shimmerColor{QColor::fromRgbF(0.95F, 0.98F, 1.0F, 0.95F)};
+    QColor m_rippleColor{QColor::fromRgbF(0.55F, 0.98F, 0.78F, 0.22F)};
+    int m_rippleSeq{0};
+    QPointF m_rippleOrigin{0.5, 0.5};
 };
 
 } // namespace fluctus::glass
