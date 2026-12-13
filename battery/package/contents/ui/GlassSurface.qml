@@ -20,6 +20,10 @@ Item {
     property string glassProfile: '{"preset":"global"}'
     property real radius: 20
     property string windowType: ""
+    property bool externalPointer: false
+    property point pointerPos: Qt.point(width / 2, height / 2)
+    property bool pointerHovered: false
+    property point _internalLastPointer: Qt.point(width / 2, height / 2)
 
     readonly property bool isDesktopSurface: windowType === "desktop"
     readonly property Item wallpaperBackdrop: {
@@ -86,7 +90,14 @@ Item {
 
     HoverHandler {
         id: hoverHandler
-        enabled: surface.glassEnabled && profileModel.pointerEffects && !surface.compositorActive
+        blocking: false
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+        enabled: !surface.externalPointer && surface.glassEnabled && profileModel.pointerEffects && !surface.compositorActive
+        onPointChanged: {
+            if (hovered) {
+                surface._internalLastPointer = point.position;
+            }
+        }
     }
 
     // Compositor-level Fluctus Glass request for floating popups / standalone windows.
@@ -131,12 +142,13 @@ Item {
         sheen: profileModel.mode === "plain" ? 0.02 : profileModel.sheen
         edgeShade: profileModel.mode === "plain" ? 0.0 : profileModel.edgeShade
         bezel: Math.min(profileModel.bezel, Math.min(width, height) * 0.45)
-        pointer: hoverHandler.point.position
-        pointerStrength: (profileModel.pointerEffects && hoverHandler.hovered) ? 1.0 : 0.0
+        pointer: surface.externalPointer ? surface.pointerPos : surface._internalLastPointer
+        pointerStrength: (profileModel.pointerEffects
+            && (surface.externalPointer ? surface.pointerHovered : hoverHandler.hovered)) ? 1.0 : 0.0
 
         Behavior on pointerStrength {
             NumberAnimation {
-                duration: 180
+                duration: 220
                 easing.type: Easing.OutCubic
             }
         }
