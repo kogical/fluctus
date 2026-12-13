@@ -20,6 +20,7 @@ smoothly and looks like it is made of glass, without costing you a single idle C
 | --- | --- | --- |
 | **Fluctus Dock** | A task manager for your panel with macOS-style magnification, bounce, badges, previews and glass backgrounds. | [dock/](dock/README.md) |
 | **Fluctus Battery** | A battery widget for your laptop, phone, earbuds, mice, keyboards and controllers, including multi-cell devices (left/right/case), on Liquid Glass. | [battery/](battery/README.md) |
+| **Fluctus Updater** | An Arch Linux update widget for `pacman`, `paru` and Flatpak, with security tracking and importable mascot packs. | [updater/](updater/README.md) |
 | **Fluctus Glass** | A KWin effect that renders true Liquid Glass (refraction, lensing, dispersion) behind the windows that ask for it, or in place of blur everywhere. | [glass/](glass/README.md) |
 | **Glass client** | A tiny Qt/QML library so *any* app or widget can ask for glass on its own terms. | [libs/glassclient/](libs/glassclient/README.md) |
 | **Kogical.LiquidGlass** | A drop-in Qt Quick glass material, for apps that draw glass themselves. | [libs/liquidglass/](libs/liquidglass/README.md) |
@@ -46,7 +47,8 @@ just install          # builds and installs everything (asks for sudo)
 just glass enable     # turns on Fluctus Glass
 ```
 
-Now right-click your panel → **Add Widgets…** → **Fluctus Dock** or **Fluctus Battery**.
+Now right-click your panel → **Add Widgets…** → **Fluctus Dock**, **Fluctus Battery**
+or **Fluctus Updater**.
 
 `just install` also installs a udev rule so Fluctus Battery can read the battery of USB and
 2.4 GHz receivers from vendors that skip the standard interfaces (see
@@ -55,7 +57,7 @@ Now right-click your panel → **Add Widgets…** → **Fluctus Dock** or **Fluc
 Not sure everything is in place? `just doctor` checks the tools and libraries, prints the
 `pacman`, `apt` or `dnf` command for anything missing, and says what to run next. It also spots
 a Fluctus Glass left behind by a KWin upgrade. No KWin development files? `just install` still
-installs the dock and battery, and tells you why it skipped the glass effect.
+installs the dock, battery and updater, and tells you why it skipped the glass effect.
 
 ## Everyday commands
 
@@ -67,6 +69,8 @@ just uninstall        # remove everything Fluctus installed
 just dock update      # just the dock
 just battery update   # just the battery widget
 just battery preview  # the installed battery widget in its own window
+just updater update   # just the updater widget
+just updater preview  # the installed updater widget in its own window
 just glass nested     # try the glass effect in a throwaway nested KWin
 ```
 
