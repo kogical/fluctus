@@ -172,6 +172,52 @@ typedef struct LgMaterial {
 } LgMaterial;
 
 /**
+ * Per-shape optical effect state (orbiting bezel shimmer + single-pass refraction ripple).
+ */
+typedef struct LgEffectsState {
+  /**
+   * Orbiting specular bezel sheen strength `0..1` (`0` = off, zero shader work).
+   */
+  float shimmer_strength;
+  /**
+   * Orbiting specular angle in radians `0..2pi`.
+   */
+  float shimmer_phase;
+  /**
+   * Straight-alpha RGBA tint for the bezel shimmer.
+   */
+  struct LgColor shimmer_tint;
+  /**
+   * Eased ripple expansion progress `0..1` (`0` or `>=1` = inactive, zero shader work).
+   */
+  float ripple_progress;
+  /**
+   * Peak radial refraction displacement of the ripple wave in logical px.
+   */
+  float ripple_strength;
+  /**
+   * Normalized `0..1` wave origin X inside the shape rect.
+   */
+  float ripple_origin_x;
+  /**
+   * Normalized `0..1` wave origin Y inside the shape rect.
+   */
+  float ripple_origin_y;
+  /**
+   * Straight-alpha RGBA specular tint for the ripple crest.
+   */
+  struct LgColor ripple_tint;
+} LgEffectsState;
+/**
+ * Default orbiting bezel shimmer rotation period in seconds.
+ */
+#define LgEffectsState_DEFAULT_SHIMMER_PERIOD_S 2.4
+/**
+ * Default optical refraction ripple duration in seconds (slow, smooth liquid swell).
+ */
+#define LgEffectsState_DEFAULT_RIPPLE_DURATION_S 2.5
+
+/**
  * C ABI form of [`KawaseStep`]: Dual Kawase iteration count and sample offset.
  */
 typedef struct LgKawaseStep {
@@ -333,6 +379,10 @@ typedef struct LgShape {
    * Interactive pointer state (shape-local device px).
    */
   struct LgPointerState pointer;
+  /**
+   * Animated optical effects (orbiting bezel shimmer & refraction ripple).
+   */
+  struct LgEffectsState effects;
 } LgShape;
 
 /**
@@ -353,6 +403,32 @@ extern "C" {
  * Returns the default Apple-accurate Liquid Glass material parameters.
  */
 struct LgMaterial lg_material_default(void);
+
+/**
+ * Returns the default inactive optical effects state (zero shimmer, zero ripple).
+ */
+struct LgEffectsState lg_effects_default(void);
+
+/**
+ * Steps the orbiting bezel shimmer state; returns non-zero while another frame is needed.
+ *
+ * # Safety
+ * `effects` must be null or point to a valid, mutable `LgEffectsState`.
+ */
+uint8_t lg_effects_step_shimmer(struct LgEffectsState *effects,
+                                uint8_t active,
+                                float dt_seconds,
+                                float period_seconds);
+
+/**
+ * Steps an active refraction ripple; returns non-zero while another frame is needed.
+ *
+ * # Safety
+ * `effects` must be null or point to a valid, mutable `LgEffectsState`.
+ */
+uint8_t lg_effects_step_ripple(struct LgEffectsState *effects,
+                               float dt_seconds,
+                               float duration_seconds);
 
 /**
  * Returns the ultra-clear Crystal preset material parameters.

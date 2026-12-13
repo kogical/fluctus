@@ -809,6 +809,39 @@ void GlassEffect::rebuildShapes(EffectWindow *w, WindowState &state) {
         state.plainRects.clear(); // nothing of ours: leave the window to stock blur
     }
 
+    // Sync shimmer & one-shot ripple requests from the active shapes onto WindowState.
+    bool wantShimmer = false;
+    for (const ResolvedShape &shape : state.shapes) {
+        if (shape.material.shimmerActive) {
+            wantShimmer = true;
+            state.shimmerPeriodSeconds = static_cast<float>(shape.material.shimmerDurationMs) / 1000.0F;
+            state.effects.shimmer_tint = LgColor{
+                .r = static_cast<float>(shape.material.shimmerColor.redF()),
+                .g = static_cast<float>(shape.material.shimmerColor.greenF()),
+                .b = static_cast<float>(shape.material.shimmerColor.blueF()),
+                .a = static_cast<float>(shape.material.shimmerColor.alphaF()),
+            };
+        }
+        if (shape.material.rippleSeq > state.lastRippleSeq) {
+            state.lastRippleSeq = shape.material.rippleSeq;
+            state.rippleDurationSeconds = static_cast<float>(shape.material.rippleDurationMs) / 1000.0F;
+            state.effects.ripple_origin_x = static_cast<float>(shape.material.rippleOriginX);
+            state.effects.ripple_origin_y = static_cast<float>(shape.material.rippleOriginY);
+            state.effects.ripple_tint = LgColor{
+                .r = static_cast<float>(shape.material.rippleColor.redF()),
+                .g = static_cast<float>(shape.material.rippleColor.greenF()),
+                .b = static_cast<float>(shape.material.rippleColor.blueF()),
+                .a = static_cast<float>(shape.material.rippleColor.alphaF()),
+            };
+            state.effects.ripple_progress = 0.002F;
+            state.effectsAnimating = true;
+        }
+    }
+    if (wantShimmer != state.shimmerActive) {
+        state.shimmerActive = wantShimmer;
+        state.effectsAnimating = true;
+    }
+
     // Capture + draw extent, clamped to the window (KWin clamps the item to it anyway).
     QRectF bounds;
     const qreal plainExpand = expandForIterations(kawaseForStrength(m_plainStrength, 1.0).iterations);
@@ -995,6 +1028,7 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data) {
         ? std::chrono::steady_clock::duration::zero()
         : std::min<std::chrono::steady_clock::duration>(now - m_lastFrame, std::chrono::milliseconds(100));
     m_lastFrame = now;
+    const auto dtSeconds = static_cast<float>(std::chrono::duration<double>(elapsed).count());
     const qreal step = std::chrono::duration<qreal>(elapsed) / std::chrono::duration<qreal>(kPointerFade);
     for (auto &[w, state] : m_windows) {
         if (state.pointerStrength < state.pointerTarget) {
@@ -1002,6 +1036,11 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data) {
         } else if (state.pointerStrength > state.pointerTarget) {
             state.pointerStrength = std::max(state.pointerTarget, state.pointerStrength - step);
         }
+        const bool shimmerMore = lg_effects_step_shimmer(
+            &state.effects, state.shimmerActive ? 1U : 0U, dtSeconds, state.shimmerPeriodSeconds) != 0U;
+        const bool rippleMore = lg_effects_step_ripple(
+            &state.effects, dtSeconds, state.rippleDurationSeconds) != 0U;
+        state.effectsAnimating = shimmerMore || rippleMore;
     }
     effects->prePaintScreen(data);
 }
@@ -1106,7 +1145,7 @@ void GlassEffect::backdropChanged(EffectWindow *other, const QRectF &extraArea) 
 void GlassEffect::postPaintScreen() {
     bool animating = false;
     for (auto &[w, state] : m_windows) {
-        if (state.pointerStrength != state.pointerTarget) {
+        if (state.pointerStrength != state.pointerTarget || state.effectsAnimating) {
             animating = true;
             ++m_stats.fade;
             repaintShapes(w, state);
@@ -1504,6 +1543,7 @@ bool GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
                     .y = static_cast<float>(pointer.y()),
                     .strength = static_cast<float>(state.pointerStrength),
                 },
+                .effects = state.effects,
             });
         }
 
