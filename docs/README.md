@@ -25,6 +25,11 @@ deeper material: architecture, math, research notes and the rules that keep thin
 
 Adaptive Liquid Glass battery monitor plasmoid powered by `scintilla` and `Kogical.FluctusGlass`.
 
+## Fluctus Updater: [updater/README.md](../updater/README.md)
+
+Arch Linux update monitor for `pacman`, `paru` and Flatpak, with security tracking and importable
+mascot packs.
+
 ## Fluctus Glass: [glass/docs/](../glass/docs/README.md)
 
 | Document | About |
