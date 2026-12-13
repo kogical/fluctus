@@ -1,0 +1,61 @@
+{
+  "id": "robot",
+  "name": "Bit",
+  "author": "Fluctus",
+  "version": "1.0",
+  "description": "A tiny CRT desk bot whose visor reflects your system's freshness.",
+  "pixelArt": false,
+  "sprites": {
+    "updating": "sprites/updating.svg",
+    "celebrating": "sprites/celebrating.svg",
+    "happy": "sprites/happy.svg",
+    "curious": "sprites/curious.svg",
+    "bored": "sprites/bored.svg",
+    "sad": "sprites/sad.svg",
+    "dramatic": "sprites/dramatic.svg"
+  },
+  "headlines": {
+    "updating": [
+      "Updating system.",
+      "Updating system..",
+      "Updating system..."
+    ],
+    "reboot": [
+      "Reboot waiting"
+    ]
+  },
+  "quips": {
+    "updating": [
+      "SYNCHRONIZING PACKAGES... DO NOT UNPLUG.",
+      "Installing fresh binaries. Beep boop."
+    ],
+    "celebrating": [
+      "ALL SYSTEMS NOMINAL! 10/10 HUMAN MAINTENANCE.",
+      "Firmware happiness level: 100%."
+    ],
+    "happy": [
+      "Zero pending updates. Status: Optimal.",
+      "System fresh. Returning to standby."
+    ],
+    "curious": [
+      "New package hashes detected on mirror.",
+      "Small update batch available for assimilation."
+    ],
+    "bored": [
+      "Reminder: rolling releases work best when rolled.",
+      "Pending queue growing. Awaiting operator input."
+    ],
+    "sad": [
+      "My packages are rusting... please run an upgrade.",
+      "Low freshness warning. Morale module degrading."
+    ],
+    "dramatic": [
+      "CRITICAL STALENESS DETECTED! INITIATING GUILT PROTOCOL!",
+      "KERNEL PANIC (EMOTIONAL). UPDATE IMMEDIATELY!"
+    ],
+    "reboot": [
+      "NEW KERNEL LOADED TO DISK. REBOOT REQUIRED TO INITIALIZE.",
+      "Firmware & core patches staged. Awaiting operator restart."
+    ]
+  }
+}

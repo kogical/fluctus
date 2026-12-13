@@ -6,6 +6,8 @@
 #   libs/liquidglass   Kogical.LiquidGlass Qt Quick material + shared GLSL core    (Apache-2.0)
 #   libs/glassclient   Qt client helper for requesting Fluctus Glass               (Apache-2.0)
 #   dock/              Fluctus Dock, a Plasma 6.8+ task manager applet             (Apache-2.0)
+#   battery/           Fluctus Battery, a Plasma 6.8+ battery applet               (Apache-2.0)
+#   updater/           Fluctus Updater, a Plasma 6.8+ mascot update applet         (Apache-2.0)
 #   glass/             Fluctus Glass, a KWin compositor effect                      (GPL-3.0-or-later)
 #
 # Dependencies are discovered once here and shared by every component. Each component installs
@@ -25,6 +27,7 @@ include(FluctusSettings)
 
 option(FLUCTUS_BUILD_DOCK "Build Fluctus Dock (Plasma applet)" ON)
 option(FLUCTUS_BUILD_BATTERY "Build Fluctus Battery (Plasma applet)" ON)
+option(FLUCTUS_BUILD_UPDATER "Build Fluctus Updater (Plasma applet)" ON)
 option(FLUCTUS_BUILD_GLASS "Build Fluctus Glass (KWin effect; needs KWin development files)" ON)
 option(FLUCTUS_BUILD_GLASS_QML "Build and install the Kogical.FluctusGlass QML module for other apps" ON)
 option(FLUCTUS_BUILD_TESTS "Build unit tests" ON)
@@ -77,6 +80,11 @@ endif()
 if(FLUCTUS_BUILD_BATTERY)
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME battery)
     add_subdirectory(battery)
+endif()
+
+if(FLUCTUS_BUILD_UPDATER)
+    set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME updater)
+    add_subdirectory(updater)
 endif()
 
 if(FLUCTUS_BUILD_GLASS)
