@@ -77,13 +77,17 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/AudioStreamTracker.qml
     package/contents/ui/TaskDelegate.qml
     package/contents/ui/TaskContextMenu.qml
+    package/contents/ui/ThumbnailShimmer.qml
     package/contents/ui/ToolTipDelegate.qml
     package/contents/ui/GroupDialog.qml
+    package/contents/ui/PopupGlassBackdrop.qml
     package/contents/ui/TaskGroupWindows.qml
+    package/contents/ui/TaskToolTipDialog.qml
     package/contents/ui/ConfigAppearance.qml
     package/contents/ui/ConfigPhysics.qml
     package/contents/ui/ConfigAnimations.qml
     package/contents/ui/ConfigBehavior.qml
+    package/contents/ui/ConfigContextMenu.qml
     package/contents/ui/ConfigPresets.qml
     package/contents/ui/ConfigSize.qml
     package/contents/ui/ConfigSlider.qml
@@ -113,6 +117,7 @@ if(ECM_FOUND)
     find_package(KF6Service 6.0 REQUIRED)
     find_package(KF6KIO 6.0 REQUIRED)
     find_package(Plasma 6.0 REQUIRED)
+    find_package(PlasmaActivitiesStats 6.0 REQUIRED)
     find_package(LibTaskManager REQUIRED)
 
     plasma_add_applet(${FLUCTUS_APPLET_ID}
@@ -146,6 +151,7 @@ if(ECM_FOUND)
         Qt6::Quick
         Qt6::DBus
         Plasma::Plasma
+        Plasma::ActivitiesStats
         PW::LibTaskManager
         KF6::CoreAddons
         KF6::ConfigCore
@@ -154,6 +160,7 @@ if(ECM_FOUND)
         KF6::WindowSystem
         KF6::GlobalAccel
         KF6::Service
+        KF6::KIOCore
         KF6::KIOGui
     )
 

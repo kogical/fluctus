@@ -15,6 +15,7 @@ KCM.SimpleKCM {
     property alias cfg_blurStyle: materialCombo.currentIndex
     property alias cfg_blurEnabled: blurCheck.checked
     property alias cfg_glassInteractive: interactiveCheck.checked
+    property alias cfg_popupLiquidGlass: popupLiquidGlassCheck.checked
     property alias cfg_pillColorMode: tintCombo.currentIndex
     property color cfg_pillCustomColor
     property alias cfg_pillOpacity: opacitySlider.value
@@ -518,6 +519,18 @@ KCM.SimpleKCM {
             to: 2
             stepSize: 0.05
             onMoved: page.markCustom()
+        }
+
+        QQC2.CheckBox {
+            id: popupLiquidGlassCheck
+            visible: page.isGlass && page.fluctusGlassActive
+            Kirigami.FormData.label: i18n("Popups:")
+            text: i18n("Use Liquid Glass on hover and group popups")
+        }
+
+        ConfigHint {
+            visible: popupLiquidGlassCheck.visible
+            text: i18n("Turn off to keep Plasma's standard theme frame on hover tooltips and window group popups.")
         }
 
         // ---------------------------------------------------------------------

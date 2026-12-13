@@ -2,10 +2,14 @@
 #include "quick/DockIconItem.hpp"
 #include "quick/DockLayoutItem.hpp"
 
+#include <QMouseEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickWindow>
+#include <QSignalSpy>
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
+#include <QWindow>
 #include <QtTest/QtTest>
 
 using namespace fluctus::quick;
@@ -620,6 +624,114 @@ private Q_SLOTS:
         QCOMPARE(wideOut.size(), QSize(24, 24));
         QCOMPARE(wideOut.constScanLine(0)[12 * 4 + 3], std::uint8_t{0});
         QCOMPARE(wideOut.constScanLine(12)[12 * 4 + 3], std::uint8_t{255});
+    }
+
+    void testPopupMenuOpenTracksPointerAndRelaxesOverPopup() {
+        QQmlEngine engine;
+        QQmlComponent delegateComp(&engine);
+        delegateComp.setData(
+            R"(
+            import QtQuick
+            Item {
+                property int taskIndex: -1
+                property var modelIndex
+                property real slotScale: 1.0
+                property real bounceOffset: 0.0
+            }
+            )",
+            QUrl()
+        );
+        QVERIFY2(delegateComp.isReady(), qPrintable(delegateComp.errorString()));
+
+        QStandardItemModel model;
+        for (int i = 0; i < 3; ++i) {
+            model.appendRow(new QStandardItem(QStringLiteral("App %1").arg(i)));
+        }
+
+        QQuickWindow dockWindow;
+        dockWindow.setGeometry(100, 200, 600, 120);
+
+        auto *layout = new DockLayoutItem(dockWindow.contentItem());
+        layout->setPosition(QPointF(0.0, 0.0));
+        layout->setSize(QSizeF(600.0, 120.0));
+        layout->setEdge(0);
+        layout->setBaseIconSize(48.0);
+        layout->setMaxScale(1.6);
+        layout->setMagnificationEnabled(true);
+        layout->setDelegate(&delegateComp);
+        layout->setModel(&model);
+        layout->setVisible(true);
+        QCoreApplication::processEvents();
+
+        QSignalSpy movedSpy(layout, &DockLayoutItem::popupPointerMoved);
+        layout->setPopupMenuOpen(true);
+        QVERIFY(layout->popupMenuOpen());
+
+        // 1. MouseMove on dockWindow while popup menu is open drives pointer tracking and hover animation.
+        const QPointF dockCenter(300.0, 96.0);
+        QMouseEvent panelMove(
+            QEvent::MouseMove,
+            dockCenter,
+            dockWindow.mapToGlobal(dockCenter),
+            Qt::NoButton,
+            Qt::NoButton,
+            Qt::NoModifier
+        );
+        QCoreApplication::sendEvent(&dockWindow, &panelMove);
+        QCOMPARE(movedSpy.count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(layout->hoverAlpha() > 0.1, 1000);
+
+        // 2. MouseMove inside a Qt::Popup menu window keeps dock amplification engaged.
+        QWindow popupWin;
+        popupWin.setFlags(Qt::Popup);
+        popupWin.setGeometry(250, 50, 180, 140);
+        const QPointF insidePopup(40.0, 40.0);
+        QMouseEvent popupInsideMove(
+            QEvent::MouseMove,
+            insidePopup,
+            popupWin.mapToGlobal(insidePopup),
+            Qt::NoButton,
+            Qt::NoButton,
+            Qt::NoModifier
+        );
+        QCoreApplication::sendEvent(&popupWin, &popupInsideMove);
+        QTest::qWait(80);
+        QVERIFY(layout->hoverAlpha() > 0.1);
+
+        // 2b. MouseMove redirected to the Qt::Popup window outside both menu and dock relaxes hover.
+        const QPointF farOutsideGlobal(-500.0, -500.0);
+        QMouseEvent popupFarOutsideMove(
+            QEvent::MouseMove,
+            popupWin.mapFromGlobal(farOutsideGlobal),
+            farOutsideGlobal,
+            Qt::NoButton,
+            Qt::NoButton,
+            Qt::NoModifier
+        );
+        QCoreApplication::sendEvent(&popupWin, &popupFarOutsideMove);
+        QTRY_VERIFY_WITH_TIMEOUT(layout->hoverAlpha() < 0.05, 1500);
+
+        // 3. MouseMove redirected to the Qt::Popup window with globalPos over the dock re-engages hover.
+        const QPointF globalOnDock = dockWindow.mapToGlobal(dockCenter);
+        const QPointF outsidePopupLocal = popupWin.mapFromGlobal(globalOnDock);
+        QMouseEvent popupRedirectedMove(
+            QEvent::MouseMove,
+            outsidePopupLocal,
+            globalOnDock,
+            Qt::NoButton,
+            Qt::NoButton,
+            Qt::NoModifier
+        );
+        QCoreApplication::sendEvent(&popupWin, &popupRedirectedMove);
+        QCOMPARE(movedSpy.count(), 2);
+        QTRY_VERIFY_WITH_TIMEOUT(layout->hoverAlpha() > 0.1, 1000);
+
+        // 4. Closing popupMenuOpen removes the app event filter so subsequent events are ignored.
+        layout->setPopupMenuOpen(false);
+        QVERIFY(!layout->popupMenuOpen());
+        const qsizetype countBefore = movedSpy.count();
+        QCoreApplication::sendEvent(&dockWindow, &panelMove);
+        QCOMPARE(movedSpy.count(), countBefore);
     }
 };
 

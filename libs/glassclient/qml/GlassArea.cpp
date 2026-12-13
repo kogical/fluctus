@@ -190,6 +190,12 @@ void GlassArea::itemChange(ItemChange change, const ItemChangeData &value) {
     if (change == ItemSceneChange) {
         attachWindow(value.window); // NOLINT(cppcoreguidelines-pro-type-union-access)
     } else if (change == ItemVisibleHasChanged) {
+        if (!value.boolValue && m_rippleSeq > 0) { // NOLINT(cppcoreguidelines-pro-type-union-access)
+            // Clear completed/pending ripple sequence when hiding a popup window so a fresh
+            // compositor window created on the next open does not replay the old ripple.
+            m_rippleSeq = 0;
+            pushEffects();
+        }
         m_request.setEnabled(m_glassEnabled && value.boolValue); // NOLINT(cppcoreguidelines-pro-type-union-access)
     }
     QQuickItem::itemChange(change, value);
