@@ -1,0 +1,37 @@
+<RCC>
+    <qresource prefix="/fluctus/updater/packs">
+        <file alias="cat/pack.json">cat/pack.json</file>
+        <file alias="cat/sprites/updating.svg">cat/sprites/updating.svg</file>
+        <file alias="cat/sprites/celebrating.svg">cat/sprites/celebrating.svg</file>
+        <file alias="cat/sprites/happy.svg">cat/sprites/happy.svg</file>
+        <file alias="cat/sprites/curious.svg">cat/sprites/curious.svg</file>
+        <file alias="cat/sprites/bored.svg">cat/sprites/bored.svg</file>
+        <file alias="cat/sprites/sad.svg">cat/sprites/sad.svg</file>
+        <file alias="cat/sprites/dramatic.svg">cat/sprites/dramatic.svg</file>
+
+        <file alias="edek/pack.json">edek/pack.json</file>
+        <file alias="edek/sprites/updating.webp">edek/sprites/updating.webp</file>
+        <file alias="edek/sprites/celebrating.webp">edek/sprites/celebrating.webp</file>
+        <file alias="edek/sprites/happy.webp">edek/sprites/happy.webp</file>
+        <file alias="edek/sprites/curious.webp">edek/sprites/curious.webp</file>
+        <file alias="edek/sprites/bored.webp">edek/sprites/bored.webp</file>
+        <file alias="edek/sprites/sad.webp">edek/sprites/sad.webp</file>
+        <file alias="edek/sprites/dramatic.webp">edek/sprites/dramatic.webp</file>
+        <file alias="edek/sprites/reboot.webp">edek/sprites/reboot.webp</file>
+
+        <file alias="robot/pack.json">robot/pack.json</file>
+        <file alias="robot/sprites/updating.svg">robot/sprites/updating.svg</file>
+        <file alias="robot/sprites/celebrating.svg">robot/sprites/celebrating.svg</file>
+        <file alias="robot/sprites/happy.svg">robot/sprites/happy.svg</file>
+        <file alias="robot/sprites/curious.svg">robot/sprites/curious.svg</file>
+        <file alias="robot/sprites/bored.svg">robot/sprites/bored.svg</file>
+        <file alias="robot/sprites/sad.svg">robot/sprites/sad.svg</file>
+        <file alias="robot/sprites/dramatic.svg">robot/sprites/dramatic.svg</file>
+
+        <file alias="minimal/pack.json">minimal/pack.json</file>
+        <file alias="minimal/sprites/updating.svg">minimal/sprites/updating.svg</file>
+        <file alias="minimal/sprites/happy.svg">minimal/sprites/happy.svg</file>
+        <file alias="minimal/sprites/bored.svg">minimal/sprites/bored.svg</file>
+        <file alias="minimal/sprites/dramatic.svg">minimal/sprites/dramatic.svg</file>
+    </qresource>
+</RCC>

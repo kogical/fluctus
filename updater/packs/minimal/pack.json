@@ -1,0 +1,34 @@
+{
+  "id": "minimal",
+  "name": "Minimal",
+  "author": "Fluctus",
+  "version": "1.0",
+  "description": "Clean geometric status badge for distraction-free panels.",
+  "pixelArt": false,
+  "sprites": {
+    "updating": "sprites/updating.svg",
+    "happy": "sprites/happy.svg",
+    "bored": "sprites/bored.svg",
+    "dramatic": "sprites/dramatic.svg"
+  },
+  "headlines": {
+    "updating": [
+      "Updating system.",
+      "Updating system..",
+      "Updating system..."
+    ],
+    "reboot": [
+      "Reboot waiting"
+    ]
+  },
+  "quips": {
+    "updating": ["Updating packages..."],
+    "celebrating": ["System freshly updated."],
+    "happy": ["System is up to date."],
+    "curious": ["Updates available."],
+    "bored": ["Updates have been waiting."],
+    "sad": ["System is getting stale."],
+    "dramatic": ["Urgent updates pending."],
+    "reboot": ["Restart when convenient to apply core updates."]
+  }
+}
