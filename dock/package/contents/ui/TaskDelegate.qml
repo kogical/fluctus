@@ -14,6 +14,7 @@ Item {
     property var modelIndex
     property string displayTitle: ""
     property string appName: ""
+    property string genericName: ""
     property int appPid: 0
     property var decorationIcon
     property bool isActive: false
@@ -34,6 +35,7 @@ Item {
     property bool isFullScreenable: true
     property bool isOnAllVirtualDesktops: false
     property var virtualDesktops: []
+    property var activities: []
     property var winIdList: []
     property bool isGroupParent: false
     property int childCount: 0
@@ -50,8 +52,11 @@ Item {
     property var tasksModelRef
     property var dockLayoutRef
     property var contextMenuRef
+    property var tooltipDialogRef
     property var groupDialogRef
     property var audioTrackerRef
+    property var mprisModelRef
+    property int mprisRevision: 0
     property bool showIndexBadge: false
     property bool minimizeActiveOnClick: true
     property bool enableMipmap: false
@@ -199,50 +204,16 @@ Item {
         && delegateRoot.rootRef.activeInteractiveTooltipOwner
         && delegateRoot.rootRef.activeInteractiveTooltipOwner !== delegateRoot)
 
-    Timer {
-        id: tooltipShowTimer
-        interval: Math.max(0, delegateRoot.popupShowDelayMs)
-        repeat: false
-        onTriggered: {
-            if (mouseArea.containsMouse
-                    && delegateRoot.showTooltips
-                    && !delegateRoot.isGroupedTask
-                    && !mouseArea.isDragging
-                    && !delegateRoot.tooltipBlockedByDiagonalMove
-                    && !delegateRoot.dockToolTipShown()) {
-                toolTipArea.showToolTip();
-            }
-        }
-    }
-
-    function dockToolTipShown() {
-        return Boolean(delegateRoot.rootRef && delegateRoot.rootRef.dockToolTipShown);
-    }
-
-    // Plasma's ToolTipArea owns showing and the icon-to-icon hand-off: while the shared tooltip
-    // is open, entering another icon moves and resizes that same window (the morph animation).
-    // So `active` must never be gated on our own delay; this timer only shows the first tooltip
-    // sooner than Plasma's global delay (plasmarc [PlasmaToolTips] Delay, 700 ms by default).
-    function scheduleToolTipShow() {
-        if (!delegateRoot.showTooltips || delegateRoot.isGroupedTask
-                || mouseArea.isDragging || delegateRoot.tooltipBlockedByDiagonalMove
-                || delegateRoot.dockToolTipShown()) {
-            tooltipShowTimer.stop();
-            return;
-        }
-        if (delegateRoot.popupShowDelayMs <= 0) {
-            tooltipShowTimer.stop();
-            toolTipArea.showToolTip();
-        } else {
-            tooltipShowTimer.restart();
-        }
-    }
-
     onTooltipBlockedByDiagonalMoveChanged: {
         if (!tooltipBlockedByDiagonalMove && mouseArea.containsMouse) {
+            const anyPopupOpen = Boolean((delegateRoot.groupDialogRef && delegateRoot.groupDialogRef.visible)
+                || (delegateRoot.tooltipDialogRef && delegateRoot.tooltipDialogRef.visible));
             if (delegateRoot.isGroupedTask && delegateRoot.groupDialogRef) {
                 if (delegateRoot.showTooltips && !mouseArea.isDragging) {
-                    delegateRoot.groupDialogRef.scheduleHoverOpen(delegateRoot);
+                    if (delegateRoot.tooltipDialogRef && delegateRoot.tooltipDialogRef.visible) {
+                        delegateRoot.tooltipDialogRef.closePopup();
+                    }
+                    delegateRoot.groupDialogRef.scheduleHoverOpen(delegateRoot, anyPopupOpen);
                 }
             } else {
                 if (delegateRoot.groupDialogRef
@@ -250,15 +221,19 @@ Item {
                         && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
                     delegateRoot.groupDialogRef.closePopup();
                 }
-                scheduleToolTipShow();
+                if (delegateRoot.showTooltips && !mouseArea.isDragging && delegateRoot.tooltipDialogRef) {
+                    delegateRoot.tooltipDialogRef.scheduleHoverOpen(delegateRoot, anyPopupOpen);
+                }
             }
         }
     }
 
     Component.onDestruction: {
-        tooltipShowTimer.stop();
         if (delegateRoot.groupDialogRef) {
             delegateRoot.groupDialogRef.notifyOwnerDestroyed(delegateRoot);
+        }
+        if (delegateRoot.tooltipDialogRef) {
+            delegateRoot.tooltipDialogRef.notifyOwnerDestroyed(delegateRoot);
         }
         if (delegateRoot.rootRef && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
             delegateRoot.rootRef.activeInteractiveTooltipOwner = null;
@@ -266,61 +241,10 @@ Item {
         }
     }
 
-    // Native Plasma tooltip with PipeWire live window preview + MPRIS controls
-    // Grouped tasks (childCount > 1) use GroupDialog directly for both hover and click so
-    // there is never a window swap/flash between hover and click.
-    PlasmaCore.ToolTipArea {
-        id: toolTipArea
+    // Hover & click interaction area; single-app tooltips use TaskToolTipDialog (with Fluctus
+    // Liquid Glass support), while grouped tasks (childCount > 1) use GroupDialog directly.
+    Item {
         anchors.fill: parent
-        active: delegateRoot.showTooltips
-            && !delegateRoot.isGroupedTask
-            && !mouseArea.isDragging
-            && !delegateRoot.tooltipBlockedByDiagonalMove
-        interactive: delegateRoot.isWindow || delegateRoot.isGroupParent
-        location: Plasmoid.location
-        onToolTipVisibleChanged: function(toolTipVisible) {
-            if (!delegateRoot.rootRef) {
-                return;
-            }
-            // Every area that has shown the shared tooltip reports its visibility.
-            delegateRoot.rootRef.dockToolTipShown = Boolean(toolTipVisible);
-            if (toolTipVisible && toolTipArea.interactive) {
-                delegateRoot.rootRef.beginInteractiveTooltip(
-                    delegateRoot,
-                    toolTipContent.implicitWidth,
-                    toolTipContent.implicitHeight
-                );
-            } else if (!toolTipVisible && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
-                delegateRoot.rootRef.activeInteractiveTooltipOwner = null;
-                delegateRoot.rootRef.clearTooltipSwitchLock();
-            }
-        }
-        mainItem: ToolTipDelegate {
-            id: toolTipContent
-            onImplicitWidthChanged: {
-                if (delegateRoot.rootRef && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
-                    delegateRoot.rootRef.activeTooltipWidth = implicitWidth;
-                }
-            }
-            onImplicitHeightChanged: {
-                if (delegateRoot.rootRef && delegateRoot.rootRef.activeInteractiveTooltipOwner === delegateRoot) {
-                    delegateRoot.rootRef.activeTooltipHeight = implicitHeight;
-                }
-            }
-            tasksModelRef: delegateRoot.tasksModelRef
-            modelIndex: delegateRoot.modelIndex
-            taskIndex: delegateRoot.taskIndex
-            displayTitle: delegateRoot.displayTitle
-            appName: delegateRoot.appName
-            decorationIcon: delegateRoot.decorationIcon
-            isWindow: delegateRoot.isWindow
-            isGroupParent: delegateRoot.isGroupParent
-            childCount: delegateRoot.childCount
-            winIdList: delegateRoot.winIdList
-            appId: delegateRoot.appId
-            showPreview: delegateRoot.showWindowPreviews
-            highlightWindows: delegateRoot.highlightWindows
-        }
 
         MouseArea {
             id: mouseArea
@@ -364,23 +288,31 @@ Item {
 
             onContainsMouseChanged: {
                 if (containsMouse) {
+                    const anyPopupOpen = Boolean((delegateRoot.groupDialogRef && delegateRoot.groupDialogRef.visible)
+                        || (delegateRoot.tooltipDialogRef && delegateRoot.tooltipDialogRef.visible));
                     if (delegateRoot.isGroupedTask && delegateRoot.groupDialogRef) {
                         const alreadyOwner = delegateRoot.groupDialogRef.visible
                             && delegateRoot.groupDialogRef.ownerDelegate === delegateRoot;
                         if (alreadyOwner || (delegateRoot.showTooltips && !isDragging && !delegateRoot.tooltipBlockedByDiagonalMove)) {
-                            delegateRoot.groupDialogRef.scheduleHoverOpen(delegateRoot);
+                            if (delegateRoot.tooltipDialogRef && delegateRoot.tooltipDialogRef.visible) {
+                                delegateRoot.tooltipDialogRef.closePopup();
+                            }
+                            delegateRoot.groupDialogRef.scheduleHoverOpen(delegateRoot, anyPopupOpen);
                         }
-                    } else {
-                        if (!delegateRoot.tooltipBlockedByDiagonalMove
-                                && delegateRoot.groupDialogRef
+                    } else if (!delegateRoot.tooltipBlockedByDiagonalMove) {
+                        if (delegateRoot.groupDialogRef
                                 && delegateRoot.groupDialogRef.visible
                                 && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
                             delegateRoot.groupDialogRef.closePopup();
                         }
-                        delegateRoot.scheduleToolTipShow();
+                        if (delegateRoot.showTooltips && !isDragging && delegateRoot.tooltipDialogRef) {
+                            delegateRoot.tooltipDialogRef.scheduleHoverOpen(delegateRoot, anyPopupOpen);
+                        }
                     }
                 } else {
-                    tooltipShowTimer.stop();
+                    if (delegateRoot.tooltipDialogRef) {
+                        delegateRoot.tooltipDialogRef.notifyOwnerExited(delegateRoot);
+                    }
                     if (delegateRoot.groupDialogRef) {
                         delegateRoot.groupDialogRef.notifyOwnerExited(delegateRoot);
                     }
@@ -399,6 +331,9 @@ Item {
                     if (delegateRoot.groupDialogRef) {
                         delegateRoot.groupDialogRef.closePopup();
                     }
+                    if (delegateRoot.tooltipDialogRef) {
+                        delegateRoot.tooltipDialogRef.closePopup();
+                    }
                     if (delegateRoot.contextMenuRef) {
                         delegateRoot.contextMenuRef.openForDelegate(delegateRoot);
                     }
@@ -413,8 +348,9 @@ Item {
                 const dy = mouse.y - pressPos.y;
                 if (!isDragging && Math.hypot(dx, dy) >= Qt.styleHints.startDragDistance) {
                     isDragging = true;
-                    tooltipShowTimer.stop();
-                    toolTipArea.hideToolTip();
+                    if (delegateRoot.tooltipDialogRef) {
+                        delegateRoot.tooltipDialogRef.closePopup();
+                    }
                     if (delegateRoot.groupDialogRef && delegateRoot.groupDialogRef.ownerDelegate === delegateRoot) {
                         delegateRoot.groupDialogRef.closePopup();
                     }
@@ -489,10 +425,16 @@ Item {
                     return;
                 }
                 if (mouse.button === Qt.MiddleButton) {
+                    if (delegateRoot.tooltipDialogRef) {
+                        delegateRoot.tooltipDialogRef.closePopup();
+                    }
                     delegateRoot.tasksModelRef.requestNewInstance(idx);
                     return;
                 }
                 if (delegateRoot.isGroupedTask && delegateRoot.groupDialogRef) {
+                    if (delegateRoot.tooltipDialogRef) {
+                        delegateRoot.tooltipDialogRef.closePopup();
+                    }
                     delegateRoot.groupDialogRef.handleIconClick(delegateRoot);
                     return;
                 }

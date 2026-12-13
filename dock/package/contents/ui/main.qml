@@ -5,6 +5,7 @@ import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
+import org.kde.plasma.private.mpris as Mpris
 import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
@@ -44,6 +45,7 @@ PlasmoidItem {
     // (preferred, renders just the dock) or kwin-effects-glass. Without one the dock uses Frosted.
     readonly property bool liquidGlassAvailable: Plasmoid.glassEffectState === 2
     readonly property bool fluctusGlass: liquidGlassAvailable && Plasmoid.glassProvider === "fluctusglass"
+    readonly property bool popupLiquidGlassEnabled: isCustomGlassPill && fluctusGlass && Plasmoid.configuration.popupLiquidGlass
     readonly property int effectiveMaterial: (blurStyle === 1 || blurStyle === 5) && !liquidGlassAvailable ? 0 : blurStyle
     readonly property bool effectiveReducedMotion: Plasmoid.configuration.useSystemAnimationSettings
         ? Boolean(Plasmoid.systemReducedMotion)
@@ -58,6 +60,8 @@ PlasmoidItem {
         : (1.0 / effectiveAnimationSpeed)
 
     property int smartLauncherRevision: 0
+    property int mprisRevision: 0
+    property var popupGlassParameters: ({})
     property int activeDropIndex: -1
     property int externalHoverIndex: -1
     // Safe-triangle grace zone (Linear-style) for interactive preview tooltips:
@@ -67,8 +71,12 @@ PlasmoidItem {
     property real activeTooltipWidth: 0
     property real activeTooltipHeight: 0
     property bool tooltipSwitchLocked: false
-    // Shared Plasma tooltip window is open (reported by TaskDelegate's ToolTipArea).
+    // Shared Plasma tooltip window is open (reported by TaskToolTipDialog).
     property bool dockToolTipShown: false
+    property bool dockHovered: false
+    property bool pointerInPopupBridge: false
+    readonly property bool anyHoverPopupHovered: Boolean(Plasmoid
+        && (Plasmoid.tooltipPopupHovered || Plasmoid.popupWindowHovered))
     property point lastPointer: Qt.point(0, 0)
     property bool hasSafeTriangleApex: false
     property point safeTriangleApex: Qt.point(0, 0)
@@ -111,29 +119,36 @@ PlasmoidItem {
         // Include Plasma's dialog frame margins (~16px) around ToolTipDelegate.
         const halfW = Math.max(owner.width * 0.5, (activeTooltipWidth + 16) * 0.5);
         const halfH = Math.max(owner.height * 0.5, (activeTooltipHeight + 16) * 0.5);
-        const pad = 4;
-        let a = safeTriangleApex;
+        const a = safeTriangleApex;
         let b;
         let c;
         switch (dockEdge) {
         case 1: // Top edge -> popup is below container
-            a = Qt.point(a.x, a.y - pad);
+            if (pt.y <= a.y) {
+                return false;
+            }
             b = Qt.point(center.x - halfW, containerItem.height);
             c = Qt.point(center.x + halfW, containerItem.height);
             break;
         case 2: // Left edge -> popup is to the right of container
-            a = Qt.point(a.x - pad, a.y);
+            if (pt.x <= a.x) {
+                return false;
+            }
             b = Qt.point(containerItem.width, center.y - halfH);
             c = Qt.point(containerItem.width, center.y + halfH);
             break;
         case 3: // Right edge -> popup is to the left of container
-            a = Qt.point(a.x + pad, a.y);
+            if (pt.x >= a.x) {
+                return false;
+            }
             b = Qt.point(0, center.y - halfH);
             c = Qt.point(0, center.y + halfH);
             break;
         case 0: // Bottom edge -> popup is above container
         default:
-            a = Qt.point(a.x, a.y + pad);
+            if (pt.y >= a.y) {
+                return false;
+            }
             b = Qt.point(center.x - halfW, 0);
             c = Qt.point(center.x + halfW, 0);
             break;
@@ -141,11 +156,82 @@ PlasmoidItem {
         return _pointInTriangle(pt, a, b, c);
     }
 
+    function _activePopupOwner() {
+        if (taskToolTipDialog.visible && taskToolTipDialog.ownerDelegate) {
+            return taskToolTipDialog.ownerDelegate;
+        }
+        if (groupDialog.visible && groupDialog.ownerDelegate) {
+            return groupDialog.ownerDelegate;
+        }
+        return null;
+    }
+
+    function _activePopupHalfExtent() {
+        if (taskToolTipDialog.visible) {
+            return (isVertical
+                ? Math.max(taskToolTipDialog.height, 80)
+                : Math.max(taskToolTipDialog.width, 152)) * 0.5;
+        }
+        if (groupDialog.visible) {
+            return (isVertical
+                ? Math.max(groupDialog.height, 120)
+                : Math.max(groupDialog.width, 200)) * 0.5;
+        }
+        return 0;
+    }
+
+    // Returns true when the pointer is resting/moving inside either:
+    //  1) the dock headroom strip directly between the active popup owner icon and its popup, or
+    //  2) the dock pill / icon-gap strip between icons
+    // so moving arbitrarily slowly between icons or between the dock and popup never hides it.
+    function _pointInPopupBridge(pt, containerItem, pillRect) {
+        const owner = _activePopupOwner();
+        if (!owner || !containerItem) {
+            return false;
+        }
+        const topLeft = owner.mapToItem(containerItem, 0, 0);
+        const bottomRight = owner.mapToItem(containerItem, owner.width, owner.height);
+        const ownerMinX = Math.min(topLeft.x, bottomRight.x);
+        const ownerMaxX = Math.max(topLeft.x, bottomRight.x);
+        const ownerMinY = Math.min(topLeft.y, bottomRight.y);
+        const ownerMaxY = Math.max(topLeft.y, bottomRight.y);
+
+        if (pillRect && pillRect.width > 0 && pillRect.height > 0) {
+            const minX = isVertical ? Math.min(ownerMinX, pillRect.x) : pillRect.x;
+            const maxX = isVertical ? Math.max(ownerMaxX, pillRect.x + pillRect.width) : (pillRect.x + pillRect.width);
+            const minY = isVertical ? pillRect.y : Math.min(ownerMinY, pillRect.y);
+            const maxY = isVertical ? (pillRect.y + pillRect.height) : Math.max(ownerMaxY, pillRect.y + pillRect.height);
+            if (pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY) {
+                return true;
+            }
+        }
+
+        const centerX = (ownerMinX + ownerMaxX) * 0.5;
+        const centerY = (ownerMinY + ownerMaxY) * 0.5;
+        const halfSpan = Math.max(
+            (isVertical ? (ownerMaxY - ownerMinY) : (ownerMaxX - ownerMinX)) * 0.5,
+            _activePopupHalfExtent()
+        ) + 8;
+
+        switch (dockEdge) {
+        case 1: // Top edge -> headroom bridge is below the owner icon
+            return pt.y >= ownerMaxY - 4 && Math.abs(pt.x - centerX) <= halfSpan;
+        case 2: // Left edge -> headroom bridge is right of the owner icon
+            return pt.x >= ownerMaxX - 4 && Math.abs(pt.y - centerY) <= halfSpan;
+        case 3: // Right edge -> headroom bridge is left of the owner icon
+            return pt.x <= ownerMinX + 4 && Math.abs(pt.y - centerY) <= halfSpan;
+        case 0: // Bottom edge -> headroom bridge is above the owner icon
+        default:
+            return pt.y <= ownerMinY + 4 && Math.abs(pt.x - centerX) <= halfSpan;
+        }
+    }
+
     // If the pointer stops moving inside the safe triangle (e.g. intentionally resting on a
-    // neighbor icon), release the lock after a brief idle pause.
+    // neighbor icon), release the lock quickly — well before leaveDismissMs expires — so
+    // the hover session switches cleanly instead of closing.
     Timer {
         id: tooltipIdleTimer
-        interval: 300
+        interval: 160
         repeat: false
         onTriggered: root.clearTooltipSwitchLock()
     }
@@ -206,12 +292,23 @@ PlasmoidItem {
         }
     }
 
+    Mpris.Mpris2Model {
+        id: mprisModel
+        onRowsInserted: root.mprisRevision += 1
+        onRowsRemoved: root.mprisRevision += 1
+        onModelReset: root.mprisRevision += 1
+    }
+
     TaskContextMenu {
         id: contextMenu
         tasksModelRef: tasksModel
         virtualDesktopInfoRef: virtualDesktopInfo
         activityInfoRef: activityInfo
         audioTrackerRef: audioTrackerLoader.item
+        mprisModelRef: mprisModel
+        sectionOrder: Plasmoid.configuration.contextMenuSectionOrder
+        disabledSections: Plasmoid.configuration.contextMenuDisabledSections
+        showSectionHeaders: Plasmoid.configuration.contextMenuShowSectionHeaders
     }
 
     GroupDialog {
@@ -221,6 +318,24 @@ PlasmoidItem {
         durationFactor: root.effectiveDurationFactor
         hoverOpenDelayMs: Math.max(0, Number(Plasmoid.configuration.groupPopupShowDelayMs ?? 250))
         leaveDismissMs: Math.max(50, Number(Plasmoid.configuration.groupPopupHideDelayMs ?? 280))
+        slideDurationMs: Math.max(0, Number(Plasmoid.configuration.popupSlideDurationMs ?? 160))
+    }
+
+    TaskToolTipDialog {
+        id: taskToolTipDialog
+        rootRef: root
+        tasksModelRef: tasksModel
+        mprisModelRef: mprisModel
+        groupDialogRef: groupDialog
+        mprisRevision: root.mprisRevision
+        durationFactor: root.effectiveDurationFactor
+        showWindowPreviews: Plasmoid.configuration.showWindowPreviews
+        highlightWindows: Plasmoid.configuration.highlightWindows
+        hoverOpenDelayMs: Math.max(0, Number(Plasmoid.configuration.groupPopupShowDelayMs ?? 250))
+        leaveDismissMs: Math.max(50, Number(Plasmoid.configuration.groupPopupHideDelayMs ?? 280))
+        slideDurationMs: Math.max(0, Number(Plasmoid.configuration.popupSlideDurationMs ?? 160))
+        morphEnabled: Boolean(Plasmoid.configuration.popupMorphEnabled ?? true)
+        morphDurationMs: Math.max(0, Number(Plasmoid.configuration.popupMorphDurationMs ?? 220))
     }
 
     function activateTaskAtIndex(index) {
@@ -293,6 +408,11 @@ PlasmoidItem {
             property: "dockCrossExtent"
             value: root.isVertical ? container.width : container.height
         }
+        Binding {
+            target: root
+            property: "popupGlassParameters"
+            value: dockSurface.glassParameters
+        }
         Component.onCompleted: Plasmoid.setPanelWindow(container.Window.window)
         Window.onWindowChanged: Plasmoid.setPanelWindow(container.Window.window)
 
@@ -307,6 +427,63 @@ PlasmoidItem {
             target: root
             function onInEditModeChanged() {
                 dockLayout.reapplyBlur();
+            }
+        }
+        Connections {
+            target: contextMenu
+            function onIsOpenChanged() {
+                if (!contextMenu.isOpen && !dockHover.hovered && !root.anyHoverPopupHovered) {
+                    dockLayout.clearPointer();
+                }
+            }
+        }
+        Connections {
+            target: root
+            function onAnyHoverPopupHoveredChanged() {
+                if (root.anyHoverPopupHovered) {
+                    pointerRelaxTimer.stop();
+                } else if (!dockHover.hovered && !contextMenu.isOpen) {
+                    pointerRelaxTimer.restart();
+                }
+            }
+        }
+        Connections {
+            target: taskToolTipDialog
+            function onVisibleChanged() {
+                if (!taskToolTipDialog.visible) {
+                    if (!groupDialog.visible) {
+                        root.pointerInPopupBridge = false;
+                    }
+                    if (!dockHover.hovered && !root.anyHoverPopupHovered && !contextMenu.isOpen) {
+                        dockLayout.clearPointer();
+                    }
+                }
+            }
+        }
+        Connections {
+            target: groupDialog
+            function onVisibleChanged() {
+                if (!groupDialog.visible) {
+                    if (!taskToolTipDialog.visible) {
+                        root.pointerInPopupBridge = false;
+                    }
+                    if (!dockHover.hovered && !root.anyHoverPopupHovered && !contextMenu.isOpen) {
+                        dockLayout.clearPointer();
+                    }
+                }
+            }
+        }
+
+        // Brief grace timer when leaving the dock while a hover popup is open so moving from
+        // the dock into the popup (where Leave precedes Enter by a tick) never drops magnification.
+        Timer {
+            id: pointerRelaxTimer
+            interval: 120
+            repeat: false
+            onTriggered: {
+                if (!dockHover.hovered && !root.anyHoverPopupHovered && !contextMenu.isOpen) {
+                    dockLayout.clearPointer();
+                }
             }
         }
 
@@ -378,6 +555,12 @@ PlasmoidItem {
             pillPaddingCross: root.backgroundMode === 0 ? 0 : Plasmoid.configuration.pillPaddingCross
             topMargin: Plasmoid.configuration.topMargin
             editModeFrozen: root.inEditMode
+            popupMenuOpen: contextMenu.isOpen
+
+            onPopupPointerMoved: function(x, y) {
+                container.lastPointer = Qt.point(x, y);
+                root.lastPointer = Qt.point(x, y);
+            }
 
             onHasAttentionTaskChanged: {
                 if (Plasmoid.configuration.unhideOnAttention) {
@@ -392,8 +575,11 @@ PlasmoidItem {
                 tasksModelRef: tasksModel
                 dockLayoutRef: dockLayout
                 contextMenuRef: contextMenu
+                tooltipDialogRef: taskToolTipDialog
                 groupDialogRef: groupDialog
                 audioTrackerRef: audioTrackerLoader.item
+                mprisModelRef: mprisModel
+                mprisRevision: root.mprisRevision
                 showIndexBadge: Plasmoid.metaKeyPressed && Plasmoid.configuration.showShortcutBadgesOnMeta
                 minimizeActiveOnClick: Plasmoid.configuration.minimizeActiveTaskOnClick
                 enableMipmap: (Plasmoid.configuration.maxZoomPanelRatio / Math.max(0.25, Plasmoid.configuration.panelIconRatio)) > 1.8
@@ -445,6 +631,9 @@ PlasmoidItem {
             onPointChanged: {
                 if (hovered) {
                     const curr = point.position;
+                    const prev = root.lastPointer;
+                    const dx = curr.x - prev.x;
+                    const dy = curr.y - prev.y;
                     const owner = root.activeInteractiveTooltipOwner;
                     if (owner) {
                         const local = container.mapToItem(owner, curr.x, curr.y);
@@ -455,27 +644,63 @@ PlasmoidItem {
                             root.hasSafeTriangleApex = true;
                             root.tooltipSwitchLocked = false;
                             tooltipIdleTimer.stop();
-                        } else if (root._pointInTooltipSafeTriangle(curr, container)) {
-                            root.tooltipSwitchLocked = true;
-                            tooltipIdleTimer.restart();
-                        } else if (root.tooltipSwitchLocked) {
-                            root.clearTooltipSwitchLock();
+                        } else {
+                            // Only hold the safe-triangle lock while moving toward the popup edge;
+                            // sweeping horizontally/vertically along the dock switches icons immediately.
+                            let movingTowardPopup = false;
+                            switch (root.dockEdge) {
+                            case 1: // Top -> popup is below
+                                movingTowardPopup = dy > 0.5 && Math.abs(dy) >= Math.abs(dx) * 0.45;
+                                break;
+                            case 2: // Left -> popup is right
+                                movingTowardPopup = dx > 0.5 && Math.abs(dx) >= Math.abs(dy) * 0.45;
+                                break;
+                            case 3: // Right -> popup is left
+                                movingTowardPopup = dx < -0.5 && Math.abs(dx) >= Math.abs(dy) * 0.45;
+                                break;
+                            case 0: // Bottom -> popup is above
+                            default:
+                                movingTowardPopup = dy < -0.5 && Math.abs(dy) >= Math.abs(dx) * 0.45;
+                                break;
+                            }
+                            if (movingTowardPopup && root._pointInTooltipSafeTriangle(curr, container)) {
+                                root.tooltipSwitchLocked = true;
+                                tooltipIdleTimer.restart();
+                            } else if (root.tooltipSwitchLocked) {
+                                root.clearTooltipSwitchLock();
+                            }
                         }
                     }
+                    root.pointerInPopupBridge = root._pointInPopupBridge(curr, container, dockLayout.pillRect);
                     dockLayout.updatePointer(curr.x, curr.y);
                     container.lastPointer = curr;
                     root.lastPointer = curr;
                 }
             }
             onHoveredChanged: {
+                root.dockHovered = hovered;
                 if (!hovered) {
-                    dockLayout.clearPointer();
+                    root.pointerInPopupBridge = false;
                     if (groupDialog.visible) {
                         groupDialog.notifyDockExited();
                     }
+                    if (taskToolTipDialog.visible) {
+                        taskToolTipDialog.notifyDockExited();
+                    }
+                    // Keep dock amplification engaged while hovering a context menu, tooltip,
+                    // or group popup (or during the brief crossing from dock into popup).
+                    if (contextMenu.isOpen || root.anyHoverPopupHovered) {
+                        pointerRelaxTimer.stop();
+                    } else if (taskToolTipDialog.visible || groupDialog.visible) {
+                        pointerRelaxTimer.restart();
+                    } else {
+                        dockLayout.clearPointer();
+                    }
                 } else {
+                    pointerRelaxTimer.stop();
                     container.lastPointer = point.position;
                     root.lastPointer = point.position;
+                    root.pointerInPopupBridge = root._pointInPopupBridge(point.position, container, dockLayout.pillRect);
                     dockLayout.updatePointer(point.position.x, point.position.y);
                 }
             }

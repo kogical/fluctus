@@ -12,8 +12,10 @@
 #include <KModifierKeyInfo>
 #include <KSharedConfig>
 #include <KWindowEffects>
+#include <QAction>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -157,6 +159,7 @@ void FluctusApplet::init() {
             }
         });
     refreshSystemAnimationSettings();
+    refreshDualGpuState();
     refreshStockBlurRedundant();
     // Our effect owns a D-Bus name while loaded: react to it instantly.
     m_fluctusGlassWatcher = std::make_unique<QDBusServiceWatcher>(
@@ -536,14 +539,41 @@ void FluctusApplet::setPopupSlideAnimation(int dockEdge, bool animated) {
     applyPopupSlideAnimation();
 }
 
+void FluctusApplet::setTooltipPopupWindow(QObject *window) {
+    if (m_tooltipPopupWindow == window) {
+        return;
+    }
+    if (m_tooltipPopupWindow) {
+        m_tooltipPopupWindow->removeEventFilter(this);
+    }
+    m_tooltipPopupWindow = window;
+    if (m_tooltipPopupWindow) {
+        m_tooltipPopupWindow->installEventFilter(this);
+    }
+    if (m_tooltipPopupHovered) {
+        m_tooltipPopupHovered = false;
+        Q_EMIT tooltipPopupHoveredChanged();
+    }
+}
+
+void FluctusApplet::setTooltipPopupSlideAnimation(int dockEdge, bool animated) {
+    m_tooltipPopupSlideEdge = dockEdge;
+    m_tooltipPopupSlideAnimated = animated;
+    applySlideAnimationForWindow(m_tooltipPopupWindow.data(), m_tooltipPopupSlideEdge, m_tooltipPopupSlideAnimated);
+}
+
 void FluctusApplet::applyPopupSlideAnimation() {
-    auto *win = qobject_cast<QWindow *>(m_popupWindow.data());
+    applySlideAnimationForWindow(m_popupWindow.data(), m_popupSlideEdge, m_popupSlideAnimated);
+}
+
+void FluctusApplet::applySlideAnimationForWindow(QObject *windowObj, int dockEdge, bool animated) {
+    auto *win = qobject_cast<QWindow *>(windowObj);
     if (!win || !win->handle()) {
         return;
     }
     KWindowEffects::SlideFromLocation loc = KWindowEffects::NoEdge;
-    if (m_popupSlideAnimated) {
-        switch (m_popupSlideEdge) {
+    if (animated) {
+        switch (dockEdge) {
         case 1:
             loc = KWindowEffects::TopEdge;
             break;
@@ -563,32 +593,63 @@ void FluctusApplet::applyPopupSlideAnimation() {
 }
 
 bool FluctusApplet::eventFilter(QObject *watched, QEvent *event) {
-    if (watched && watched == m_popupWindow) {
+    const bool isGroupPopup = watched && watched == m_popupWindow;
+    const bool isTooltipPopup = watched && watched == m_tooltipPopupWindow;
+    if (isGroupPopup || isTooltipPopup) {
+        const int slideEdge = isGroupPopup ? m_popupSlideEdge : m_tooltipPopupSlideEdge;
+        const bool slideAnimated = isGroupPopup ? m_popupSlideAnimated : m_tooltipPopupSlideAnimated;
+        bool &hoveredFlag = isGroupPopup ? m_popupWindowHovered : m_tooltipPopupHovered;
+
         switch (event->type()) {
         case QEvent::PlatformSurface: {
             const auto *pse = dynamic_cast<const QPlatformSurfaceEvent *>(event);
             if (pse && pse->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
-                applyPopupSlideAnimation();
+                applySlideAnimationForWindow(watched, slideEdge, slideAnimated);
             }
             break;
         }
+        case QEvent::Show: {
+            applySlideAnimationForWindow(watched, slideEdge, slideAnimated);
+            // PlasmaQuick::Dialog::showEvent() may set its own slide hint after our filter runs;
+            // re-assert our setting right after showEvent completes.
+            QPointer<QObject> target(watched);
+            QTimer::singleShot(0, this, [this, target, isGroupPopup]() {
+                if (!target) {
+                    return;
+                }
+                applySlideAnimationForWindow(
+                    target.data(),
+                    isGroupPopup ? m_popupSlideEdge : m_tooltipPopupSlideEdge,
+                    isGroupPopup ? m_popupSlideAnimated : m_tooltipPopupSlideAnimated
+                );
+            });
+            break;
+        }
         case QEvent::Expose: {
-            if (auto *win = qobject_cast<QWindow *>(m_popupWindow.data()); win && win->isExposed()) {
-                applyPopupSlideAnimation();
+            if (auto *win = qobject_cast<QWindow *>(watched); win && win->isExposed()) {
+                applySlideAnimationForWindow(watched, slideEdge, slideAnimated);
             }
             break;
         }
         case QEvent::Enter:
-            if (!m_popupWindowHovered) {
-                m_popupWindowHovered = true;
-                Q_EMIT popupWindowHoveredChanged();
+            if (!hoveredFlag) {
+                hoveredFlag = true;
+                if (isGroupPopup) {
+                    Q_EMIT popupWindowHoveredChanged();
+                } else {
+                    Q_EMIT tooltipPopupHoveredChanged();
+                }
             }
             break;
         case QEvent::Leave:
         case QEvent::Hide:
-            if (m_popupWindowHovered) {
-                m_popupWindowHovered = false;
-                Q_EMIT popupWindowHoveredChanged();
+            if (hoveredFlag) {
+                hoveredFlag = false;
+                if (isGroupPopup) {
+                    Q_EMIT popupWindowHoveredChanged();
+                } else {
+                    Q_EMIT tooltipPopupHoveredChanged();
+                }
             }
             break;
         default:
@@ -604,6 +665,103 @@ QVariantList FluctusApplet::jumpListActions(const QUrl &launcherUrl) const {
 
 bool FluctusApplet::triggerJumpListAction(const QUrl &launcherUrl, const QString &actionName) const {
     return TaskBackend::triggerJumpListAction(launcherUrl, actionName);
+}
+
+QVariantList FluctusApplet::recentDocumentActions(const QUrl &launcherUrl) const {
+    return TaskBackend::recentDocumentActions(launcherUrl);
+}
+
+bool FluctusApplet::openRecentDocument(const QUrl &launcherUrl, const QUrl &documentUrl) const {
+    return TaskBackend::openRecentDocument(launcherUrl, documentUrl);
+}
+
+bool FluctusApplet::forgetRecentDocuments(const QUrl &launcherUrl) const {
+    return TaskBackend::forgetRecentDocuments(launcherUrl);
+}
+
+void FluctusApplet::refreshDualGpuState() {
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QStringLiteral("net.hadess.SwitcherooControl"),
+        QStringLiteral("/net/hadess/SwitcherooControl"),
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("GetAll")
+    );
+    message << QStringLiteral("net.hadess.SwitcherooControl");
+
+    auto *watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::systemBus().asyncCall(message),
+        this
+    );
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
+        const QDBusPendingReply<QVariantMap> reply = *call;
+        call->deleteLater();
+        if (!reply.isValid()) {
+            return;
+        }
+        const QVariantMap props = reply.value();
+        const bool dualGpu = props.value(QStringLiteral("HasDualGpu")).toBool();
+        QStringList envPairs;
+        if (dualGpu) {
+            const QVariant gpusVar = props.value(QStringLiteral("GPUs"));
+            if (gpusVar.canConvert<QDBusArgument>()) {
+                const auto arg = gpusVar.value<QDBusArgument>();
+                arg.beginArray();
+                while (!arg.atEnd()) {
+                    QVariantMap gpu;
+                    arg >> gpu;
+                    if (!gpu.value(QStringLiteral("Default"), false).toBool()) {
+                        envPairs = gpu.value(QStringLiteral("Environment")).toStringList();
+                        break;
+                    }
+                }
+                arg.endArray();
+            }
+        }
+        m_discreteGpuEnv = envPairs;
+        if (m_hasDualGpu != dualGpu) {
+            m_hasDualGpu = dualGpu;
+            Q_EMIT hasDualGpuChanged();
+        }
+    });
+}
+
+bool FluctusApplet::canLaunchOnDiscreteGpu(const QUrl &launcherUrl) const {
+    return m_hasDualGpu && TaskBackend::canLaunchOnDiscreteGpu(launcherUrl);
+}
+
+bool FluctusApplet::launchOnDiscreteGpu(const QUrl &launcherUrl) const {
+    if (!m_hasDualGpu) {
+        return false;
+    }
+    return TaskBackend::launchOnDiscreteGpu(launcherUrl, m_discreteGpuEnv);
+}
+
+bool FluctusApplet::canConfigureApplet() const {
+    const QAction *act = internalAction(QStringLiteral("configure"));
+    return act && act->isEnabled() && act->isVisible();
+}
+
+void FluctusApplet::openConfigureDialog() const {
+    if (QAction *act = internalAction(QStringLiteral("configure")); act && act->isEnabled()) {
+        act->trigger();
+    }
+}
+
+bool FluctusApplet::canConfigurePanel() const {
+    if (!m_panelContainment) {
+        return false;
+    }
+    const QAction *act = m_panelContainment->internalAction(QStringLiteral("configure"));
+    return act && act->isEnabled() && act->isVisible();
+}
+
+void FluctusApplet::togglePanelEditMode() const {
+    if (!m_panelContainment) {
+        return;
+    }
+    if (QAction *act = m_panelContainment->internalAction(QStringLiteral("configure")); act && act->isEnabled()) {
+        act->trigger();
+    }
 }
 
 K_PLUGIN_CLASS_WITH_JSON(FluctusApplet, "../../package/metadata.json")

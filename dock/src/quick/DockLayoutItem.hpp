@@ -48,6 +48,9 @@ class DockLayoutItem : public QQuickItem {
     Q_PROPERTY(bool reducedMotion READ reducedMotion WRITE setReducedMotion NOTIFY configChanged)
     Q_PROPERTY(bool magnificationEnabled READ magnificationEnabled WRITE setMagnificationEnabled NOTIFY configChanged)
     Q_PROPERTY(bool editModeFrozen READ editModeFrozen WRITE setEditModeFrozen NOTIFY configChanged)
+    /// True while a native popup menu (e.g. task context menu) is open so DockLayoutItem can
+    /// continue tracking pointer motion across the dock while Qt's popup grab blocks HoverHandler.
+    Q_PROPERTY(bool popupMenuOpen READ popupMenuOpen WRITE setPopupMenuOpen NOTIFY popupMenuOpenChanged)
     Q_PROPERTY(bool autoScaleToPanel READ autoScaleToPanel WRITE setAutoScaleToPanel NOTIFY configChanged)
     Q_PROPERTY(qreal panelIconRatio READ panelIconRatio WRITE setPanelIconRatio NOTIFY configChanged)
     Q_PROPERTY(qreal maxZoomPanelRatio READ maxZoomPanelRatio WRITE setMaxZoomPanelRatio NOTIFY configChanged)
@@ -133,6 +136,9 @@ public:
     [[nodiscard]] bool editModeFrozen() const noexcept { return m_config.editModeFrozen; }
     void setEditModeFrozen(bool frozen);
 
+    [[nodiscard]] bool popupMenuOpen() const noexcept { return m_popupMenuOpen; }
+    void setPopupMenuOpen(bool open);
+
     [[nodiscard]] bool autoScaleToPanel() const noexcept { return m_config.autoScaleToPanel; }
     void setAutoScaleToPanel(bool enabled);
 
@@ -214,8 +220,11 @@ Q_SIGNALS:
     void hoverAlphaChanged();
     void countChanged();
     void hasAttentionTaskChanged();
+    void popupMenuOpenChanged();
+    void popupPointerMoved(qreal x, qreal y);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void componentComplete() override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
     void itemChange(ItemChange change, const ItemChangeData &value) override;
@@ -309,6 +318,8 @@ private:
     QRegion m_blurMask;
     qreal m_pillCornerRadius{16.0};
     bool m_hasAttentionTask{false};
+    bool m_popupMenuOpen{false};
+    bool m_appEventFilterInstalled{false};
     bool m_suppressNextLayoutReorder{false};
     double m_lastDelegateLogicalSize{0.0};
 

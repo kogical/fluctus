@@ -58,12 +58,16 @@ class FluctusApplet final : public Plasma::Applet {
     Q_PROPERTY(QString distroFamily READ distroFamily CONSTANT)
     /// True while the pointer is inside the registered popup window (tracked via QEvent::Enter/Leave).
     Q_PROPERTY(bool popupWindowHovered READ popupWindowHovered NOTIFY popupWindowHoveredChanged)
+    /// True while the pointer is inside the registered tooltip popup window.
+    Q_PROPERTY(bool tooltipPopupHovered READ tooltipPopupHovered NOTIFY tooltipPopupHoveredChanged)
     /// KDE system-wide AnimationDurationFactor from kdeglobals ([KDE], default 1.0; 0 = reduced motion).
     Q_PROPERTY(qreal systemAnimationDurationFactor READ systemAnimationDurationFactor NOTIFY systemAnimationSettingsChanged)
     /// True when system-wide animations are disabled (AnimationDurationFactor == 0).
     Q_PROPERTY(bool systemReducedMotion READ systemReducedMotion NOTIFY systemAnimationSettingsChanged)
     /// System-wide animation speed multiplier (1 / AnimationDurationFactor, or 0 when reduced motion).
     Q_PROPERTY(qreal systemAnimationSpeed READ systemAnimationSpeed NOTIFY systemAnimationSettingsChanged)
+    /// True when systemd/switcheroo-control reports a dual-GPU setup.
+    Q_PROPERTY(bool hasDualGpu READ hasDualGpu NOTIFY hasDualGpuChanged)
 
 public:
     FluctusApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
@@ -115,9 +119,14 @@ public:
     /// Configures KWin's Sliding Popups animation on the registered popup window.
     Q_INVOKABLE void setPopupSlideAnimation(int dockEdge, bool animated);
     [[nodiscard]] bool popupWindowHovered() const noexcept { return m_popupWindowHovered; }
+    /// Registers the hover tooltip popup QWindow for Wayland/X11 Enter/Leave tracking and slide animation.
+    Q_INVOKABLE void setTooltipPopupWindow(QObject *window);
+    Q_INVOKABLE void setTooltipPopupSlideAnimation(int dockEdge, bool animated);
+    [[nodiscard]] bool tooltipPopupHovered() const noexcept { return m_tooltipPopupHovered; }
     [[nodiscard]] qreal systemAnimationDurationFactor() const noexcept { return m_systemAnimationDurationFactor; }
     [[nodiscard]] bool systemReducedMotion() const noexcept { return m_systemAnimationDurationFactor <= 0.001; }
     [[nodiscard]] qreal systemAnimationSpeed() const noexcept;
+    [[nodiscard]] bool hasDualGpu() const noexcept { return m_hasDualGpu; }
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
@@ -133,6 +142,15 @@ public:
     Q_INVOKABLE QVariantMap smartLauncherState(const QString &appId, const QUrl &launcherUrl) const;
     Q_INVOKABLE QVariantList jumpListActions(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool triggerJumpListAction(const QUrl &launcherUrl, const QString &actionName) const;
+    Q_INVOKABLE QVariantList recentDocumentActions(const QUrl &launcherUrl) const;
+    Q_INVOKABLE bool openRecentDocument(const QUrl &launcherUrl, const QUrl &documentUrl) const;
+    Q_INVOKABLE bool forgetRecentDocuments(const QUrl &launcherUrl) const;
+    Q_INVOKABLE bool canLaunchOnDiscreteGpu(const QUrl &launcherUrl) const;
+    Q_INVOKABLE bool launchOnDiscreteGpu(const QUrl &launcherUrl) const;
+    Q_INVOKABLE bool canConfigureApplet() const;
+    Q_INVOKABLE void openConfigureDialog() const;
+    Q_INVOKABLE bool canConfigurePanel() const;
+    Q_INVOKABLE void togglePanelEditMode() const;
 
 Q_SIGNALS:
     void screenGeometryChanged();
@@ -146,14 +164,18 @@ Q_SIGNALS:
     void glassEffectStateChanged();
     void stockBlurRedundantChanged();
     void popupWindowHoveredChanged();
+    void tooltipPopupHoveredChanged();
     void systemAnimationSettingsChanged();
+    void hasDualGpuChanged();
 
 private:
     void syncPanelBackground();
     void attachContainment();
     void restorePanelBackground();
     void refreshSystemAnimationSettings();
+    void refreshDualGpuState();
     void applyPopupSlideAnimation();
+    static void applySlideAnimationForWindow(QObject *windowObj, int dockEdge, bool animated);
 
     QRect m_screenGeometry;
     QPointer<Plasma::Containment> m_panelContainment;
@@ -162,6 +184,10 @@ private:
     bool m_popupWindowHovered{false};
     int m_popupSlideEdge{0};
     bool m_popupSlideAnimated{true};
+    QPointer<QObject> m_tooltipPopupWindow;
+    bool m_tooltipPopupHovered{false};
+    int m_tooltipPopupSlideEdge{0};
+    bool m_tooltipPopupSlideAnimated{true};
     KConfigWatcher::Ptr m_kdeGlobalsWatcher;
     qreal m_systemAnimationDurationFactor{1.0};
     QMetaObject::Connection m_thicknessConnection;
@@ -181,6 +207,8 @@ private:
     bool m_panelBgExternal{false};
     std::unique_ptr<KModifierKeyInfo> m_modifierKeyInfo;
     bool m_metaKeyPressed{false};
+    bool m_hasDualGpu{false};
+    QStringList m_discreteGpuEnv;
 };
 
 } // namespace fluctus::backend
