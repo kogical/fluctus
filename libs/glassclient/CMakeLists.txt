@@ -71,6 +71,9 @@ if(FLUCTUS_BUILD_GLASS_QML AND ECM_FOUND)
     )
     # Build a single self-contained shared QML plugin (backing target == plugin target) so
     # libfluctus_glass_qmlplugin.so has no external libfluctus_glass_qml.so runtime dependency.
+    # Suppress Qt's default QML plugin RPATH ($ORIGIN/../../../${CMAKE_INSTALL_LIBDIR}), which
+    # assumes <prefix>/qml/ instead of ${KDE_INSTALL_QMLDIR} and resolves to a non-existent path.
+    set(QT_NO_QML_PLUGIN_RPATH ON)
     qt_add_qml_module(fluctus_glass_qmlplugin
         URI Kogical.FluctusGlass
         VERSION 1.0

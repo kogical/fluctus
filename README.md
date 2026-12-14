@@ -34,8 +34,8 @@ You need Plasma 6.8+, Qt 6.8+, CMake, Ninja, a C++23 compiler, Rust and
 
 ```bash
 sudo pacman -S --needed base-devel cmake ninja just rust extra-cmake-modules \
-    qt6-base qt6-declarative qt6-shadertools libplasma plasma-workspace kwin \
-    kcoreaddons kconfig ki18n kwindowsystem kglobalaccel kservice kio kcmutils vulkan-headers
+    qt6-base qt6-declarative qt6-shadertools libplasma plasma-activities-stats plasma-workspace kwin \
+    kcoreaddons kconfig ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils vulkan-headers
 ```
 
 Then:

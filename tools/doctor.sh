@@ -42,6 +42,7 @@ declare -A packages=(
     [KF6Config]="kconfig|libkf6config-dev|kf6-kconfig-devel"
     [KF6GuiAddons]="kguiaddons|libkf6guiaddons-dev|kf6-kguiaddons-devel"
     [KF6I18n]="ki18n|libkf6i18n-dev|kf6-ki18n-devel"
+    [KF6ItemModels]="kitemmodels|libkf6itemmodels-dev|kf6-kitemmodels-devel"
     [KF6GlobalAccel]="kglobalaccel|libkf6globalaccel-dev|kf6-kglobalaccel-devel"
     [KF6Service]="kservice|libkf6service-dev|kf6-kservice-devel"
     [KF6KIO]="kio|libkf6kio-dev|kf6-kio-devel"
@@ -49,6 +50,7 @@ declare -A packages=(
     [KF6KCMUtils]="kcmutils|libkf6kcmutils-dev|kf6-kcmutils-devel"
     [KF6WidgetsAddons]="kwidgetsaddons|libkf6widgetsaddons-dev|kf6-kwidgetsaddons-devel"
     [Plasma]="libplasma|libplasma-dev|libplasma-devel"
+    [PlasmaActivitiesStats]="plasma-activities-stats|libplasmaactivitiesstats-dev|plasma-activities-stats-devel"
     [LibTaskManager]="plasma-workspace|plasma-workspace-dev|plasma-workspace-devel"
     [KDecoration3]="kdecoration|libkdecorations3-dev|kdecoration-devel"
     [KWin]="kwin|kwin-dev|kwin-devel"
@@ -128,10 +130,11 @@ check_config ECM "extra-cmake-modules" required
 for module in Core Gui DBus Qml Quick ShaderTools Test; do
     check_config "Qt6$module" "Qt 6 $module" required
 done
-for framework in WindowSystem CoreAddons Config GuiAddons I18n GlobalAccel Service KIO; do
+for framework in WindowSystem CoreAddons Config GuiAddons I18n ItemModels GlobalAccel Service KIO; do
     check_config "KF6$framework" "KF6 $framework" required
 done
 check_config Plasma "libplasma" required
+check_config PlasmaActivitiesStats "Plasma Activities Stats" required
 check_config LibTaskManager "Plasma task manager library" required
 
 printf '\n%sLibraries for Fluctus Glass (optional; the rest builds without them)%s\n' "$bold" "$reset"

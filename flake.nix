@@ -39,12 +39,14 @@
             pkgs.kdePackages.kconfig
             pkgs.kdePackages.kguiaddons
             pkgs.kdePackages.ki18n
+            pkgs.kdePackages.kitemmodels
             pkgs.kdePackages.kwindowsystem
             pkgs.kdePackages.kglobalaccel
             pkgs.kdePackages.kservice
             pkgs.kdePackages.kio
             pkgs.kdePackages.kcmutils
             pkgs.kdePackages.libplasma
+            pkgs.kdePackages.plasma-activities-stats
             pkgs.kdePackages.plasma-workspace
             pkgs.kdePackages.kwin
             pkgs.kdePackages.kdecoration
