@@ -3,7 +3,6 @@
 
 import QtQuick
 import org.kde.kirigami as Kirigami
-import Kogical.FluctusGlass
 import Kogical.LiquidGlass
 
 // Shared compositor Liquid Glass surface tuned for floating hover/group popup cards.
@@ -27,6 +26,7 @@ Item {
         + 0.0722 * Kirigami.Theme.backgroundColor.b) < 0.5
 
     property bool _hadRippleSinceShow: false
+    property bool _glassAreaLoaded: false
 
     readonly property bool available: Boolean(glassAreaLoader.item && glassAreaLoader.item.available)
     readonly property bool active: Boolean(glassAreaLoader.item && glassAreaLoader.item.active)
@@ -59,58 +59,31 @@ Item {
         }
     }
 
+    Component.onCompleted: {
+        if (glassEnabled) {
+            _glassAreaLoaded = true;
+        }
+    }
+
     // Recycle GlassArea after a popup closes following a ripple so its sequence counter starts
     // fresh at 0 on the next open (even if the installed GlassArea plugin is older).
     onGlassEnabledChanged: {
         if (!glassEnabled && _hadRippleSinceShow) {
             _hadRippleSinceShow = false;
-            glassAreaLoader.active = false;
-        } else if (glassEnabled && !glassAreaLoader.active) {
-            glassAreaLoader.active = true;
+            _glassAreaLoaded = false;
+        } else if (glassEnabled && !_glassAreaLoaded) {
+            _glassAreaLoaded = true;
         }
     }
 
+    // PopupGlassArea.qml is the only file in the dock that imports Kogical.FluctusGlass;
+    // loading it by URL keeps the dock working when the optional glass QML module isn't installed.
     Loader {
         id: glassAreaLoader
         anchors.fill: parent
-        active: true
-        sourceComponent: GlassArea {
-            anchors.fill: parent
-            glassEnabled: backdrop.glassEnabled && backdrop.visible && width > 0 && height > 0
-            windowType: backdrop.windowType
-            radius: backdrop.effectiveRadius
-            intensity: backdrop.effectiveIntensity
-            tint: backdrop.resolvedTint
-            bezel: backdrop.effectiveBezel
-            refraction: backdrop.effectiveRefraction
-            magnify: backdrop.effectiveMagnify
-            dispersion: backdrop.effectiveDispersion
-            frost: backdrop.effectiveFrost
-            saturation: Math.max(1.22, Number(backdrop.glassParameters.saturation ?? 1.28))
-            brightness: Math.max(1.03, Number(backdrop.glassParameters.brightness ?? 1.04))
-            edgeShade: 0.0
-            grain: Number(backdrop.glassParameters.grain ?? 0.0)
-            highlight: Math.min(0.95, Math.max(0.55, Number(backdrop.glassParameters.highlight ?? 0.85)))
-            highlightWidth: 1.5
-            sheen: 0.04
-            lightAngle: Number(backdrop.glassParameters.lightAngle ?? -128.0)
-            innerBorder: backdrop.darkTheme ? Qt.rgba(1.0, 1.0, 1.0, 0.14) : Qt.rgba(1.0, 1.0, 1.0, 0.38)
-            outerBorder: Qt.rgba(0.0, 0.0, 0.0, backdrop.darkTheme ? 0.32 : 0.12)
-            borderWidth: 1.0
-            shadowColor: backdrop.glassParameters.shadowColor !== undefined
-                ? backdrop.glassParameters.shadowColor
-                : Qt.rgba(0.0, 0.0, 0.0, 0.16)
-            shadowBlur: 28.0
-            shadowOffsetX: 0.0
-            shadowOffsetY: 6.0
-            pointerLight: Number(backdrop.glassParameters.pointerLight ?? 0.85)
-            pointerBulge: 3.0
-            shimmerActive: backdrop.shimmerActive
-            shimmerColor: backdrop.shimmerColor
-            shimmerDuration: backdrop.shimmerDuration
-            rippleColor: backdrop.rippleColor
-            rippleDuration: backdrop.rippleDuration
-        }
+        active: backdrop._glassAreaLoaded
+        source: "PopupGlassArea.qml"
+        onLoaded: item.backdrop = backdrop
     }
 
     // Smooth fallback overlay shown while compositor registration settles (avoids clear flash).
