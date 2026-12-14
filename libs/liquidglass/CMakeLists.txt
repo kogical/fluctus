@@ -15,6 +15,12 @@ cmake_minimum_required(VERSION 3.21)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick ShaderTools)
 
+# Enable PIC directory-wide before qt_add_qml_module/qt_add_shaders: Qt creates internal
+# *_resources_* OBJECT libraries that inherit CMAKE_POSITION_INDEPENDENT_CODE rather than the
+# parent target's POSITION_INDEPENDENT_CODE property, so per-target PIC fails to link into shared
+# plugins on toolchains without default-PIE.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 qt_add_library(kogical_liquidglass STATIC)
 
 set_source_files_properties(GlassMaterials.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -60,8 +66,6 @@ if(FLUCTUS_BUILD_TESTS AND TARGET Qt6::qsb)
     )
     set_tests_properties(LiquidGlassQsbReflection PROPERTIES LABELS "liquidglass")
 endif()
-
-set_target_properties(kogical_liquidglass PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_link_libraries(kogical_liquidglass PUBLIC Qt6::Quick)
 
