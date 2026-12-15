@@ -1,11 +1,14 @@
 #include "backend/FluctusApplet.hpp"
 
+#include "backend/AppCatalog.hpp"
 #include "backend/ShortcutManager.hpp"
 #include "backend/SmartLauncherBackend.hpp"
 #include "backend/TaskBackend.hpp"
 #include "core/BouncePhysics.hpp"
 #include "backend/StackAppResolver.hpp"
+#include "quick/AppPickerModel.hpp"
 #include "quick/StackAppsModel.hpp"
+#include "quick/StackEditor.hpp"
 #include "quick/StackListModel.hpp"
 #include "storage/AnchorHealQueue.hpp"
 #include "storage/ConfigEntry.hpp"
@@ -124,6 +127,18 @@ FluctusApplet::FluctusApplet(
         [this] { return readConfigString(QStringLiteral("stacks")); },
         [this](const QString &json) { return writeConfigValue(QStringLiteral("stacks"), json); }
     );
+    m_stackEditor = new fluctus::quick::StackEditor(m_stackModel, m_stackStore.get(), this);
+    connect(m_stackEditor, &fluctus::quick::StackEditor::pinRequested, this, [this](const QString &stackId) {
+        // The anchor must exist before it is pinned, or the new pin would show as "?" first.
+        const auto stack = m_stackModel->stackById(stackId);
+        if (stack && m_stackAnchors.writeAnchor(*stack)) {
+            Q_EMIT stackPinRequested(QUrl::fromLocalFile(m_stackAnchors.anchorPath(stackId)));
+        } else {
+            qCWarning(lcFluctusStacks) << "could not write the anchor of the new stack" << stackId;
+        }
+    });
+    connect(m_stackEditor, &fluctus::quick::StackEditor::unpinRequested, this, &FluctusApplet::stackUnpinRequested);
+
     m_healQueue = new fluctus::storage::AnchorHealQueue(
         [this](const QString &stackId) {
             const auto stack = m_stackModel->stackById(stackId);
@@ -138,6 +153,11 @@ FluctusApplet::FluctusApplet(
         for (const auto &model : std::as_const(m_stackAppsModels)) {
             if (model) {
                 model->refresh();
+            }
+        }
+        for (const auto &picker : std::as_const(m_appPickerModels)) {
+            if (picker) {
+                picker->refresh();
             }
         }
         ++m_appServicesRevision;
@@ -577,6 +597,31 @@ QObject *FluctusApplet::stackAppsModel(const QString &stackId) {
     QPointer<fluctus::quick::StackAppsModel> &slot = m_stackAppsModels[stackId];
     if (!slot) {
         slot = new fluctus::quick::StackAppsModel(m_stackModel, stackId, &StackAppResolver::resolve, this);
+    }
+    return slot;
+}
+
+QObject *FluctusApplet::stackEditor() const {
+    return m_stackEditor;
+}
+
+QObject *FluctusApplet::stackListModel() const {
+    return m_stackModel;
+}
+
+QObject *FluctusApplet::appPickerModel(const QString &stackId) {
+    if (m_stackModel->indexOfStack(stackId) < 0) {
+        return nullptr;
+    }
+    QPointer<fluctus::quick::AppPickerModel> &slot = m_appPickerModels[stackId];
+    if (!slot) {
+        auto *picker = new fluctus::quick::AppPickerModel(AppCatalog::source(), this);
+        // Keep "already added" in step with the stack, whoever changes it (page or drag-in).
+        const auto syncExcluded = [this, stackId, picker] { picker->setExcludedIds(m_stackModel->appsOf(stackId)); };
+        connect(m_stackModel, &QAbstractItemModel::dataChanged, picker, syncExcluded);
+        connect(m_stackModel, &QAbstractItemModel::modelReset, picker, syncExcluded);
+        syncExcluded();
+        slot = picker;
     }
     return slot;
 }

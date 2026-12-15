@@ -461,6 +461,29 @@ PlasmoidItem {
         function onSmartLauncherUpdated() {
             root.smartLauncherRevision += 1;
         }
+        // The Stacks settings page creates and deletes stacks in C++ but never touches the pin
+        // list itself: TasksModel stays its only writer, so a live drag cannot race it.
+        function onStackPinRequested(anchorUrl) {
+            tasksModel.requestAddLauncher(anchorUrl);
+        }
+        function onStackUnpinRequested(stackId) {
+            root.unpinStackAnchors(stackId);
+        }
+    }
+
+    // Removes every pinned launcher (all activities) that is the anchor of this stack.
+    function unpinStackAnchors(stackId) {
+        const anchors = [];
+        for (let row = 0; row < tasksModel.count; ++row) {
+            const url = tasksModel.data(tasksModel.makeModelIndex(row), TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon);
+            if (Plasmoid.stackIdForLauncher(url) === stackId) {
+                anchors.push(url);
+            }
+        }
+        // Collected first: removing a pin changes the rows being walked.
+        for (const url of anchors) {
+            tasksModel.requestRemoveLauncher(url);
+        }
     }
 
     fullRepresentation: Item {
