@@ -297,8 +297,6 @@ PlasmoidItem {
         // TEMP-DIAG: what the model started with and ended with.
         Component.onCompleted: Plasmoid.diagLog("launchers STARTUP config="
             + JSON.stringify(Plasmoid.configuration.launchers) + " model=" + JSON.stringify(launcherList))
-        Component.onDestruction: Plasmoid.diagLog("launchers SHUTDOWN config="
-            + JSON.stringify(Plasmoid.configuration.launchers) + " model=" + JSON.stringify(launcherList))
     }
 
     Mpris.Mpris2Model {
