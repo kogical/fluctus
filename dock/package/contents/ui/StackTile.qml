@@ -30,15 +30,50 @@ Item {
     // One pixel wider when needed, so the four icons sit exactly in the middle.
     readonly property int gap: Math.round(cell * 0.04) + Math.abs(side - 2 * cell - Math.round(cell * 0.04)) % 2
 
-    /// One quick swell that settles (an app was added).
+    // Each animation owns one property, so none of them can overwrite another's value:
+    //   breath: the loop while a droppable drag hovers (breatheAnim)
+    //   pop:    the bounce after an app was added (bounceAnim)
+    //   nudge.x: the shake after a refusal (shakeAnim)
+    //   flash:  a short green (added) or red (refused) tint of the tile
+    property real breath: 1
+    property real pop: 1
+    property real flash: 0
+    property color flashColor: "transparent"
+
+    /// An app was added: a clear spring (swell, dip, settle) and a green flash.
     function bounce() {
-        shakeAnim.stop();
+        stopFeedback();
+        if (!animate) {
+            return;
+        }
+        flashColor = Qt.rgba(0.30, 0.85, 0.45, 1);
         bounceAnim.restart();
     }
-    /// A small side-to-side shake (the drop was refused).
+    /// The drop was refused: a wide side-to-side shake and a red flash. Never scales the tile.
     function shake() {
-        if (animate) {
-            shakeAnim.restart();
+        stopFeedback();
+        if (!animate) {
+            return;
+        }
+        flashColor = Qt.rgba(0.95, 0.30, 0.30, 1);
+        shakeAnim.restart();
+    }
+    function stopFeedback() {
+        breatheAnim.stop();
+        breath = 1;
+        bounceAnim.stop();
+        pop = 1;
+        shakeAnim.stop();
+        nudge.x = 0;
+        flash = 0;
+    }
+
+    onDropActiveChanged: {
+        if (dropActive && animate) {
+            breatheAnim.restart();
+        } else {
+            breatheAnim.stop();
+            breath = 1;
         }
     }
 
@@ -53,6 +88,7 @@ Item {
         height: tile.side
         anchors.centerIn: parent
         transformOrigin: Item.Center
+        scale: tile.breath * tile.pop
 
         Shape {
             id: outline
@@ -71,8 +107,9 @@ Item {
 
             ShapePath {
                 // Dark and see-through: the dock's own blurred glass shows through.
-                fillColor: tile.active || tile.dropActive ? Qt.rgba(0.28, 0.28, 0.31, 0.55)
-                                                          : Qt.rgba(0.06, 0.06, 0.08, 0.45)
+                fillColor: Qt.tint(tile.active || tile.dropActive ? Qt.rgba(0.28, 0.28, 0.31, 0.55)
+                                                                  : Qt.rgba(0.06, 0.06, 0.08, 0.45),
+                                   Qt.rgba(tile.flashColor.r, tile.flashColor.g, tile.flashColor.b, tile.flash * 0.55))
                 // A faint 1px edge, so the shape still reads on a dark dock.
                 strokeColor: Qt.rgba(1, 1, 1, 0.22)
                 strokeWidth: 1
@@ -149,53 +186,54 @@ Item {
 
     // Breathing, while a droppable drag hovers over the tile.
     SequentialAnimation {
-        running: tile.animate && tile.dropActive && !bounceAnim.running
+        id: breatheAnim
         loops: Animation.Infinite
-        onRunningChanged: if (!running && !bounceAnim.running) {
-            body.scale = 1;
-        }
         NumberAnimation {
-            target: body
-            property: "scale"
-            to: 1.1
+            target: tile
+            property: "breath"
+            to: 1.08
             duration: Kirigami.Units.veryLongDuration
             easing.type: Easing.InOutSine
         }
         NumberAnimation {
-            target: body
-            property: "scale"
+            target: tile
+            property: "breath"
             to: 1
             duration: Kirigami.Units.veryLongDuration
             easing.type: Easing.InOutSine
         }
     }
 
-    // Added: one quick swell that settles.
-    SequentialAnimation {
+    // Added: a spring (swell, dip below rest, settle) with a green flash. Clearly more than
+    // the breathing loop it follows.
+    ParallelAnimation {
         id: bounceAnim
-        NumberAnimation {
-            target: body
-            property: "scale"
-            to: tile.animate ? 1.12 : 1
-            duration: tile.animate ? Kirigami.Units.shortDuration : 0
-            easing.type: Easing.OutQuad
+        SequentialAnimation {
+            NumberAnimation { target: tile; property: "pop"; to: 1.28; duration: Kirigami.Units.shortDuration; easing.type: Easing.OutQuad }
+            NumberAnimation { target: tile; property: "pop"; to: 0.9; duration: Kirigami.Units.shortDuration; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: tile; property: "pop"; to: 1; duration: Kirigami.Units.longDuration; easing.type: Easing.OutBack }
         }
-        NumberAnimation {
-            target: body
-            property: "scale"
-            to: 1
-            duration: tile.animate ? Kirigami.Units.longDuration : 0
-            easing.type: Easing.OutBack
+        SequentialAnimation {
+            NumberAnimation { target: tile; property: "flash"; to: 1; duration: Kirigami.Units.shortDuration }
+            NumberAnimation { target: tile; property: "flash"; to: 0; duration: Kirigami.Units.veryLongDuration }
         }
     }
 
-    // Refused: a small side-to-side shake.
-    SequentialAnimation {
+    // Refused: a wide side-to-side shake with a red flash; the scale never changes.
+    ParallelAnimation {
         id: shakeAnim
-        NumberAnimation { target: nudge; property: "x"; to: -3; duration: Kirigami.Units.veryShortDuration }
-        NumberAnimation { target: nudge; property: "x"; to: 3; duration: Kirigami.Units.veryShortDuration }
-        NumberAnimation { target: nudge; property: "x"; to: -2; duration: Kirigami.Units.veryShortDuration }
-        NumberAnimation { target: nudge; property: "x"; to: 2; duration: Kirigami.Units.veryShortDuration }
-        NumberAnimation { target: nudge; property: "x"; to: 0; duration: Kirigami.Units.veryShortDuration }
+        readonly property int step: Math.max(1, Math.round(Kirigami.Units.shortDuration / 2))
+        SequentialAnimation {
+            NumberAnimation { target: nudge; property: "x"; to: -7; duration: shakeAnim.step }
+            NumberAnimation { target: nudge; property: "x"; to: 7; duration: shakeAnim.step }
+            NumberAnimation { target: nudge; property: "x"; to: -5; duration: shakeAnim.step }
+            NumberAnimation { target: nudge; property: "x"; to: 5; duration: shakeAnim.step }
+            NumberAnimation { target: nudge; property: "x"; to: -2; duration: shakeAnim.step }
+            NumberAnimation { target: nudge; property: "x"; to: 0; duration: shakeAnim.step }
+        }
+        SequentialAnimation {
+            NumberAnimation { target: tile; property: "flash"; to: 1; duration: shakeAnim.step }
+            NumberAnimation { target: tile; property: "flash"; to: 0; duration: Kirigami.Units.veryLongDuration }
+        }
     }
 }
