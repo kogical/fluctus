@@ -132,6 +132,23 @@ private Q_SLOTS:
         QCOMPARE(model.stackById(id)->name(), std::string("Work"));
     }
 
+    void stackOptionsSetResetAndRejectUnknown() {
+        const QString id = editor->createStack(QStringLiteral("Work"));
+        QVERIFY(editor->setStackOption(id, QStringLiteral("columns"), 4));
+        QCOMPARE(store.find(id)->options().columns, 4);
+        QVERIFY(editor->setStackOption(id, QStringLiteral("columns"), -1));
+        QCOMPARE(store.find(id)->options().columns, -1);
+        QVERIFY(!editor->setStackOption(id, QStringLiteral("bogus"), 1));
+        QVERIFY(!editor->setStackOption(QStringLiteral("nope"), QStringLiteral("columns"), 1));
+    }
+
+    void stackOptionRollsBackWhenSaveFails() {
+        const QString id = editor->createStack(QStringLiteral("Work"));
+        store.failSave = true;
+        QVERIFY(!editor->setStackOption(id, QStringLiteral("iconSize"), 3));
+        QCOMPARE(model.stackById(id)->options().iconSize, -1);
+    }
+
     void renameAndIconRollBackWhenSaveFails() {
         const QString id = editor->createStack(QStringLiteral("Work"), QStringLiteral("a"));
         store.failSave = true;

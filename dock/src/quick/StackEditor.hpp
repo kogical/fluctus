@@ -40,6 +40,9 @@ public:
     Q_INVOKABLE QString createStack(const QString &name, const QString &iconName = {});
     Q_INVOKABLE bool renameStack(const QString &stackId, const QString &name);
     Q_INVOKABLE bool setStackIcon(const QString &stackId, const QString &iconName);
+    /// Sets one per-stack override (`iconSize`, `columns`, `openAnimation`, `openDurationMs`);
+    /// -1 goes back to the dock's default. False for an unknown stack or option.
+    Q_INVOKABLE bool setStackOption(const QString &stackId, const QString &option, int value);
     /// Deletes the stack from the store first and from the model after that; when the store
     /// refuses, nothing changes. Emits `unpinRequested` on success. Never touches an app.
     Q_INVOKABLE bool deleteStack(const QString &stackId);

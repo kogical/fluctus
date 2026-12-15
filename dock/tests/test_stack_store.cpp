@@ -103,6 +103,25 @@ private Q_SLOTS:
         QCOMPARE(loaded[0].name(), std::string("Empty"));
     }
 
+    void optionsRoundTripAndOnlySetKeysAreStored() {
+        Stack a("aaaa", "Dev", "folder");
+        fluctus::core::StackOptions options;
+        options.iconSize = 1;
+        options.openDurationMs = 0;
+        a.setOptions(options);
+        Blob blob;
+        QVERIFY(blob.store().save({a, Stack("bbbb", "Plain", "")}));
+
+        const QJsonArray array = parsed(blob.text);
+        const QJsonObject stored = array.at(0).toObject().value(QLatin1StringView("options")).toObject();
+        QCOMPARE(stored.keys(), (QStringList{QStringLiteral("iconSize"), QStringLiteral("openDurationMs")}));
+        QVERIFY(!array.at(1).toObject().contains(QLatin1StringView("options")));
+
+        const auto loaded = blob.store().load();
+        QCOMPARE(loaded.at(0).options(), options);
+        QCOMPARE(loaded.at(1).options(), fluctus::core::StackOptions{});
+    }
+
     void unicodeAndPunctuationSurvive() {
         Blob blob;
         Stack a("aaaa", QByteArray("Spiele \xC3\xA4\"\\\n'").toStdString(), "folder");

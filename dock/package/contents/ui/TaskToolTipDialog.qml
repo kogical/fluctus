@@ -35,10 +35,45 @@ PlasmaCore.Dialog {
 
     readonly property bool popupHovered: Boolean(Plasmoid && Plasmoid.tooltipPopupHovered)
     readonly property bool useLiquidGlass: Boolean(rootRef && rootRef.popupLiquidGlassEnabled)
-    // A stack gets a name-only tip (name and app count, no previews, nothing clickable).
-    readonly property bool nameOnly: Boolean(ownerDelegate && ownerDelegate.isStack)
-    readonly property bool isInteractive: Boolean(ownerDelegate && !nameOnly
-        && (ownerDelegate.isWindow || ownerDelegate.isGroupParent || toolTipContent.hasMpris))
+    // Stacks open inside this tooltip. Hovering opens straight into the app grid; with that
+    // off, a name-only tip (name and app count) shows and a click grows (or slides, or genies)
+    // the card into the grid.
+    property bool stackOpenOnHover: false
+    property int stackOpenAnimation: 0 // 0 grow out of the tip, 1 slide in, 2 genie
+    property int stackOpenDurationMs: 260 // 0 = instant
+    property bool stackDigitHints: true // number the apps when Meta+N opens the stack
+    property int stackIconSize: 2 // 0 small .. 3 huge
+    property int stackColumns: 0 // 0 automatic
+    // A stack's own overrides win over the dock's defaults above.
+    readonly property var stackOptions: isStackOwner && ownerDelegate.stackOptions ? ownerDelegate.stackOptions : ({})
+    function stackOption(name, fallback) {
+        const value = stackOptions[name];
+        return value !== undefined && value >= 0 ? value : fallback;
+    }
+    readonly property int openAnimation: stackOption("openAnimation", stackOpenAnimation)
+    property bool stackExpanded: false
+    // Opened by Meta+N: the card is a focusable popup so 1-9, the arrows, Return and Esc reach the
+    // grid. (KWin never gives a tooltip keyboard focus.) The pointer does not dismiss it.
+    property bool keyboardMode: false
+    property var stackAppsModel: null
+    readonly property bool isStackOwner: Boolean(ownerDelegate && ownerDelegate.isStack)
+    readonly property bool nameOnly: isStackOwner && !stackExpanded
+    readonly property bool showStackGrid: isStackOwner && stackExpanded
+    readonly property int stackOpenMs: durationFactor > 0
+        ? Math.round(stackOption("openDurationMs", stackOpenDurationMs) * durationFactor) : 0
+    readonly property bool genieMode: showStackGrid && openAnimation === 2
+    // 1 = fully shown; animated towards 0 to genie the stack into its tile.
+    property real genieProgress: 1
+    property bool _genieClosing: false
+    // Set while the card jumps to a new size without the morph (slide and genie openings).
+    property bool _instantResize: false
+    // The empty card a hovered stack grows out of (the name tip, drawn without its text).
+    property bool _growFromPill: false
+    // The stack slides in over its own duration and further than a tooltip does.
+    property bool _stackSlide: false
+    // A stack's tip is interactive too: the pointer may move onto it, and a click opens the stack.
+    readonly property bool isInteractive: Boolean(ownerDelegate
+        && (isStackOwner || ownerDelegate.isWindow || ownerDelegate.isGroupParent || toolTipContent.hasMpris))
     readonly property bool ownerBusy: Boolean(ownerDelegate && (ownerDelegate.smartProgressVisible || ownerDelegate.isStartup))
     readonly property int effectiveMorphMs: (morphEnabled && durationFactor > 0 && morphDurationMs > 0)
         ? Math.max(1, Math.round(morphDurationMs * durationFactor))
@@ -48,6 +83,8 @@ PlasmaCore.Dialog {
     property bool _progressRecentlyCompleted: false
 
     onOwnerDelegateChanged: {
+        stackExpanded = false;
+        stackAppsModel = null;
         _wasOwnerProgressVisible = Boolean(ownerDelegate && ownerDelegate.smartProgressVisible);
         _progressRecentlyCompleted = false;
     }
@@ -67,11 +104,12 @@ PlasmaCore.Dialog {
         }
     }
 
-    type: PlasmaCore.Dialog.Tooltip
+    type: keyboardMode ? PlasmaCore.Dialog.AppletPopup : PlasmaCore.Dialog.Tooltip
     location: Plasmoid.location
     floating: useLiquidGlass ? 0 : Kirigami.Units.smallSpacing
-    backgroundHints: useLiquidGlass ? PlasmaCore.Dialog.NoBackground : PlasmaCore.Dialog.StandardBackground
-    hideOnWindowDeactivate: false
+    // The genie draws its own background, so the whole card can warp.
+    backgroundHints: useLiquidGlass || genieMode ? PlasmaCore.Dialog.NoBackground : PlasmaCore.Dialog.StandardBackground
+    hideOnWindowDeactivate: keyboardMode
 
     Component.onCompleted: {
         if (Plasmoid && typeof Plasmoid.setTooltipPopupWindow === "function") {
@@ -95,6 +133,21 @@ PlasmaCore.Dialog {
     onOwnerHoveredChanged: updateDismissState()
     onInPopupBridgeChanged: updateDismissState()
     onPopupHoveredChanged: updateDismissState()
+    // When an app's menu closes, the stack closes with it unless the pointer is on its dock tile.
+    // The menu held the pointer, so the popup's hover flag is stale: it is cleared, and only real
+    // motion over the stack sets it again.
+    readonly property bool _appMenuOpen: stackGrid.menuOpen
+    on_AppMenuOpenChanged: if (!_appMenuOpen) {
+        if (Plasmoid && typeof Plasmoid.resetTooltipPopupHovered === "function") {
+            Plasmoid.resetTooltipPopupHovered();
+        }
+        if (visible && !keyboardMode && !ownerHovered && !inPopupBridge) {
+            dismissTimer.stop();
+            hideAnimated();
+        } else {
+            updateDismissState();
+        }
+    }
 
     onVisibleChanged: {
         if (rootRef) {
@@ -114,6 +167,14 @@ PlasmaCore.Dialog {
             morphArmTimer.restart();
         } else {
             morphArmTimer.stop();
+            genieAnim.stop();
+            genieProgress = 1;
+            _genieClosing = false;
+            _growFromPill = false;
+            _stackSlide = false;
+            growStartTimer.stop();
+            stackExpanded = false;
+            stackAppsModel = null;
             _morphReady = false;
             openAnim.stop();
             toolTipContent.clearWindowHighlight();
@@ -124,6 +185,7 @@ PlasmaCore.Dialog {
             }
             ownerDelegate = null;
             _progressRecentlyCompleted = false;
+            keyboardMode = false;
         }
     }
 
@@ -146,7 +208,7 @@ PlasmaCore.Dialog {
             dismissTimer.stop();
             return;
         }
-        if (ownerHovered || popupHovered || inPopupBridge) {
+        if (keyboardMode || ownerHovered || popupHovered || inPopupBridge) {
             dismissTimer.stop();
             return;
         }
@@ -165,6 +227,9 @@ PlasmaCore.Dialog {
         if (visible && ownerDelegate === delegateItem) {
             hoverOpenTimer.stop();
             pendingHoverDelegate = null;
+            if (_genieClosing) {
+                runGenie(true); // back out of the tile
+            }
             updateDismissState();
             return;
         }
@@ -212,7 +277,14 @@ PlasmaCore.Dialog {
         ownerDelegate = delegateItem;
 
         syncSlideAnimation();
+        genieAnim.stop();
+        genieProgress = 1;
+        _genieClosing = false;
         visible = true;
+        // Hover opens straight into the grid; without it the name tip shows until a click.
+        if (delegateItem.isStack && stackOption("openOnHover", stackOpenOnHover ? 1 : 0) === 1) {
+            beginExpand(!wasVisible);
+        }
 
         if (rootRef) {
             if (isInteractive && typeof rootRef.beginInteractiveTooltip === "function") {
@@ -251,7 +323,113 @@ PlasmaCore.Dialog {
         hoverOpenTimer.stop();
         pendingHoverDelegate = null;
         dismissTimer.stop();
-        visible = false;
+        hideAnimated();
+    }
+
+    // Genies an open stack back into its tile; anything else hides at once.
+    function hideAnimated() {
+        if (visible && genieMode && stackOpenMs > 0) {
+            if (!_genieClosing) {
+                runGenie(false);
+            }
+        } else {
+            visible = false;
+        }
+    }
+
+    function runGenie(opening) {
+        _genieClosing = !opening;
+        genieAnim.stop();
+        genieAnim.to = opening ? 1 : 0;
+        genieAnim.duration = Math.max(1, Math.round(stackOpenMs * 1.6 * Math.abs(genieAnim.to - genieProgress)));
+        genieAnim.start();
+    }
+
+    /// Opens the stack's grid in this tooltip (hover or click); a click on an open stack closes it.
+    function toggleStack(delegateItem) {
+        if (!delegateItem || !delegateItem.isStack || !delegateItem.stackKnown) {
+            return;
+        }
+        if (visible && ownerDelegate === delegateItem && stackExpanded && !_genieClosing) {
+            closePopup();
+            return;
+        }
+        const wasVisible = visible;
+        if (!visible || ownerDelegate !== delegateItem) {
+            openForDelegate(delegateItem); // may already have begun (hover opening)
+        }
+        if (!stackExpanded && !_growFromPill) {
+            beginExpand(!wasVisible);
+        }
+    }
+
+    /// Starts growing (or sliding, or genie-ing) the open card into the grid. A card that has
+    /// just appeared (`fresh`) has nothing to grow from, so it grows out of an empty pill that is
+    /// on screen for a frame or two; otherwise it grows from what it shows (the name tip).
+    function beginExpand(fresh) {
+        if (fresh && openAnimation === 0 && stackOpenMs > 0) {
+            _growFromPill = true;
+            growStartTimer.restart();
+        } else {
+            expandStack();
+        }
+    }
+
+    /// Meta+N on a stack: open it ready for the keyboard, or close it when it is already open.
+    function toggleStackFromKeyboard(delegateItem) {
+        if (!delegateItem || !delegateItem.isStack || !delegateItem.stackKnown) {
+            return;
+        }
+        if (visible && keyboardMode && ownerDelegate === delegateItem) {
+            closePopup();
+            return;
+        }
+        // The window type only changes while hidden, so a hover tip is closed first.
+        if (visible) {
+            visible = false;
+        }
+        keyboardMode = true;
+        openForDelegate(delegateItem);
+        // Straight into the grid, no pill phase: the popup must hold keyboard focus from the
+        // start, and the keys go to the grid.
+        if (!stackExpanded) {
+            growStartTimer.stop();
+            _growFromPill = false;
+            expandStack();
+        }
+        Qt.callLater(() => {
+            if (tipDialog.visible && tipDialog.keyboardMode) {
+                Plasmoid.activatePopupWindow(tipDialog);
+                stackGrid.reset();
+            }
+        });
+    }
+
+    function expandStack() {
+        if (!visible || !isStackOwner || stackExpanded) {
+            if (_genieClosing) {
+                runGenie(true);
+            }
+            return;
+        }
+        stackAppsModel = Plasmoid.stackAppsModel(ownerDelegate.stackId);
+        const animation = stackOpenMs > 0 ? openAnimation : -1;
+        _instantResize = animation !== 0;
+        if (animation === 2) {
+            genieProgress = 0;
+        }
+        stackExpanded = true;
+        Qt.callLater(() => { tipDialog._instantResize = false; });
+        if (animation === 1) {
+            _stackSlide = true;
+            openAnim.restart();
+        } else if (animation === 2) {
+            runGenie(true);
+        }
+        if (rootRef && typeof rootRef.beginInteractiveTooltip === "function") {
+            rootRef.beginInteractiveTooltip(ownerDelegate, stackGrid.implicitWidth, stackGrid.implicitHeight);
+        }
+        updateDismissState();
     }
 
     readonly property Timer _hoverOpenTimer: Timer {
@@ -263,6 +441,31 @@ PlasmaCore.Dialog {
             tipDialog.pendingHoverDelegate = null;
             if (target && target.containsPointer && !target.isGroupedTask && !target.tooltipBlockedByDiagonalMove) {
                 tipDialog.openForDelegate(target);
+            }
+        }
+    }
+
+    readonly property Timer _growStartTimer: Timer {
+        id: growStartTimer
+        interval: 40 // the pill is on screen and sized, so the morph has a start
+        onTriggered: {
+            tipDialog._morphReady = true;
+            tipDialog._growFromPill = false;
+            if (tipDialog.visible && tipDialog.isStackOwner) {
+                tipDialog.expandStack();
+            }
+        }
+    }
+
+    readonly property NumberAnimation _genieAnim: NumberAnimation {
+        id: genieAnim
+        target: tipDialog
+        property: "genieProgress"
+        easing.type: Easing.InOutSine
+        onFinished: {
+            if (tipDialog._genieClosing) {
+                tipDialog._genieClosing = false;
+                tipDialog.visible = false;
             }
         }
     }
@@ -283,8 +486,9 @@ PlasmaCore.Dialog {
         interval: Math.max(50, tipDialog.leaveDismissMs)
         repeat: false
         onTriggered: {
-            if (tipDialog.visible && !tipDialog.ownerHovered && !tipDialog.popupHovered && !tipDialog.inPopupBridge) {
-                tipDialog.visible = false;
+            if (tipDialog.visible && !tipDialog.ownerHovered && !tipDialog.popupHovered && !tipDialog.inPopupBridge
+                    && !stackGrid.menuOpen) {
+                tipDialog.hideAnimated();
             }
         }
     }
@@ -300,8 +504,9 @@ PlasmaCore.Dialog {
         readonly property int padTop: edge === 1 ? runway : 0
         readonly property int padBottom: edge === 0 ? runway : 0
 
-        readonly property real targetW: Math.max(1, Math.round(tipDialog.nameOnly ? stackNameTip.implicitWidth : toolTipContent.implicitWidth))
-        readonly property real targetH: Math.max(1, Math.round(tipDialog.nameOnly ? stackNameTip.implicitHeight : toolTipContent.implicitHeight))
+        readonly property Item shown: tipDialog.showStackGrid ? stackGrid : tipDialog.nameOnly ? stackNameTip : toolTipContent
+        readonly property real targetW: Math.max(1, Math.round(shown.implicitWidth))
+        readonly property real targetH: Math.max(1, Math.round(shown.implicitHeight))
 
         // Keep cardHost anchored at (padLeft, padTop) and size contentRoot directly to the
         // morphed card dimensions. Fluctus Glass reads exact card geometry from the surface's
@@ -325,17 +530,19 @@ PlasmaCore.Dialog {
             transform: Translate { id: slideTranslate }
 
             Behavior on width {
-                enabled: tipDialog.visible && tipDialog._morphReady && tipDialog.effectiveMorphMs > 0
+                enabled: tipDialog.visible && tipDialog._morphReady && !tipDialog._instantResize
+                    && (tipDialog.showStackGrid ? tipDialog.stackOpenMs > 0 : tipDialog.effectiveMorphMs > 0)
                 NumberAnimation {
-                    duration: tipDialog.effectiveMorphMs
+                    duration: tipDialog.showStackGrid ? tipDialog.stackOpenMs : tipDialog.effectiveMorphMs
                     easing.type: Easing.OutCubic
                 }
             }
 
             Behavior on height {
-                enabled: tipDialog.visible && tipDialog._morphReady && tipDialog.effectiveMorphMs > 0
+                enabled: tipDialog.visible && tipDialog._morphReady && !tipDialog._instantResize
+                    && (tipDialog.showStackGrid ? tipDialog.stackOpenMs > 0 : tipDialog.effectiveMorphMs > 0)
                 NumberAnimation {
-                    duration: tipDialog.effectiveMorphMs
+                    duration: tipDialog.showStackGrid ? tipDialog.stackOpenMs : tipDialog.effectiveMorphMs
                     easing.type: Easing.OutCubic
                 }
             }
@@ -343,9 +550,10 @@ PlasmaCore.Dialog {
             ParallelAnimation {
                 id: openAnim
                 readonly property real df: Math.max(0.01, tipDialog.durationFactor)
-                readonly property int slideMs: Math.max(1, Math.round(tipDialog.slideDurationMs * df))
-                readonly property int fadeMs: Math.max(1, Math.round(tipDialog.slideDurationMs * 0.75 * df))
-                readonly property real travel: 14
+                readonly property int slideMs: tipDialog._stackSlide ? Math.max(1, tipDialog.stackOpenMs)
+                    : Math.max(1, Math.round(tipDialog.slideDurationMs * df))
+                readonly property int fadeMs: Math.round(slideMs * 0.75)
+                readonly property real travel: tipDialog._stackSlide ? Kirigami.Units.gridUnit * 3 : 14
                 readonly property real startX: contentRoot.edge === 2 ? -travel : (contentRoot.edge === 3 ? travel : 0)
                 readonly property real startY: contentRoot.edge === 1 ? -travel : (contentRoot.edge === 0 ? travel : 0)
 
@@ -386,7 +594,9 @@ PlasmaCore.Dialog {
             PopupGlassBackdrop {
                 id: glassBackdrop
                 anchors.fill: parent
-                glassEnabled: tipDialog.useLiquidGlass && tipDialog.visible
+                // KWin draws the glass flat behind the window, so it cannot warp with the genie: the
+                // (experimental) genie always uses its own plain background instead.
+                glassEnabled: tipDialog.useLiquidGlass && tipDialog.visible && !tipDialog.genieMode
                 glassParameters: tipDialog.rootRef ? (tipDialog.rootRef.popupGlassParameters || ({})) : ({})
                 cornerRadius: Math.min(16, Math.max(10, Plasmoid.configuration.pillCornerRadius))
                 windowType: "tooltip"
@@ -397,63 +607,128 @@ PlasmaCore.Dialog {
                 rippleDuration: Math.max(350, Math.round(925 * Math.max(0.25, tipDialog.durationFactor)))
             }
 
-            Item {
-                id: contentClip
+            GenieReveal {
                 anchors.fill: parent
-                clip: true
+                sourceItem: tipDialog.genieMode ? cardBody : null
+                progress: tipDialog.genieProgress
+                edge: contentRoot.edge
+                targetBreadth: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.width : 48
+            }
 
-                StackNameTip {
-                    id: stackNameTip
-                    anchors.centerIn: parent
-                    visible: tipDialog.nameOnly
-                    liquidGlass: tipDialog.useLiquidGlass
-                    title: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipTitle : ""
-                    subtitle: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipSubtitle : ""
+            Item {
+                id: cardBody
+                anchors.fill: parent
+
+                // The genie's own background (the dialog has none in that mode, glass neither).
+                Rectangle {
+                    anchors.fill: parent
+                    visible: tipDialog.genieMode
+                    radius: Kirigami.Units.cornerRadius * 2
+                    color: Kirigami.Theme.backgroundColor
+                    border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.18)
                 }
 
-                ToolTipDelegate {
-                    id: toolTipContent
-                    visible: !tipDialog.nameOnly
-                    enabled: !tipDialog.nameOnly
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 0
-                    width: implicitWidth
-                    height: implicitHeight
-                    tasksModelRef: tipDialog.tasksModelRef
-                    modelIndex: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.modelIndex : null
-                    taskIndex: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.taskIndex : -1
-                    displayTitle: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.displayTitle : ""
-                    appName: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.appName : ""
-                    genericName: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.genericName : ""
-                    decorationIcon: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.decorationIcon : ""
-                    isWindow: tipDialog.ownerDelegate ? Boolean(tipDialog.ownerDelegate.isWindow) : false
-                    isGroupParent: tipDialog.ownerDelegate ? Boolean(tipDialog.ownerDelegate.isGroupParent) : false
-                    childCount: tipDialog.ownerDelegate ? Number(tipDialog.ownerDelegate.childCount || 0) : 0
-                    winIdList: tipDialog.ownerDelegate ? (tipDialog.ownerDelegate.winIdList || []) : []
-                    appId: tipDialog.ownerDelegate ? (tipDialog.ownerDelegate.appId || "") : ""
-                    appPid: tipDialog.ownerDelegate ? Number(tipDialog.ownerDelegate.appPid || 0) : 0
-                    launcherUrl: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.launcherUrl : ""
-                    launcherUrlFull: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.launcherUrlFull : ""
-                    smartProgressVisible: tipDialog.ownerDelegate ? Boolean(tipDialog.ownerDelegate.smartProgressVisible) : false
-                    smartProgress: tipDialog.ownerDelegate ? Number(tipDialog.ownerDelegate.smartProgress || 0.0) : 0.0
-                    progressRecentlyCompleted: tipDialog._progressRecentlyCompleted
-                    mprisModelRef: tipDialog.mprisModelRef
-                    mprisRevision: tipDialog.mprisRevision
-                    showPreview: tipDialog.showWindowPreviews
-                    highlightWindows: tipDialog.highlightWindows
-                    durationFactor: tipDialog.durationFactor
-                    liquidGlass: tipDialog.useLiquidGlass
+                Item {
+                    id: contentClip
+                    anchors.fill: parent
+                    clip: true
 
-                    onLauncherActivated: tipDialog.closePopup()
-
-                    onImplicitWidthChanged: {
-                        if (tipDialog.visible && tipDialog.rootRef && tipDialog.rootRef.activeInteractiveTooltipOwner === tipDialog.ownerDelegate) {
-                            tipDialog.rootRef.activeTooltipWidth = implicitWidth;
+                    StackGrid {
+                        id: stackGrid
+                        anchors.centerIn: parent
+                        // Fades in while the card grows around it.
+                        opacity: tipDialog.showStackGrid ? 1 : 0
+                        visible: opacity > 0
+                        Behavior on opacity {
+                            enabled: tipDialog.openAnimation === 0
+                            NumberAnimation { duration: tipDialog.stackOpenMs; easing.type: Easing.OutCubic }
+                        }
+                        title: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipTitle : ""
+                        model: tipDialog.stackAppsModel
+                        stackId: tipDialog.isStackOwner ? tipDialog.ownerDelegate.stackId : ""
+                        open: tipDialog.visible && tipDialog.showStackGrid
+                        showNumbers: tipDialog.keyboardMode
+                            && tipDialog.stackOption("digitHints", tipDialog.stackDigitHints ? 1 : 0) === 1
+                        iconSizeIndex: tipDialog.stackOption("iconSize", tipDialog.stackIconSize)
+                        fixedColumns: tipDialog.stackOption("columns", tipDialog.stackColumns)
+                        // The dock's full context menu, as on the dock's own icons.
+                        menuOpen: Boolean(tipDialog.rootRef && tipDialog.rootRef.contextMenuOpen)
+                        onMenuRequested: cell => {
+                            if (tipDialog.rootRef) {
+                                tipDialog.rootRef.openStackAppMenu(stackGrid.stackId, cell.storageId,
+                                                                   cell.launcherUrl, cell.display, cell);
+                            }
+                        }
+                        onCloseRequested: tipDialog.closePopup()
+                        onLaunchRequested: row => {
+                            const storageId = tipDialog.stackAppsModel ? tipDialog.stackAppsModel.storageIdAt(row) : "";
+                            if (storageId.length > 0 && Plasmoid.launchStackApp(stackGrid.stackId, storageId)) {
+                                tipDialog.closePopup();
+                            }
                         }
                     }
-                    onImplicitHeightChanged: {
-                        if (tipDialog.visible && tipDialog.rootRef && tipDialog.rootRef.activeInteractiveTooltipOwner === tipDialog.ownerDelegate) {
-                            tipDialog.rootRef.activeTooltipHeight = implicitHeight;
+
+                    StackNameTip {
+                        id: stackNameTip
+                        anchors.centerIn: parent
+                        visible: tipDialog.nameOnly
+                        opacity: tipDialog._growFromPill ? 0 : 1
+                        liquidGlass: tipDialog.useLiquidGlass
+                        title: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipTitle : ""
+                        subtitle: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipSubtitle : ""
+                    }
+                    // Clicking the name tip grows it into the stack, as clicking the tile does.
+                    MouseArea {
+                        anchors.fill: parent
+                        visible: tipDialog.nameOnly
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: tipDialog.expandStack()
+                    }
+
+                    ToolTipDelegate {
+                        id: toolTipContent
+                        visible: !tipDialog.isStackOwner
+                        enabled: !tipDialog.isStackOwner
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 0
+                        width: implicitWidth
+                        height: implicitHeight
+                        tasksModelRef: tipDialog.tasksModelRef
+                        modelIndex: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.modelIndex : null
+                        taskIndex: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.taskIndex : -1
+                        displayTitle: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.displayTitle : ""
+                        appName: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.appName : ""
+                        genericName: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.genericName : ""
+                        decorationIcon: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.decorationIcon : ""
+                        isWindow: tipDialog.ownerDelegate ? Boolean(tipDialog.ownerDelegate.isWindow) : false
+                        isGroupParent: tipDialog.ownerDelegate ? Boolean(tipDialog.ownerDelegate.isGroupParent) : false
+                        childCount: tipDialog.ownerDelegate ? Number(tipDialog.ownerDelegate.childCount || 0) : 0
+                        winIdList: tipDialog.ownerDelegate ? (tipDialog.ownerDelegate.winIdList || []) : []
+                        appId: tipDialog.ownerDelegate ? (tipDialog.ownerDelegate.appId || "") : ""
+                        appPid: tipDialog.ownerDelegate ? Number(tipDialog.ownerDelegate.appPid || 0) : 0
+                        launcherUrl: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.launcherUrl : ""
+                        launcherUrlFull: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.launcherUrlFull : ""
+                        smartProgressVisible: tipDialog.ownerDelegate ? Boolean(tipDialog.ownerDelegate.smartProgressVisible) : false
+                        smartProgress: tipDialog.ownerDelegate ? Number(tipDialog.ownerDelegate.smartProgress || 0.0) : 0.0
+                        progressRecentlyCompleted: tipDialog._progressRecentlyCompleted
+                        mprisModelRef: tipDialog.mprisModelRef
+                        mprisRevision: tipDialog.mprisRevision
+                        showPreview: tipDialog.showWindowPreviews
+                        highlightWindows: tipDialog.highlightWindows
+                        durationFactor: tipDialog.durationFactor
+                        liquidGlass: tipDialog.useLiquidGlass
+
+                        onLauncherActivated: tipDialog.closePopup()
+
+                        onImplicitWidthChanged: {
+                            if (tipDialog.visible && tipDialog.rootRef && tipDialog.rootRef.activeInteractiveTooltipOwner === tipDialog.ownerDelegate) {
+                                tipDialog.rootRef.activeTooltipWidth = implicitWidth;
+                            }
+                        }
+                        onImplicitHeightChanged: {
+                            if (tipDialog.visible && tipDialog.rootRef && tipDialog.rootRef.activeInteractiveTooltipOwner === tipDialog.ownerDelegate) {
+                                tipDialog.rootRef.activeTooltipHeight = implicitHeight;
+                            }
                         }
                     }
                 }

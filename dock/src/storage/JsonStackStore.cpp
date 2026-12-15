@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QStringList>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -21,6 +22,28 @@ const QString kId = QStringLiteral("id");
 const QString kName = QStringLiteral("name");
 const QString kIcon = QStringLiteral("icon");
 const QString kApps = QStringLiteral("apps");
+const QString kOptions = QStringLiteral("options");
+
+core::StackOptions readOptions(const QJsonObject &object) {
+    core::StackOptions options;
+    for (const auto &[key, field] : core::kStackOptionFields) {
+        const QJsonValue value = object.value(QString::fromUtf8(key.data(), static_cast<qsizetype>(key.size())));
+        if (value.isDouble()) {
+            options.*field = std::max(-1, value.toInt(-1));
+        }
+    }
+    return options;
+}
+
+QJsonObject writeOptions(const core::StackOptions &options) {
+    QJsonObject object;
+    for (const auto &[key, field] : core::kStackOptionFields) {
+        if (options.*field >= 0) {
+            object.insert(QString::fromUtf8(key.data(), static_cast<qsizetype>(key.size())), options.*field);
+        }
+    }
+    return object;
+}
 
 /// Parses the stored string. Blank is an empty array; anything that is not a JSON array is
 /// malformed (false).
@@ -77,6 +100,12 @@ QJsonObject toObject(QJsonObject base, const core::Stack &stack) {
     base[kName] = QString::fromStdString(stack.name());
     base[kIcon] = QString::fromStdString(stack.iconName());
     base[kApps] = apps;
+    const QJsonObject options = writeOptions(stack.options());
+    if (options.isEmpty()) {
+        base.remove(kOptions);
+    } else {
+        base[kOptions] = options;
+    }
     return base;
 }
 } // namespace
@@ -99,21 +128,17 @@ std::vector<core::Stack> JsonStackStore::load() {
             continue;
         }
         const QJsonObject object = value.toObject();
-        std::vector<std::string> record{
-            id.toStdString(),
-            object.value(kName).toString().toStdString(),
-            object.value(kIcon).toString().toStdString(),
-        };
+        core::Stack stack(id.toStdString(),
+                          object.value(kName).toString().toStdString(),
+                          object.value(kIcon).toString().toStdString());
         for (const auto &app : object.value(kApps).toArray()) {
             if (app.isString()) {
-                record.push_back(app.toString().toStdString());
+                static_cast<void>(stack.add(app.toString().toStdString())); // empty and duplicate ids are dropped
             }
         }
-        core::Stack stack;
-        if (core::Stack::deserialize(record, stack)) {
-            seen.insert(id);
-            stacks.push_back(std::move(stack));
-        }
+        stack.setOptions(readOptions(object.value(kOptions).toObject()));
+        seen.insert(id);
+        stacks.push_back(std::move(stack));
     }
     return stacks;
 }

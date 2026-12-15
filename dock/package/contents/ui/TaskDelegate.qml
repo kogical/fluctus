@@ -62,6 +62,9 @@ Item {
     property bool enableMipmap: false
     property bool showReflection: false
     property bool showTooltips: true
+    // A stack set to open on hover does so even with tooltips off.
+    readonly property bool hoverOpensTooltip: showTooltips
+        || (isStack && stackOption("openOnHover", Plasmoid.configuration.stackOpenOnHover ? 1 : 0) === 1)
     property bool showWindowPreviews: true
     property bool highlightWindows: true
     property bool indicateAudioStreams: true
@@ -153,6 +156,21 @@ Item {
     readonly property var stackTooltipInfo: {
         void(Plasmoid.stacksRevision);
         return stackKnown ? Plasmoid.stackInfo(stackId) : null;
+    }
+    readonly property var stackOptions: stackTooltipInfo && stackTooltipInfo.options ? stackTooltipInfo.options : ({})
+    /// This stack's own value of a stack setting, or `fallback` (the dock's) when it has none.
+    function stackOption(name, fallback) {
+        const value = stackOptions[name];
+        return value !== undefined && value >= 0 ? value : fallback;
+    }
+    // Any of the stack's apps has a window open (the running dot under the tile).
+    readonly property bool stackHasRunningApp: {
+        if (!stackKnown || !rootRef || stackOption("runningDot", Plasmoid.configuration.stackRunningDot ? 1 : 0) !== 1) {
+            return false;
+        }
+        const running = rootRef.runningAppIds;
+        const apps = stackTooltipInfo && stackTooltipInfo.apps ? stackTooltipInfo.apps : [];
+        return apps.some(id => running[rootRef.normalizedAppId(id)] === true);
     }
     readonly property string stackTooltipTitle: stackTooltipInfo && stackTooltipInfo.name ? stackTooltipInfo.name : ""
     readonly property string stackTooltipSubtitle: {
@@ -256,6 +274,12 @@ Item {
             icons: delegateRoot.stackPreviewIcons
             active: mouseArea.containsMouse
             dropActive: delegateRoot.stackDropActive
+            // Corners are stored per mille in a stack's own settings.
+            cornerSize: delegateRoot.stackOption("cornerSize", -1) >= 0
+                ? delegateRoot.stackOption("cornerSize", -1) / 1000 : Plasmoid.configuration.stackCornerSize
+            cornerCurve: delegateRoot.stackOption("cornerCurve", -1) >= 0
+                ? delegateRoot.stackOption("cornerCurve", -1) / 1000 : Plasmoid.configuration.stackCornerCurve
+            animationMs: delegateRoot.stackOption("tileAnimationMs", Plasmoid.configuration.stackTileAnimationMs)
         }
     }
 
@@ -304,7 +328,7 @@ Item {
                         && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
                     delegateRoot.groupDialogRef.closePopup();
                 }
-                if (delegateRoot.showTooltips && !mouseArea.isDragging && delegateRoot.tooltipDialogRef) {
+                if (delegateRoot.hoverOpensTooltip && !mouseArea.isDragging && delegateRoot.tooltipDialogRef) {
                     delegateRoot.tooltipDialogRef.scheduleHoverOpen(delegateRoot, anyPopupOpen);
                 }
             }
@@ -340,8 +364,22 @@ Item {
             property bool movedDuringDrag: false
             property bool draggedOutsideToUnpin: false
             property bool suppressNextClick: false
-            // The stack tile this drag is currently over (see onPositionChanged), or null.
+            // The stack tile this drag would drop into (lit up), or null. A stack only becomes
+            // the target after the pointer rests on the middle of it for `stackDwellMs`;
+            // elsewhere it moves aside like any tile, so pins can be dragged past it.
             property var stackDropCandidate: null
+            property var stackDwellTarget: null
+            readonly property int stackDwellMs: 350
+            readonly property Timer stackDwellTimer: Timer {
+                interval: mouseArea.stackDwellMs
+                onTriggered: {
+                    const target = mouseArea.stackDwellTarget;
+                    if (target && mouseArea.isDragging) {
+                        mouseArea.stackDropCandidate = target;
+                        target.stackDropActive = true; // always breathe; a duplicate is refused on release
+                    }
+                }
+            }
             // Row this tile had when the drag started (a plain int, never a QModelIndex). Dropping
             // onto a stack moves the tile back here, so the pins end where they began even though
             // the live "move aside" reordered them while the pointer crossed other tiles.
@@ -352,6 +390,8 @@ Item {
             function finishStackDrop(commit) {
                 const target = stackDropCandidate;
                 stackDropCandidate = null;
+                stackDwellTarget = null;
+                stackDwellTimer.stop();
                 if (!target) {
                     return;
                 }
@@ -415,7 +455,7 @@ Item {
                                 && delegateRoot.groupDialogRef.ownerDelegate !== delegateRoot) {
                             delegateRoot.groupDialogRef.closePopup();
                         }
-                        if (delegateRoot.showTooltips && !isDragging && delegateRoot.tooltipDialogRef) {
+                        if (delegateRoot.hoverOpensTooltip && !isDragging && delegateRoot.tooltipDialogRef) {
                             delegateRoot.tooltipDialogRef.scheduleHoverOpen(delegateRoot, anyPopupOpen);
                         }
                     }
@@ -480,26 +520,34 @@ Item {
 
                     delegateRoot.dockLayoutRef.updatePointer(pt.x, pt.y);
 
-                    // Over a stack tile (resting coordinates): the tile does not slide aside; it
-                    // lights up as a drop target and a release adds this app to the stack. A
-                    // stack is never dropped into a stack (it reorders like any other tile).
+                    // Over a stack tile (resting coordinates) the tiles hold still; after a short
+                    // rest on its middle it lights up and a release adds this app to the stack.
+                    // A stack is never dropped into a stack (it reorders like any other tile).
+                    // Anywhere on its slot the stack holds still (reordering there would slide it
+                    // out from under the pointer); only its middle half arms the drop.
+                    let onStack = false;
                     let overStack = null;
                     if (!delegateRoot.isStack && delegateRoot.launcherUrl.toString().length > 0) {
                         const slot = delegateRoot.dockLayoutRef.restingSlotAt(pt.x, pt.y);
                         const slotItem = slot >= 0 ? delegateRoot.dockLayoutRef.itemAtIndex(slot) : null;
-                        overStack = slotItem && slotItem !== delegateRoot && slotItem.stackKnown ? slotItem : null;
+                        onStack = Boolean(slotItem && slotItem !== delegateRoot && slotItem.stackKnown);
+                        if (onStack && delegateRoot.dockLayoutRef.restingSlotAt(pt.x, pt.y, 0.5) === slot) {
+                            overStack = slotItem;
+                        }
                     }
-                    if (overStack !== stackDropCandidate) {
+                    if (overStack !== stackDwellTarget) {
                         if (stackDropCandidate) {
                             stackDropCandidate.stackDropActive = false;
+                            stackDropCandidate = null;
                         }
-                        stackDropCandidate = overStack;
+                        stackDwellTarget = overStack;
                         if (overStack) {
-                            // Always breathe over a stack; a duplicate is refused on release.
-                            overStack.stackDropActive = true;
+                            stackDwellTimer.restart();
+                        } else {
+                            stackDwellTimer.stop();
                         }
                     }
-                    if (overStack) {
+                    if (onStack) {
                         if (delegateRoot.rootRef) {
                             delegateRoot.rootRef.activeDropIndex = -1;
                         }
@@ -576,13 +624,9 @@ Item {
                     return;
                 }
                 if (delegateRoot.isStack) {
-                    // The hover tip (name only) gives way to the popup.
+                    // Never activate or launch the anchor: a click opens (or closes) the stack.
                     if (delegateRoot.tooltipDialogRef) {
-                        delegateRoot.tooltipDialogRef.closePopup();
-                    }
-                    // Never activate or launch the anchor: a click opens (or closes) the stack's popup.
-                    if (delegateRoot.rootRef && delegateRoot.rootRef.stackPopup) {
-                        delegateRoot.rootRef.stackPopup.toggleForDelegate(delegateRoot);
+                        delegateRoot.tooltipDialogRef.toggleStack(delegateRoot);
                     }
                     return;
                 }
@@ -696,7 +740,8 @@ Item {
         Item {
             id: indicatorHolder
             visible: delegateRoot.indicatorStyle !== 4
-                && (delegateRoot.isWindow || delegateRoot.isGroupParent || delegateRoot.isDemandingAttention)
+                && (delegateRoot.isWindow || delegateRoot.isGroupParent || delegateRoot.isDemandingAttention
+                    || delegateRoot.stackHasRunningApp)
 
             readonly property real b: overlay.side
             readonly property real r: overlay.r

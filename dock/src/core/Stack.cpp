@@ -103,28 +103,4 @@ bool Stack::move(int from, int to) {
     return true;
 }
 
-std::vector<std::string> Stack::serialize() const {
-    std::vector<std::string> record;
-    record.reserve(3 + m_apps.size());
-    record.push_back(m_id);
-    record.push_back(m_name);
-    record.push_back(m_iconName);
-    record.insert(record.end(), m_apps.begin(), m_apps.end());
-    return record;
-}
-
-bool Stack::deserialize(const std::vector<std::string> &record, Stack &out) {
-    if (record.empty() || trim(record[0]).empty()) {
-        return false;
-    }
-    Stack stack(std::string(trim(record[0])),
-                record.size() > 1 ? record[1] : std::string{},
-                record.size() > 2 ? record[2] : std::string{});
-    for (std::size_t i = 3; i < record.size(); ++i) {
-        stack.add(record[i]);
-    }
-    out = std::move(stack);
-    return true;
-}
-
 } // namespace fluctus::core

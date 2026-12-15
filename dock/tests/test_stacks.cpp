@@ -74,10 +74,6 @@ private Q_SLOTS:
         QVERIFY(!s.add("FIREFOX"));
         QVERIFY(s.remove("org.kde.konsole"));
         QCOMPARE(s.apps(), (std::vector<std::string>{"Firefox.Desktop"}));
-        // Survives serialization unchanged.
-        Stack back;
-        QVERIFY(Stack::deserialize(s.serialize(), back));
-        QCOMPARE(back.apps(), s.apps());
     }
 
     void stackAddPositionClamped() {
@@ -103,56 +99,6 @@ private Q_SLOTS:
         QCOMPARE(s.apps(), (std::vector<std::string>{"d", "b", "c", "a"}));
     }
 
-    void stackSerializationRoundTrip() {
-        Stack s("id-1", "Dev, tools; \"quoted\"", "folder-development");
-        QVERIFY(s.add("firefox.desktop"));
-        QVERIFY(s.add("org.mozilla.Thunderbird.desktop"));
-        QVERIFY(s.add("chrome-abc-Default.desktop"));
-        const std::vector<std::string> record = s.serialize();
-        QCOMPARE(record.size(), std::size_t{6});
-        Stack back;
-        QVERIFY(Stack::deserialize(record, back));
-        QVERIFY(back == s);
-    }
-
-    void stackDeserializeEdgeCases() {
-        Stack out("keep", "keep");
-        QVERIFY(!Stack::deserialize({}, out));
-        QVERIFY(!Stack::deserialize({"  "}, out));
-        QCOMPARE(out.id(), std::string("keep")); // untouched on failure
-
-        QVERIFY(Stack::deserialize({"x"}, out)); // id only
-        QCOMPARE(out.name(), std::string());
-        QVERIFY(out.empty());
-
-        QVERIFY(Stack::deserialize({"x", "N", "i", "a", "", "A.desktop", "b"}, out));
-        QCOMPARE(out.apps(), (std::vector<std::string>{"a", "b"})); // empty + duplicate dropped
-    }
-
-    void modelRoleNamesCompatibleWithDockLayoutItem() {
-        StackListModel model;
-        const QHash<int, QByteArray> roles = model.roleNames();
-        QSet<QByteArray> names;
-        for (const QByteArray &n : roles) {
-            names.insert(n);
-        }
-        // Every role DockLayoutItem reads by name (kUsedRoleNames + identity/launcher roles).
-        
-const QList<QByteArray> required{
-            "IsActive", "IsLauncher", "IsWindow", "IsStartup", "IsDemandingAttention", "IsMinimized",
-            "IsMaximized", "IsFullScreen", "IsKeepAbove", "IsKeepBelow", "IsClosable", "IsMinimizable",
-            "IsMaximizable", "IsMovable", "IsResizable", "IsFullScreenable", "IsOnAllVirtualDesktops",
-            "VirtualDesktops", "Activities", "WinIdList", "IsGroupParent", "ChildCount", "AppId",
-            "AppName", "GenericName", "AppPid", "LauncherUrlWithoutIcon", "LauncherUrl", "StorageId",
-            "display", "decoration", "IsStack", "StackId", "StackIcon", "StackApps"
-};
-        for (const QByteArray &n : required) {
-            QVERIFY2(names.contains(n), n.constData());
-        }
-        QCOMPARE(names.size(), roles.size()); // no duplicate names
-        QCOMPARE(roles.key("IsStack"), int(StackListModel::IsStackRole));
-    }
-
     void modelRoleValues() {
         StackListModel model;
         const QString id = model.addStack(u"Dev"_s, u"folder"_s);
@@ -161,20 +107,16 @@ const QList<QByteArray> required{
         const QModelIndex idx = model.index(0);
         auto role = [&](const char *name) { return model.data(idx, model.roleNames().key(name)); };
 
-        QCOMPARE(role("IsStack").toBool(), true);
-        QCOMPARE(role("IsLauncher").toBool(), true);
-        QCOMPARE(role("IsWindow").toBool(), false);
-        QCOMPARE(role("IsStartup").toBool(), false);
-        QCOMPARE(role("IsDemandingAttention").toBool(), false);
-        QCOMPARE(role("IsGroupParent").toBool(), false);
-        QCOMPARE(role("ChildCount").toInt(), 0);
+        QCOMPARE(model.roleNames().size(), 5);
         QCOMPARE(role("display").toString(), u"Dev"_s);
-        QCOMPARE(role("AppName").toString(), u"Dev"_s);
-        QCOMPARE(role("decoration").toString(), u"folder"_s);
+        QCOMPARE(role("StackIcon").toString(), u"folder"_s);
         QCOMPARE(role("StackId").toString(), id);
-        QCOMPARE(role("StorageId").toString(), QString(u"stack:"_s + id));
         QCOMPARE(role("StackApps").toStringList(), QStringList{u"firefox.desktop"_s});
-        QVERIFY(role("WinIdList").toList().isEmpty());
+        QVERIFY(role("StackOptions").toMap().isEmpty());
+        fluctus::core::StackOptions options;
+        options.columns = 3;
+        QVERIFY(model.setStackOptions(id, options));
+        QCOMPARE(role("StackOptions").toMap(), (QVariantMap{{u"columns"_s, 3}}));
         QVERIFY(!model.data(model.index(5), Qt::DisplayRole).isValid());
     }
 
@@ -219,20 +161,6 @@ const QList<QByteArray> required{
         QCOMPARE(model.appsOf(id), (QStringList{u"b.desktop"_s, u"a.desktop"_s}));
     }
 
-    void modelMoveStack() {
-        StackListModel model;
-        const QString a = model.addStack(u"A"_s);
-        const QString b = model.addStack(u"B"_s);
-        const QString c = model.addStack(u"C"_s);
-        QVERIFY(model.moveStack(0, 2));
-        QCOMPARE(model.indexOfStack(b), 0);
-        QCOMPARE(model.indexOfStack(c), 1);
-        QCOMPARE(model.indexOfStack(a), 2);
-        QVERIFY(model.moveStack(2, 0));
-        QCOMPARE(model.indexOfStack(a), 0);
-        QVERIFY(!model.moveStack(0, 3));
-    }
-
     void modelRenameAndIcon() {
         StackListModel model;
         const QString id = model.addStack(u"Old"_s, u"folder"_s);
@@ -243,29 +171,8 @@ const QList<QByteArray> required{
         QVERIFY(model.renameStack(id, u"New"_s)); // no-op, no signal
         QCOMPARE(changed.count(), 2);
         QCOMPARE(model.data(model.index(0), Qt::DisplayRole).toString(), u"New"_s);
-        QCOMPARE(model.data(model.index(0), Qt::DecorationRole).toString(), u"star"_s);
+        QCOMPARE(model.data(model.index(0), StackListModel::StackIconRole).toString(), u"star"_s);
         QVERIFY(!model.renameStack(u"nope"_s, u"x"_s));
-    }
-
-    void modelSerializationRoundTrip() {
-        StackListModel src;
-        const QString a = src.addStack(u"Dev, tools"_s, u"folder"_s);
-        const QString b = src.addStack(u"Media"_s);
-        QVERIFY(src.addApp(a, u"firefox.desktop"_s));
-        QVERIFY(src.addApp(a, u"org.mozilla.Thunderbird.desktop"_s));
-        QVERIFY(src.addApp(b, u"chrome-abc-Default.desktop"_s));
-
-        const QList<QStringList> records = src.serialize();
-        QCOMPARE(records.size(), 2);
-
-        StackListModel dst;
-        QSignalSpy reset(&dst, &QAbstractItemModel::modelReset);
-        dst.deserialize(records);
-        QCOMPARE(reset.count(), 1);
-        QCOMPARE(dst.rowCount(), 2);
-        QCOMPARE(dst.serialize(), records);
-        QCOMPARE(dst.appsOf(a), src.appsOf(a));
-        QCOMPARE(dst.data(dst.index(0), Qt::DisplayRole).toString(), u"Dev, tools"_s);
     }
 
     void modelSnapshotAndLookup() {
@@ -335,18 +242,6 @@ const QList<QByteArray> required{
         QVERIFY(!model.removeApp(u"nope"_s, u"firefox"_s));
     }
 
-    void modelDeserializeSkipsBadRecords() {
-        StackListModel model;
-        model.deserialize({
-            {u"s1"_s, u"One"_s, u"i"_s, u"a"_s, u"A.desktop"_s, u"b"_s},
-            {},                      // no id
-            {u"s1"_s, u"Dup id"_s, u"i"_s},   // repeated stack id
-            {u"s2"_s},                  // id only
-        });
-        QCOMPARE(model.rowCount(), 2);
-        QCOMPARE(model.appsOf(u"s1"_s), (QStringList{u"a"_s, u"b"_s}));
-        QCOMPARE(model.data(model.index(1), Qt::DisplayRole).toString(), QString());
-    }
 };
 
 QTEST_GUILESS_MAIN(StacksTest)

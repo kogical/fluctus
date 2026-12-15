@@ -7,6 +7,7 @@
 #include <QIcon>
 #include <QPointer>
 #include <QString>
+#include <QUrl>
 
 #include <cstdint>
 #include <functional>
@@ -22,6 +23,8 @@ struct StackAppEntry {
     /// The icon resolved through the platform icon theme (what TasksModel hands the dock). When
     /// set it is what `decoration` returns, because a bare name only finds icons that hicolor has.
     QIcon themeIcon = {};
+    QString description = {}; ///< Generic name or comment, for the tooltip.
+    QUrl url = {};            ///< The app's .desktop file, as a launcher URL (empty when unresolved).
 };
 
 /// Resolves a stored storage id to a name and icon. Injected so this model stays free of KDE
@@ -44,6 +47,8 @@ public:
     // Unscoped on purpose: Qt item-model roles are plain ints (Qt::UserRole + n) in roleNames()/data().
     enum Role : std::uint16_t { // NOLINT(cppcoreguidelines-use-enum-class)
         StorageIdRole = Qt::UserRole + 1,
+        DescriptionRole,
+        LauncherUrlRole,
     };
 
     StackAppsModel(StackListModel *stacks, QString stackId, StackAppResolverFn resolver, QObject *parent = nullptr);

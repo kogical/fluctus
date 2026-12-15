@@ -49,6 +49,9 @@ public:
 
     /// True for a lowercase RFC 4122 UUID without braces.
     [[nodiscard]] static bool isValidStackId(const QString &id);
+    /// Length of the "[activity,...]\n" prefix TasksModel puts before an activity-scoped launcher,
+    /// or 0 when the entry has none. The launcher itself starts right after it.
+    [[nodiscard]] static qsizetype activityPrefixLength(const QString &entry);
 
     [[nodiscard]] QString anchorPath(const QString &stackId) const;
     [[nodiscard]] bool anchorExists(const QString &stackId) const;

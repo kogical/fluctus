@@ -3,6 +3,7 @@
 #include <Plasma/Applet>
 #include <Plasma/Containment>
 #include <QHash>
+#include <QPointF>
 #include <QPointer>
 #include <KConfigWatcher>
 #include <QRect>
@@ -16,6 +17,7 @@
 #include "storage/StackAnchors.hpp"
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 class KModifierKeyInfo;
@@ -95,6 +97,8 @@ class FluctusApplet final : public Plasma::Applet {
     /// Bumped on every change to this dock's stacks (name, icon, apps, add, remove); stack tiles
     /// depend on it because `stackInfo()` and `ownsStack()` are plain invokables.
     Q_PROPERTY(int stacksRevision READ stacksRevision NOTIFY stacksChanged)
+    /// The stack the settings dialog should show first (set by `editStack`, cleared by the page).
+    Q_PROPERTY(QString stackToEdit MEMBER m_stackToEdit NOTIFY stackToEditChanged)
     Q_PROPERTY(QObject *stackEditor READ stackEditor CONSTANT)
     Q_PROPERTY(QObject *stackListModel READ stackListModel CONSTANT)
 
@@ -150,11 +154,14 @@ public:
     [[nodiscard]] bool popupWindowHovered() const noexcept { return m_popupWindowHovered; }
     /// Registers the hover tooltip popup QWindow for Wayland/X11 Enter/Leave tracking and slide animation.
     Q_INVOKABLE void setTooltipPopupWindow(QObject *window);
+    /// Forget the tooltip popup's hover state, which goes stale while a menu holds the pointer;
+    /// the next pointer motion over the popup sets it again.
+    Q_INVOKABLE void resetTooltipPopupHovered();
     Q_INVOKABLE void setTooltipPopupSlideAnimation(int dockEdge, bool animated);
+    /// Gives a popup keyboard focus. On Wayland this needs an activation token from KWin first;
+    /// a plain requestActivate() from plasmashell is ignored.
+    Q_INVOKABLE void activatePopupWindow(QObject *window);
     [[nodiscard]] bool tooltipPopupHovered() const noexcept { return m_tooltipPopupHovered; }
-    /// Registers the stack popup QWindow. Separate from setPopupWindow (the group popup's slot):
-    /// it only turns KWin's sliding-popup effect off, because the stack popup slides itself.
-    Q_INVOKABLE void setStackPopupWindow(QObject *window);
     [[nodiscard]] qreal systemAnimationDurationFactor() const noexcept { return m_systemAnimationDurationFactor; }
     [[nodiscard]] bool systemReducedMotion() const noexcept { return m_systemAnimationDurationFactor <= 0.001; }
     [[nodiscard]] qreal systemAnimationSpeed() const noexcept;
@@ -190,8 +197,6 @@ public:
     Q_INVOKABLE bool isStackPinned(const QString &stackId, const QStringList &launchers) const;
     /// `{name, icon, apps}` for a stack id (apps are storage ids); empty map when unknown.
     Q_INVOKABLE QVariantMap stackInfo(const QString &stackId) const;
-    /// Icon name for an app storage id. An id that does not resolve gets a generic placeholder
-    /// icon (never an empty string), so a bad id stays visible; an empty id returns "".
     /// List model (`display`, `decoration`, `storageId`) of one stack's apps for the popup grid.
     /// One model per stack id, owned by the applet; null for an unknown stack.
     Q_INVOKABLE QObject *stackAppsModel(const QString &stackId);
@@ -229,19 +234,17 @@ public:
     /// Removes one app from a stack and saves. Changes only the stack's `Apps` list: never the
     /// pinned launchers, the anchors or any installed app.
     Q_INVOKABLE bool removeAppFromStack(const QString &stackId, const QString &storageId);
-    Q_INVOKABLE QString stackAppIcon(const QString &storageId) const;
     /// The stack app's icon as a `QIcon` resolved through the platform theme (like the dock's own
     /// icons), or the placeholder icon when the id does not resolve. Used by the tile preview.
     Q_INVOKABLE QVariant stackAppIconFor(const QString &storageId) const;
-    /// Logged (info level, category `fluctus.dock.stacks`) when a stack tile is activated.
-    /// QML console.log is muted on Fedora, so clicks go through here.
-    Q_INVOKABLE void logStackClick(const QString &stackId) const;
     [[nodiscard]] int appServicesRevision() const noexcept { return m_appServicesRevision; }
     [[nodiscard]] int stacksRevision() const noexcept { return m_stacksRevision; }
     Q_INVOKABLE bool canLaunchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool launchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool canConfigureApplet() const;
     Q_INVOKABLE void openConfigureDialog() const;
+    /// Opens the settings dialog on the Stacks page with this stack selected.
+    Q_INVOKABLE void editStack(const QString &stackId);
     Q_INVOKABLE bool canConfigurePanel() const;
     Q_INVOKABLE void togglePanelEditMode() const;
 
@@ -260,11 +263,10 @@ Q_SIGNALS:
     void tooltipPopupHoveredChanged();
     void systemAnimationSettingsChanged();
     void hasDualGpuChanged();
-    /// A missing stack anchor was rewritten at runtime.
-    void stackAnchorHealed(const QString &stackId);
     void stacksChanged();
-    /// The settings page created a stack: `main.qml` pins this anchor through TasksModel (the
-    /// only writer of the launcher list).
+    void stackToEditChanged();
+    /// The settings page created a stack: `main.qml` pins this anchor through TasksModel (which
+    /// owns the launcher list once it exists).
     void stackPinRequested(const QUrl &anchorUrl);
     /// The settings page deleted a stack: `main.qml` unpins every launcher that is its anchor.
     void stackUnpinRequested(const QString &stackId);
@@ -286,9 +288,12 @@ private:
     bool m_popupWindowHovered{false};
     int m_popupSlideEdge{0};
     bool m_popupSlideAnimated{true};
-    QPointer<QObject> m_stackPopupWindow;
     QPointer<QObject> m_tooltipPopupWindow;
     bool m_tooltipPopupHovered{false};
+    // After resetTooltipPopupHovered(): Enter is ignored (Qt synthesizes one at the stale
+    // cursor position when a menu closes) and only motion away from the first seen position counts.
+    bool m_tooltipHoverNeedsMotion{false};
+    std::optional<QPointF> m_tooltipHoverStalePos;
     int m_tooltipPopupSlideEdge{0};
     bool m_tooltipPopupSlideAnimated{true};
     KConfigWatcher::Ptr m_kdeGlobalsWatcher;
@@ -298,10 +303,8 @@ private:
     qreal m_dockCrossExtent{0.0};
     void applyGlassState(int state, const QString &provider);
     void refreshStockBlurRedundant();
-    /// Saves every stack to this dock's `stacks` config entry (upsert only: unpinned stacks keep
-    /// their entry). Call after each mutation of `m_stackModel`. Returns false when the write
-    /// failed or the stored data is unreadable (it is then left as it is).
-    bool persistStacks();
+    /// Frees the per-stack popup and picker models of stacks that no longer exist.
+    void pruneStackModels();
     /// Loads this dock's stacks, heals their anchors and rewrites foreign anchor paths in the
     /// launcher list. Runs from `init()`: the config scheme does not exist before that, and QML
     /// (so TasksModel) is only created after it.
@@ -334,8 +337,8 @@ private:
     QStringList m_discreteGpuEnv;
 
     // Stacks: persisted in this applet's config (`stacks`, JSON), pinned in the dock as anchor
-    // launchers. The model is the single in-memory source of truth; `persistStacks()` writes it
-    // back through `m_stackStore`.
+    // launchers. The model is the single in-memory source of truth; every change goes through
+    // `m_stackEditor`, which saves it through `m_stackStore` and undoes it when the save fails.
     fluctus::quick::StackListModel *m_stackModel{nullptr};
     std::unique_ptr<fluctus::core::StackStore> m_stackStore;
     QHash<QString, QPointer<fluctus::quick::StackAppsModel>> m_stackAppsModels;
@@ -346,6 +349,7 @@ private:
     fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};
     int m_appServicesRevision{0};
     int m_stacksRevision{0};
+    QString m_stackToEdit;
 };
 
 } // namespace fluctus::backend

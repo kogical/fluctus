@@ -52,6 +52,8 @@ quick::StackAppEntry StackAppResolver::resolve(const QString &storageId) {
         .name = service->name().isEmpty() ? storageId : service->name(),
         .icon = icon,
         .themeIcon = themeIconFor(icon),
+        .description = service->genericName().isEmpty() ? service->comment() : service->genericName(),
+        .url = QUrl::fromLocalFile(service->entryPath()),
     };
 }
 

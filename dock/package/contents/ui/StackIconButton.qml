@@ -14,7 +14,7 @@ QQC2.Button {
     property string iconName: ""
     signal iconPicked(string iconName)
 
-    icon.name: iconName.length > 0 ? iconName : "view-app-grid"
+    icon.name: iconName.length > 0 ? iconName : "view-list-icons"
     text: i18n("Choose icon…")
     onClicked: iconDialog.open()
 
