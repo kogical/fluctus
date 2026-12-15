@@ -47,12 +47,7 @@
 #include <array>
 #include <utility>
 
-#include <dlfcn.h>
-
 namespace {
-// Address inside this plugin, for dladdr(): tells which .so actually got loaded.
-const int kPluginAddressMarker = 0;
-
 // Info level, so it still prints where QML console.log (debug) is muted by qtlogging.ini.
 Q_LOGGING_CATEGORY(lcFluctusStacks, "fluctus.dock.stacks", QtInfoMsg)
 
@@ -119,13 +114,6 @@ FluctusApplet::FluctusApplet(
           || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_L)
           || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_R)) {
     ShortcutManager::instance().registerApplet(this);
-
-    // Manual-testing aid: the installed plugin and a build-dir plugin share one plugin id, so
-    // log which file was really loaded.
-    Dl_info pluginInfo{};
-    if (dladdr(&kPluginAddressMarker, &pluginInfo) != 0 && pluginInfo.dli_fname != nullptr) {
-        qInfo("fluctus dock: loaded plugin %s", pluginInfo.dli_fname);
-    }
 
     // Stacks. The model and queues exist from construction; the stacks themselves are loaded
     // in `init()` (`initStacks()`), because they live in this applet's config, whose scheme is
