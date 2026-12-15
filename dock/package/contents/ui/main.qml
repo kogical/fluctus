@@ -245,7 +245,7 @@ PlasmoidItem {
             if (root.externalHoverIndex < 0 || root.externalHoverIndex >= tasksModel.count) {
                 return;
             }
-            const item = dockLayout.itemAtIndex(root.externalHoverIndex);
+            const item = root.dockLayoutItem ? root.dockLayoutItem.itemAtIndex(root.externalHoverIndex) : null;
             if (!item) {
                 return;
             }
@@ -357,15 +357,20 @@ PlasmoidItem {
     // ── Dropping apps onto a stack tile ─────────────────────────────────────────────────────
     // The stack delegate a drag is hovering over (null otherwise) and the action it would be
     // answered with. Hit-tested against resting coordinates, so magnification never moves it.
+    // The layout item, published by fullRepresentation (its id is not in scope at root level).
+    property var dockLayoutItem: null
     property var stackDropTarget: null
     property int stackDropAction: Qt.IgnoreAction
 
     function stackItemAt(x, y) {
-        const slot = dockLayout.restingSlotAt(x, y);
+        if (!dockLayoutItem) {
+            return null;
+        }
+        const slot = dockLayoutItem.restingSlotAt(x, y);
         if (slot < 0) {
             return null;
         }
-        const item = dockLayout.itemAtIndex(slot);
+        const item = dockLayoutItem.itemAtIndex(slot);
         return item && item.isStack ? item : null;
     }
 
@@ -413,7 +418,7 @@ PlasmoidItem {
             tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon));
         if (slotStackId.length > 0) {
             // A stack anchor is never launched: it opens the stack's popup grid instead.
-            stackPopup.toggleForDelegate(dockLayout.itemAtIndex(index));
+            stackPopup.toggleForDelegate(dockLayoutItem ? dockLayoutItem.itemAtIndex(index) : null);
             return;
         }
         const isGroupParent = Boolean(tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.IsGroupParent));
@@ -595,6 +600,10 @@ PlasmoidItem {
 
         DockLayoutItem {
             id: dockLayout
+            // `dockLayout` is only in scope inside fullRepresentation; root-level code
+            // (stack drops, shortcuts, the hover timer) reaches it through `root.dockLayoutItem`.
+            Component.onCompleted: root.dockLayoutItem = dockLayout
+            Component.onDestruction: if (root.dockLayoutItem === dockLayout) root.dockLayoutItem = null
             anchors.fill: parent
             model: tasksModel
             edge: root.dockEdge
