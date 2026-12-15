@@ -152,17 +152,15 @@ FluctusApplet::FluctusApplet(
 
     // An anchor deleted while running never changes its pin's launcherUrl, so no lookup would
     // notice: watch the stacks dir and queue a heal for every stack whose anchor is missing.
-    if (!qEnvironmentVariableIsSet("FLUCTUS_DIAG_NO_ANCHOR_WATCH")) { // TEMP-DIAG: knob to reproduce "anchor missing at close"
-        m_anchorWatcher = new fluctus::storage::StackAnchorWatcher(m_stackAnchors.dir(), 150, this);
-        connect(m_anchorWatcher, &fluctus::storage::StackAnchorWatcher::anchorsMayHaveChanged, this, [this] {
-            for (const core::Stack &stack : m_stackModel->stacks()) {
-                const QString id = QString::fromStdString(stack.id());
-                if (fluctus::storage::StackAnchors::isValidStackId(id) && !m_stackAnchors.anchorExists(id)) {
-                    m_healQueue->request(id);
-                }
+    m_anchorWatcher = new fluctus::storage::StackAnchorWatcher(m_stackAnchors.dir(), 150, this);
+    connect(m_anchorWatcher, &fluctus::storage::StackAnchorWatcher::anchorsMayHaveChanged, this, [this] {
+        for (const core::Stack &stack : m_stackModel->stacks()) {
+            const QString id = QString::fromStdString(stack.id());
+            if (fluctus::storage::StackAnchors::isValidStackId(id) && !m_stackAnchors.anchorExists(id)) {
+                m_healQueue->request(id);
             }
-        });
-    }
+        }
+    });
 
     connect(
         &SmartLauncherBackend::instance(),
@@ -697,19 +695,10 @@ QString FluctusApplet::stackAppIcon(const QString &storageId) const {
     if (!service && !storageId.endsWith(QStringLiteral(".desktop"))) {
         service = KService::serviceByStorageId(storageId + QStringLiteral(".desktop"));
     }
-    // TEMP-DIAG
-    qCInfo(lcFluctusStacks) << "[diag] stackAppIcon in=" << storageId
-                            << "service=" << (service ? service->entryPath() : QStringLiteral("NULL"))
-                            << "icon=" << (service ? service->icon() : QString());
     if (service && !service->icon().isEmpty()) {
         return service->icon();
     }
     return QStringLiteral("application-x-executable"); // unresolved id: visible placeholder
-}
-
-// TEMP-DIAG
-void FluctusApplet::diagLog(const QString &message) const {
-    qCInfo(lcFluctusStacks).noquote() << "[diag]" << message;
 }
 
 QVariant FluctusApplet::stackAppIconFor(const QString &storageId) const {
