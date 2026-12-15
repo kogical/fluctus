@@ -66,15 +66,7 @@ PlasmaCore.Dialog {
         visualParent = delegateItem;
         closedByDeactivate = false;
         visible = true;
-        // The window must be shown before it can take activation; without it Esc and
-        // click-outside (hideOnWindowDeactivate) never fire. Same as GroupDialog's pinned mode.
-        Qt.callLater(activateAndFocus);
-    }
-
-    function activateAndFocus() {
-        if (!visible) {
-            return;
-        }
+        // Exactly GroupDialog's pinned mode: activate and focus in the same turn as showing.
         requestActivate();
         contentRoot.forceActiveFocus();
     }
@@ -127,7 +119,6 @@ PlasmaCore.Dialog {
         Layout.minimumHeight: implicitHeight
         Layout.maximumHeight: implicitHeight
 
-        focus: true
         Keys.onEscapePressed: stackPopup.closePopup()
 
         Item {
