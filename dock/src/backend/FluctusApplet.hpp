@@ -174,6 +174,12 @@ public:
     /// List model (`display`, `decoration`, `storageId`) of one stack's apps for the popup grid.
     /// One model per stack id, owned by the applet; null for an unknown stack.
     Q_INVOKABLE QObject *stackAppsModel(const QString &stackId);
+    /// Starts one app of a stack. False when the stack does not hold that id or it does not
+    /// resolve. Launches the app only; no launcher or anchor is touched.
+    Q_INVOKABLE bool launchStackApp(const QString &stackId, const QString &storageId);
+    /// Removes one app from a stack and saves. Changes only the stack's `Apps` list: never the
+    /// pinned launchers, the anchors or any installed app.
+    Q_INVOKABLE bool removeAppFromStack(const QString &stackId, const QString &storageId);
     Q_INVOKABLE QString stackAppIcon(const QString &storageId) const;
     /// Logged (info level, category `fluctus.dock.stacks`) when a stack tile is activated.
     /// QML console.log is muted on Fedora, so clicks go through here.

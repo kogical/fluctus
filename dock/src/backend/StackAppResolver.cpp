@@ -3,6 +3,7 @@
 
 #include "backend/StackAppResolver.hpp"
 
+#include <KIO/ApplicationLauncherJob>
 #include <KService>
 
 namespace fluctus::backend {
@@ -31,6 +32,16 @@ quick::StackAppEntry StackAppResolver::resolve(const QString &storageId) {
         service->name().isEmpty() ? storageId : service->name(),
         icon.isEmpty() ? QStringLiteral("application-x-executable") : icon,
     };
+}
+
+bool StackAppResolver::launch(const QString &storageId) {
+    const KService::Ptr service = lookup(storageId);
+    if (!service) {
+        return false;
+    }
+    auto *job = new KIO::ApplicationLauncherJob(service); // deletes itself when finished
+    job->start();
+    return true;
 }
 
 QString StackAppResolver::desktopFilePath(const QString &storageId) {

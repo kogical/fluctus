@@ -511,8 +511,10 @@ Item {
                     return;
                 }
                 if (delegateRoot.isStack) {
-                    // Never activate or launch the anchor. The popup grid arrives in a later change.
-                    Plasmoid.logStackClick(delegateRoot.stackId);
+                    // Never activate or launch the anchor: a click opens (or closes) the stack's popup.
+                    if (delegateRoot.rootRef && delegateRoot.rootRef.stackPopup) {
+                        delegateRoot.rootRef.stackPopup.toggleForDelegate(delegateRoot);
+                    }
                     return;
                 }
                 if (mouse.button === Qt.MiddleButton) {

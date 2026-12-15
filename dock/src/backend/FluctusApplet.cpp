@@ -584,6 +584,26 @@ QObject *FluctusApplet::stackAppsModel(const QString &stackId) {
     return slot;
 }
 
+bool FluctusApplet::launchStackApp(const QString &stackId, const QString &storageId) {
+    const auto stack = m_stackModel->stackById(stackId);
+    if (!stack || !stack->contains(storageId.toStdString())) {
+        return false;
+    }
+    qCInfo(lcFluctusStacks) << "launch" << storageId << "from stack" << stackId;
+    return StackAppResolver::launch(storageId);
+}
+
+bool FluctusApplet::removeAppFromStack(const QString &stackId, const QString &storageId) {
+    if (!m_stackModel->removeApp(stackId, storageId)) {
+        return false;
+    }
+    qCInfo(lcFluctusStacks) << "removed" << storageId << "from stack" << stackId;
+    if (!persistStacks()) {
+        qCWarning(lcFluctusStacks) << "could not save stacks after removing" << storageId;
+    }
+    return true;
+}
+
 bool FluctusApplet::persistStacks() {
     return fluctus::storage::KConfigStackStore().save(m_stackModel->stacks());
 }

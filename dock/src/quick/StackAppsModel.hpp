@@ -48,6 +48,9 @@ public:
     [[nodiscard]] QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
+    /// The stored id at `row`, or an empty string when out of range.
+    Q_INVOKABLE [[nodiscard]] QString storageIdAt(int row) const;
+
     /// Re-resolves every app (e.g. after the service database changed).
     void refresh();
 

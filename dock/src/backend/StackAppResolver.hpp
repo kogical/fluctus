@@ -17,6 +17,10 @@ public:
     /// placeholder icon, so the grid always shows something the user can remove.
     [[nodiscard]] static quick::StackAppEntry resolve(const QString &storageId);
 
+    /// Starts the app for a stored id (same lookup as `resolve`). Returns false when the id does
+    /// not resolve. Never touches the stack, the anchors or the pinned launchers.
+    static bool launch(const QString &storageId);
+
     /// Path of the .desktop file for a stored id (same lookup as `resolve`), or empty.
     [[nodiscard]] static QString desktopFilePath(const QString &storageId);
 };
