@@ -130,6 +130,10 @@ if(ECM_FOUND)
     add_library(fluctus_stacks_io STATIC
         src/storage/KConfigStackStore.hpp
         src/storage/KConfigStackStore.cpp
+        src/storage/StackAnchors.hpp
+        src/storage/StackAnchors.cpp
+        src/storage/AnchorHealQueue.hpp
+        src/storage/AnchorHealQueue.cpp
     )
     target_include_directories(fluctus_stacks_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(fluctus_stacks_io

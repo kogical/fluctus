@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: 2026 Kogical
+// SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include "core/Stack.hpp"
+
+#include <QString>
+#include <QUrl>
+
+#include <vector>
+
+namespace fluctus::storage {
+
+/// Stack "anchors": one tiny `.desktop` file per stack, stored OUTSIDE the application
+/// directories (`~/.local/share/fluctus/stacks/fluctus-stack-<uuid>.desktop`). The dock pins the
+/// anchor as an ordinary launcher, so TasksModel gives us ordering, persistence and drag
+/// reordering for free; the file only supplies name and icon. It never launches anything
+/// (`Exec=true`, `NoDisplay=true`).
+///
+/// Detection accepts only anchors whose file name carries a UUID. Hand-made test anchors such
+/// as `fluctus-stack-test1.desktop` are intentionally NOT recognised as stacks.
+class StackAnchors {
+public:
+    enum class Lookup {
+        NotStack, ///< not one of our anchors
+        Present,  ///< a valid anchor file exists
+        Missing,  ///< a well-formed anchor name whose file does not exist (heal candidate)
+    };
+
+    struct Result {
+        Lookup lookup{Lookup::NotStack};
+        QString stackId;
+    };
+
+    /// Default directory under `QStandardPaths::GenericDataLocation`.
+    StackAnchors();
+    /// Explicit directory (tests).
+    explicit StackAnchors(QString dir);
+
+    [[nodiscard]] const QString &dir() const noexcept { return m_dir; }
+    [[nodiscard]] static QString defaultDir();
+
+    /// True for a lowercase RFC 4122 UUID without braces.
+    [[nodiscard]] static bool isValidStackId(const QString &id);
+
+    [[nodiscard]] QString anchorPath(const QString &stackId) const;
+    [[nodiscard]] bool anchorExists(const QString &stackId) const;
+    /// The exact file content written for `stack`.
+    [[nodiscard]] static QByteArray anchorContent(const core::Stack &stack);
+
+    /// Makes the anchor for `stack` exist with current content. Writes atomically (QSaveFile)
+    /// and only when the content differs, so an up-to-date anchor is never touched. Returns
+    /// false for an invalid id or when writing failed.
+    bool writeAnchor(const core::Stack &stack) const;
+
+    /// Recreates anchors that are missing. Existing files are left alone. Returns how many
+    /// were written.
+    int healAll(const std::vector<core::Stack> &stacks) const;
+
+    /// PURE lookup: classifies a launcher URL and never writes anything (it is called from QML
+    /// bindings). `Present` additionally requires the file's `X-Fluctus-Stack-Id` to match the
+    /// id in the file name.
+    [[nodiscard]] Result classify(const QUrl &launcherUrl) const;
+    [[nodiscard]] QString stackIdForUrl(const QUrl &launcherUrl) const;
+
+private:
+    QString m_dir;
+};
+
+} // namespace fluctus::storage
