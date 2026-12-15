@@ -63,6 +63,23 @@ private Q_SLOTS:
         QCOMPARE(s.size(), std::size_t{1});
     }
 
+    void stackStoresOriginalIdsNotNormalizedKeys() {
+        Stack s("id1", "Dev");
+        QVERIFY(s.add("  Firefox.Desktop \n"));
+        QVERIFY(s.add("applications:Org.KDE.Konsole.desktop"));
+        // Only surrounding whitespace is trimmed; case, scheme and suffix are kept as given.
+        QCOMPARE(s.apps(), (std::vector<std::string>{"Firefox.Desktop", "applications:Org.KDE.Konsole.desktop"}));
+        // The normalized key is used for comparison only.
+        QCOMPARE(s.indexOf("firefox"), 0);
+        QVERIFY(!s.add("FIREFOX"));
+        QVERIFY(s.remove("org.kde.konsole"));
+        QCOMPARE(s.apps(), (std::vector<std::string>{"Firefox.Desktop"}));
+        // Survives serialization unchanged.
+        Stack back;
+        QVERIFY(Stack::deserialize(s.serialize(), back));
+        QCOMPARE(back.apps(), s.apps());
+    }
+
     void stackAddPositionClamped() {
         Stack s("id1", "Dev");
         QVERIFY(s.add("a"));
