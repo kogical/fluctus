@@ -106,6 +106,19 @@ Item {
     }
     // The tile replaces the anchor's own icon once the stack has apps to show.
     readonly property bool showStackTile: isStack && stackPreviewIcons.length > 0
+    // The icon every tile layer draws. An EMPTY stack takes its icon from the stack's own data
+    // (re-run on stacksRevision) instead of TasksModel's cached anchor decoration, which goes
+    // stale after "Choose icon...".
+    readonly property var tileIcon: {
+        if (isStack && stackKnown) {
+            void(Plasmoid.stacksRevision);
+            const info = Plasmoid.stackInfo(stackId);
+            if (info && info.apps && info.apps.length === 0 && info.icon && info.icon.length > 0) {
+                return info.icon;
+            }
+        }
+        return decorationIcon;
+    }
     // Drag feedback on the tile (set by the dock while a droppable drag hovers over it).
     property bool stackDropActive: false
     function playStackBounce() {
@@ -185,7 +198,7 @@ Item {
         Kirigami.Icon {
             width: iconHolder.width
             height: iconHolder.height
-            source: delegateRoot.decorationIcon
+            source: delegateRoot.tileIcon
             roundToIconSize: false
             smooth: true
             transform: Scale {
@@ -219,7 +232,7 @@ Item {
             y: delegateRoot.dockEdge === 0
                 ? (delegateRoot.height - (delegateRoot.iconMargin + height) / delegateRoot.restingScale) - delegateRoot.iconMargin
                 : (delegateRoot.iconMargin / delegateRoot.restingScale) - delegateRoot.iconMargin
-            source: delegateRoot.decorationIcon
+            source: delegateRoot.tileIcon
             active: mouseArea.containsMouse
             exactPixelSampling: true
         }
@@ -229,7 +242,7 @@ Item {
             id: zoomIcon
             visible: delegateRoot.isMagnifying && !delegateRoot.showStackTile
             anchors.fill: parent
-            source: delegateRoot.decorationIcon
+            source: delegateRoot.tileIcon
             active: mouseArea.containsMouse
             exactPixelSampling: false
         }
