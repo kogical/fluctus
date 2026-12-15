@@ -363,6 +363,29 @@ Item {
             property bool movedDuringDrag: false
             property bool draggedOutsideToUnpin: false
             property bool suppressNextClick: false
+            // The stack tile this drag is currently over (see onPositionChanged), or null.
+            property var stackDropCandidate: null
+
+            // Ends the stack-drop hover. With `commit`, adds this tile's app to that stack.
+            // Nothing is unpinned or removed: the pin stays exactly where it is.
+            function finishStackDrop(commit) {
+                const target = stackDropCandidate;
+                stackDropCandidate = null;
+                if (!target) {
+                    return;
+                }
+                target.stackDropActive = false;
+                if (!commit) {
+                    return;
+                }
+                const result = Plasmoid.addAppsToStack(target.stackId, [delegateRoot.launcherUrl],
+                                                       Qt.CopyAction, [], []);
+                if (result.added.length > 0) {
+                    target.playStackBounce();
+                } else {
+                    target.playStackShake();
+                }
+            }
 
             function freshModelIndex() {
                 if (!delegateRoot.tasksModelRef || delegateRoot.taskIndex < 0
@@ -466,6 +489,7 @@ Item {
                     draggedOutsideToUnpin = checkDraggedFarOutside(pt);
 
                     if (draggedOutsideToUnpin) {
+                        finishStackDrop(false);
                         if (delegateRoot.rootRef) {
                             delegateRoot.rootRef.activeDropIndex = -1;
                         }
@@ -473,6 +497,32 @@ Item {
                     }
 
                     delegateRoot.dockLayoutRef.updatePointer(pt.x, pt.y);
+
+                    // Over a stack tile (resting coordinates): the tile does not slide aside; it
+                    // lights up as a drop target and a release adds this app to the stack. A
+                    // stack is never dropped into a stack (it reorders like any other tile).
+                    let overStack = null;
+                    if (!delegateRoot.isStack && delegateRoot.launcherUrl.toString().length > 0) {
+                        const slot = delegateRoot.dockLayoutRef.restingSlotAt(pt.x, pt.y);
+                        const slotItem = slot >= 0 ? delegateRoot.dockLayoutRef.itemAtIndex(slot) : null;
+                        overStack = slotItem && slotItem !== delegateRoot && slotItem.isStack ? slotItem : null;
+                    }
+                    if (overStack !== stackDropCandidate) {
+                        if (stackDropCandidate) {
+                            stackDropCandidate.stackDropActive = false;
+                        }
+                        stackDropCandidate = overStack;
+                        if (overStack) {
+                            overStack.stackDropActive = true;
+                        }
+                    }
+                    if (overStack) {
+                        if (delegateRoot.rootRef) {
+                            delegateRoot.rootRef.activeDropIndex = -1;
+                        }
+                        return;
+                    }
+
                     const targetIdx = delegateRoot.dockLayoutRef.restingDragTargetIndex(
                         pt.x,
                         pt.y,
@@ -494,6 +544,7 @@ Item {
                     if (delegateRoot.rootRef) {
                         delegateRoot.rootRef.activeDropIndex = -1;
                     }
+                    finishStackDrop(!draggedOutsideToUnpin);
                     if (draggedOutsideToUnpin && delegateRoot.isPinned && delegateRoot.tasksModelRef) {
                         delegateRoot.tasksModelRef.requestRemoveLauncher(delegateRoot.launcherUrl);
                     } else if (movedDuringDrag && delegateRoot.tasksModelRef) {
@@ -506,6 +557,7 @@ Item {
             }
 
             onCanceled: {
+                finishStackDrop(false);
                 if (delegateRoot.rootRef) {
                     delegateRoot.rootRef.activeDropIndex = -1;
                 }

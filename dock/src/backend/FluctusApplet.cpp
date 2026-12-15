@@ -604,6 +604,87 @@ bool FluctusApplet::removeAppFromStack(const QString &stackId, const QString &st
     return true;
 }
 
+fluctus::quick::StackDropDecision FluctusApplet::decideStackDrop(
+    const QString &stackId,
+    const QVariantList &urls,
+    int supportedActions,
+    const QStringList &formats,
+    const QStringList &taskUrls
+) const {
+    fluctus::quick::StackDropDecision refusal;
+    const auto stack = m_stackModel->stackById(stackId);
+    if (!stack) {
+        refusal.refused.append(QStringLiteral("unknown stack"));
+        return refusal;
+    }
+    fluctus::quick::StackDropOffer offer;
+    for (const QVariant &url : urls) {
+        offer.urls.append(url.toUrl());
+    }
+    offer.formats = formats;
+    offer.taskUrls = taskUrls;
+    offer.supported = Qt::DropActions::fromInt(supportedActions);
+
+    QStringList existing;
+    for (const std::string &app : stack->apps()) {
+        existing.append(QString::fromStdString(app));
+    }
+    const auto policy = fluctus::quick::StackDropPolicy::forThisSystem([](const QString &id) {
+        return !StackAppResolver::desktopFilePath(id).isEmpty();
+    });
+    return policy.decide(offer, existing);
+}
+
+namespace {
+QVariantMap decisionToMap(const fluctus::quick::StackDropDecision &decision, const QStringList &added) {
+    return {
+        {QStringLiteral("action"), static_cast<int>(decision.action)},
+        {QStringLiteral("added"), added},
+        {QStringLiteral("refused"), decision.refused},
+    };
+}
+} // namespace
+
+QVariantMap FluctusApplet::stackDropVerdict(
+    const QString &stackId,
+    const QVariantList &urls,
+    int supportedActions,
+    const QStringList &formats,
+    const QStringList &taskUrls
+) const {
+    const auto decision = decideStackDrop(stackId, urls, supportedActions, formats, taskUrls);
+    return decisionToMap(decision, decision.added);
+}
+
+QVariantMap FluctusApplet::addAppsToStack(
+    const QString &stackId,
+    const QVariantList &urls,
+    int supportedActions,
+    const QStringList &formats,
+    const QStringList &taskUrls
+) {
+    auto decision = decideStackDrop(stackId, urls, supportedActions, formats, taskUrls);
+    QStringList added;
+    if (decision.action != Qt::IgnoreAction) {
+        for (const QString &id : std::as_const(decision.added)) {
+            if (m_stackModel->addApp(stackId, id)) {
+                added.append(id);
+            } else {
+                decision.refused.append(id + QStringLiteral(": could not be added"));
+            }
+        }
+        if (!added.isEmpty() && !persistStacks()) {
+            qCWarning(lcFluctusStacks) << "could not save stacks after adding to" << stackId;
+        }
+    }
+    if (added.isEmpty()) {
+        decision.action = Qt::IgnoreAction;
+    }
+    qCInfo(lcFluctusStacks) << "drop on stack" << stackId << "action" << int(decision.action) << "added" << added
+                            << "refused" << decision.refused;
+    return decisionToMap(decision, added);
+}
+
 bool FluctusApplet::persistStacks() {
     return fluctus::storage::KConfigStackStore().save(m_stackModel->stacks());
 }
