@@ -32,20 +32,13 @@ PlasmaCore.Dialog {
     hideOnWindowDeactivate: true
 
     Component.onCompleted: {
-        if (Plasmoid && typeof Plasmoid.setPopupWindow === "function") {
-            Plasmoid.setPopupWindow(stackPopup);
-        }
-        syncSlideAnimation();
-    }
-
-    function syncSlideAnimation() {
-        // Disable KWin's fixed-duration Sliding Popups effect so our own slide honours
-        // slideDurationMs (including 0 = instant).
-        if (Plasmoid && typeof Plasmoid.setPopupSlideAnimation === "function") {
-            Plasmoid.setPopupSlideAnimation(rootRef ? rootRef.dockEdge : 0, false);
+        // Its own applet slot: the group popup owns setPopupWindow's single slot (hover tracking).
+        // This one only keeps KWin's fixed-duration Sliding Popups effect off, so our own slide
+        // honours slideDurationMs (including 0 = instant).
+        if (Plasmoid && typeof Plasmoid.setStackPopupWindow === "function") {
+            Plasmoid.setStackPopupWindow(stackPopup);
         }
     }
-    onLocationChanged: syncSlideAnimation()
 
     /// Opens for a stack tile delegate, or closes when that tile's popup is already open.
     function toggleForDelegate(delegateItem) {
@@ -65,7 +58,6 @@ PlasmaCore.Dialog {
         stackTitle = info && info.name ? info.name : "";
         appsModel = Plasmoid.stackAppsModel(delegateItem.stackId);
         visualParent = delegateItem;
-        syncSlideAnimation();
         visible = true;
         requestActivate();
     }

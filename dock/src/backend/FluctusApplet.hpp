@@ -142,6 +142,9 @@ public:
     Q_INVOKABLE void setTooltipPopupWindow(QObject *window);
     Q_INVOKABLE void setTooltipPopupSlideAnimation(int dockEdge, bool animated);
     [[nodiscard]] bool tooltipPopupHovered() const noexcept { return m_tooltipPopupHovered; }
+    /// Registers the stack popup QWindow. Separate from setPopupWindow (the group popup's slot):
+    /// it only turns KWin's sliding-popup effect off, because the stack popup slides itself.
+    Q_INVOKABLE void setStackPopupWindow(QObject *window);
     [[nodiscard]] qreal systemAnimationDurationFactor() const noexcept { return m_systemAnimationDurationFactor; }
     [[nodiscard]] bool systemReducedMotion() const noexcept { return m_systemAnimationDurationFactor <= 0.001; }
     [[nodiscard]] qreal systemAnimationSpeed() const noexcept;
@@ -252,6 +255,7 @@ private:
     bool m_popupWindowHovered{false};
     int m_popupSlideEdge{0};
     bool m_popupSlideAnimated{true};
+    QPointer<QObject> m_stackPopupWindow;
     QPointer<QObject> m_tooltipPopupWindow;
     bool m_tooltipPopupHovered{false};
     int m_tooltipPopupSlideEdge{0};

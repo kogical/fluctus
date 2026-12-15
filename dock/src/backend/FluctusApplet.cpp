@@ -789,6 +789,20 @@ void FluctusApplet::setTooltipPopupWindow(QObject *window) {
     }
 }
 
+void FluctusApplet::setStackPopupWindow(QObject *window) {
+    if (m_stackPopupWindow == window) {
+        return;
+    }
+    if (m_stackPopupWindow) {
+        m_stackPopupWindow->removeEventFilter(this);
+    }
+    m_stackPopupWindow = window;
+    if (m_stackPopupWindow) {
+        m_stackPopupWindow->installEventFilter(this);
+        applySlideAnimationForWindow(m_stackPopupWindow.data(), 0, false);
+    }
+}
+
 void FluctusApplet::setTooltipPopupSlideAnimation(int dockEdge, bool animated) {
     m_tooltipPopupSlideEdge = dockEdge;
     m_tooltipPopupSlideAnimated = animated;
@@ -826,6 +840,20 @@ void FluctusApplet::applySlideAnimationForWindow(QObject *windowObj, int dockEdg
 }
 
 bool FluctusApplet::eventFilter(QObject *watched, QEvent *event) {
+    if (watched && watched == m_stackPopupWindow) {
+        // The stack popup slides itself: keep KWin's sliding-popup effect off, also after
+        // PlasmaQuick::Dialog re-asserts its own hint while showing.
+        switch (event->type()) {
+        case QEvent::PlatformSurface:
+        case QEvent::Show:
+        case QEvent::Expose:
+            applySlideAnimationForWindow(watched, 0, false);
+            break;
+        default:
+            break;
+        }
+        return Plasma::Applet::eventFilter(watched, event);
+    }
     const bool isGroupPopup = watched && watched == m_popupWindow;
     const bool isTooltipPopup = watched && watched == m_tooltipPopupWindow;
     if (isGroupPopup || isTooltipPopup) {
