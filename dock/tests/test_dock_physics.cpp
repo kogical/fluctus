@@ -269,6 +269,102 @@ private Q_SLOTS:
         QCOMPARE(engine.totalSlotCount(), std::size_t{4});
     }
 
+    void testRestingSlotAtInsideGapAndOutside() {
+        DockPhysicsEngine engine{};
+        for (std::size_t i = 0; i < 4; ++i) {
+            engine.insertSlot(i, false);
+        }
+        const double W = 800.0;
+        const double H = 160.0;
+        // Defaults: icon 48, spacing 6, edge padding 6. Row length 4*48+3*6 = 210, origin 295.
+        // Bottom edge: the icon squares span y in [H-54, H-6].
+        const double yMid = H - 30.0;
+        const double origin = 295.0;
+        for (int i = 0; i < 4; ++i) {
+            const double left = origin + i * 54.0;
+            QCOMPARE(engine.restingSlotAt(Vec2{left + 24.0, yMid}, W, H), i);   // centre
+            QCOMPARE(engine.restingSlotAt(Vec2{left + 1.0, yMid}, W, H), i);    // near left edge
+            QCOMPARE(engine.restingSlotAt(Vec2{left + 47.0, yMid}, W, H), i);   // near right edge
+        }
+        // The 6px spacing between icons is a gap.
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 51.0, yMid}, W, H), -1);
+        // Outside the row, on either side.
+        QCOMPARE(engine.restingSlotAt(Vec2{origin - 2.0, yMid}, W, H), -1);
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 212.0, yMid}, W, H), -1);
+        // Above the icon row and in the edge padding below it.
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 24.0, H - 60.0}, W, H), -1);
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 24.0, H - 2.0}, W, H), -1);
+    }
+
+    void testRestingSlotAtEmptyDock() {
+        DockPhysicsEngine engine{};
+        QCOMPARE(engine.restingSlotAt(Vec2{400.0, 130.0}, 800.0, 160.0), -1);
+    }
+
+    void testRestingSlotAtIgnoresMagnification() {
+        DockPhysicsEngine engine{};
+        for (std::size_t i = 0; i < 5; ++i) {
+            engine.insertSlot(i, false);
+        }
+        const double W = 800.0;
+        const double H = 160.0;
+        const Vec2 probe{300.0, H - 30.0};
+        const int atRest = engine.restingSlotAt(probe, W, H);
+        engine.updatePointer(Vec2{400.0, H - 20.0}, W, H);
+        for (int i = 0; i < 60; ++i) {
+            engine.step(1.0 / 60.0, W, H);
+        }
+        QCOMPARE(engine.restingSlotAt(probe, W, H), atRest); // resting coordinates, not zoomed
+    }
+
+    void testRestingSlotAtSkipsGhostSlots() {
+        DockPhysicsEngine engine{};
+        for (std::size_t i = 0; i < 4; ++i) {
+            engine.insertSlot(i, false);
+        }
+        const double W = 800.0;
+        const double H = 160.0;
+        engine.removeSlot(1, true); // ghost shrinking away; 3 active slots remain
+        QCOMPARE(engine.activeSlotCount(), std::size_t{3});
+        // Row of 3: length 3*48+2*6 = 156, origin 322; slot indices are active indices.
+        const double yMid = H - 30.0;
+        QCOMPARE(engine.restingSlotAt(Vec2{322.0 + 24.0, yMid}, W, H), 0);
+        QCOMPARE(engine.restingSlotAt(Vec2{322.0 + 54.0 + 24.0, yMid}, W, H), 1);
+        QCOMPARE(engine.restingSlotAt(Vec2{322.0 + 108.0 + 24.0, yMid}, W, H), 2);
+        QCOMPARE(engine.restingSlotAt(Vec2{322.0 + 162.0 + 24.0, yMid}, W, H), -1);
+    }
+
+    void testRestingSlotAtAllEdgesAndReversed() {
+        for (DockEdge edge : {DockEdge::Bottom, DockEdge::Top, DockEdge::Left, DockEdge::Right}) {
+            for (bool reversed : {false, true}) {
+                DockPhysicsEngine engine{};
+                DockConfig cfg{};
+                cfg.axis.edge = edge;
+                cfg.axis.reversePrimary = reversed;
+                engine.setConfig(cfg);
+                for (std::size_t i = 0; i < 4; ++i) {
+                    engine.insertSlot(i, false);
+                }
+                const bool horizontal = cfg.axis.isHorizontal();
+                const double W = horizontal ? 800.0 : 160.0;
+                const double H = horizontal ? 160.0 : 800.0;
+                const DockFrame frame = engine.computeFrame(W, H);
+                QCOMPARE(frame.items.size(), std::size_t{4});
+                for (std::size_t i = 0; i < 4; ++i) {
+                    // The centre of each slot's own resting rect must hit that slot...
+                    const Rect &r = frame.items[i].restingRect;
+                    const Vec2 centre{r.x + r.width * 0.5, r.y + r.height * 0.5};
+                    QCOMPARE(engine.restingSlotAt(centre, W, H), static_cast<int>(i));
+                    // ...and a point just off the icon on the screen-edge side must not.
+                    const Vec2 offIcon = horizontal
+                        ? Vec2{centre.x, edge == DockEdge::Bottom ? H - 1.0 : 1.0}
+                        : Vec2{edge == DockEdge::Right ? W - 1.0 : 1.0, centre.y};
+                    QCOMPARE(engine.restingSlotAt(offIcon, W, H), -1);
+                }
+            }
+        }
+    }
+
     void testAllFourEdgesAndReversePrimary() {
         for (DockEdge edge : {DockEdge::Bottom, DockEdge::Top, DockEdge::Left, DockEdge::Right}) {
             DockPhysicsEngine engine{};
