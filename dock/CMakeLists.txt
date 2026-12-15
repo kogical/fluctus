@@ -134,6 +134,8 @@ if(ECM_FOUND)
         src/storage/StackAnchors.cpp
         src/storage/AnchorHealQueue.hpp
         src/storage/AnchorHealQueue.cpp
+        src/storage/StackAnchorWatcher.hpp
+        src/storage/StackAnchorWatcher.cpp
     )
     target_include_directories(fluctus_stacks_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(fluctus_stacks_io

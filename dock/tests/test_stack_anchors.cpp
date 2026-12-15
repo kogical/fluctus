@@ -3,6 +3,7 @@
 
 #include "core/Stack.hpp"
 #include "storage/AnchorHealQueue.hpp"
+#include "storage/StackAnchorWatcher.hpp"
 #include "storage/StackAnchors.hpp"
 
 #include <KConfig>
@@ -17,6 +18,7 @@
 using fluctus::core::Stack;
 using fluctus::storage::AnchorHealQueue;
 using fluctus::storage::StackAnchors;
+using fluctus::storage::StackAnchorWatcher;
 using Lookup = StackAnchors::Lookup;
 
 namespace {
@@ -255,6 +257,66 @@ private Q_SLOTS:
         QVERIFY(!queue.request(QString()));
         QTest::qWait(20);
         QCOMPARE(calls, 1);
+    }
+
+    // --- StackAnchorWatcher: runtime heal after a delete ---------------------------------
+
+    void watcherHealsDeletedAnchor() {
+        const QString dir = m_root.filePath(QStringLiteral("w1/fluctus/stacks"));
+        const StackAnchors anchors(dir);
+        const Stack s(kId1.toStdString(), "A", "folder");
+        QVERIFY(anchors.writeAnchor(s));
+
+        AnchorHealQueue queue([&](const QString &) { return anchors.writeAnchor(s); });
+        StackAnchorWatcher watcher(dir, 30);
+        QObject::connect(&watcher, &StackAnchorWatcher::anchorsMayHaveChanged, [&] {
+            if (!anchors.anchorExists(kId1)) {
+                queue.request(kId1);
+            }
+        });
+
+        QVERIFY(QFile::remove(anchors.anchorPath(kId1)));
+        QTRY_VERIFY_WITH_TIMEOUT(anchors.anchorExists(kId1), 3000);
+
+        // And again: the watch survives a heal.
+        QVERIFY(QFile::remove(anchors.anchorPath(kId1)));
+        QTRY_VERIFY_WITH_TIMEOUT(anchors.anchorExists(kId1), 3000);
+    }
+
+    void watcherHealsWhenWholeDirIsRemoved() {
+        const QString dir = m_root.filePath(QStringLiteral("w2/fluctus/stacks"));
+        const StackAnchors anchors(dir);
+        const Stack s(kId1.toStdString(), "A", "folder");
+        QVERIFY(anchors.writeAnchor(s));
+
+        AnchorHealQueue queue([&](const QString &) { return anchors.writeAnchor(s); });
+        StackAnchorWatcher watcher(dir, 30);
+        QObject::connect(&watcher, &StackAnchorWatcher::anchorsMayHaveChanged, [&] {
+            if (!anchors.anchorExists(kId1)) {
+                queue.request(kId1);
+            }
+        });
+
+        QVERIFY(QDir(dir).removeRecursively());
+        QTRY_VERIFY_WITH_TIMEOUT(anchors.anchorExists(kId1), 3000);
+
+        // The parent `fluctus` dir going away too is also recovered.
+        QVERIFY(QDir(m_root.filePath(QStringLiteral("w2/fluctus"))).removeRecursively());
+        QTRY_VERIFY_WITH_TIMEOUT(anchors.anchorExists(kId1), 3000);
+    }
+
+    void watcherDebouncesBursts() {
+        const QString dir = m_root.filePath(QStringLiteral("w3/fluctus/stacks"));
+        QVERIFY(QDir().mkpath(dir));
+        StackAnchorWatcher watcher(dir, 80);
+        QSignalSpy spy(&watcher, &StackAnchorWatcher::anchorsMayHaveChanged);
+        for (int i = 0; i < 10; ++i) {
+            QFile f(dir + QStringLiteral("/f%1").arg(i));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(spy.count() >= 1, 3000);
+        QTest::qWait(250);
+        QVERIFY2(spy.count() <= 2, qPrintable(QString::number(spy.count())));
     }
 
 private:

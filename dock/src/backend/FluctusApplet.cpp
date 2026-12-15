@@ -6,6 +6,7 @@
 #include "core/BouncePhysics.hpp"
 #include "storage/AnchorHealQueue.hpp"
 #include "storage/KConfigStackStore.hpp"
+#include "storage/StackAnchorWatcher.hpp"
 
 #include "FluctusGlass/GlassProtocol.hpp"
 #include "FluctusGlass/GlassRequest.hpp"
@@ -129,6 +130,18 @@ FluctusApplet::FluctusApplet(
         this
     );
     connect(m_healQueue, &fluctus::storage::AnchorHealQueue::healed, this, &FluctusApplet::stackAnchorHealed);
+
+    // An anchor deleted while running never changes its pin's launcherUrl, so no lookup would
+    // notice: watch the stacks dir and queue a heal for every stack whose anchor is missing.
+    m_anchorWatcher = new fluctus::storage::StackAnchorWatcher(m_stackAnchors.dir(), 150, this);
+    connect(m_anchorWatcher, &fluctus::storage::StackAnchorWatcher::anchorsMayHaveChanged, this, [this] {
+        for (const core::Stack &stack : m_stacks) {
+            const QString id = QString::fromStdString(stack.id());
+            if (fluctus::storage::StackAnchors::isValidStackId(id) && !m_stackAnchors.anchorExists(id)) {
+                m_healQueue->request(id);
+            }
+        }
+    });
 
     connect(
         &SmartLauncherBackend::instance(),

@@ -21,6 +21,7 @@ class QDBusServiceWatcher;
 
 namespace fluctus::storage {
 class AnchorHealQueue;
+class StackAnchorWatcher;
 }
 
 namespace fluctus::backend {
@@ -232,6 +233,7 @@ private:
     std::vector<fluctus::core::Stack> m_stacks;
     fluctus::storage::StackAnchors m_stackAnchors;
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
+    fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};
 };
 
 } // namespace fluctus::backend
