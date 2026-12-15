@@ -217,6 +217,29 @@ Item {
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.18)
 
+            // TEMP-DIAG: where the tile and each mini icon actually ended up.
+            onVisibleChanged: if (visible) diagTimer.restart()
+            Component.onCompleted: if (visible) diagTimer.restart()
+            Timer {
+                id: diagTimer
+                interval: 800
+                onTriggered: {
+                    const parts = [];
+                    for (let i = 0; i < stackIcons.count; ++i) {
+                        const it = stackIcons.itemAt(i);
+                        parts.push(i + ":" + it.source + "@" + it.x.toFixed(1) + "," + it.y.toFixed(1)
+                                   + " " + it.width.toFixed(1) + "x" + it.height.toFixed(1)
+                                   + " vis=" + it.visible + " valid=" + it.valid);
+                    }
+                    Plasmoid.diagLog("stack tile " + delegateRoot.stackId
+                        + " icons=" + JSON.stringify(delegateRoot.stackPreviewIcons)
+                        + " repeater.count=" + stackIcons.count
+                        + " tile=" + stackPreview.width.toFixed(1) + "x" + stackPreview.height.toFixed(1)
+                        + " holder=" + iconHolder.width.toFixed(1) + "x" + iconHolder.height.toFixed(1)
+                        + " | " + parts.join(" ; "));
+                }
+            }
+
             Grid {
                 anchors.fill: parent
                 anchors.margins: parent.width * 0.08
@@ -224,6 +247,7 @@ Item {
                 rows: 2
                 spacing: parent.width * 0.04
                 Repeater {
+                    id: stackIcons
                     model: delegateRoot.stackPreviewIcons
                     Kirigami.Icon {
                         required property string modelData
