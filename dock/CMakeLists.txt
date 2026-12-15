@@ -125,6 +125,23 @@ if(ECM_FOUND)
     find_package(PlasmaActivitiesStats 6.0 REQUIRED)
     find_package(LibTaskManager REQUIRED)
 
+    # Stack persistence (KConfig backend). Kept out of the applet target so tests can link it
+    # without Plasma.
+    add_library(fluctus_stacks_io STATIC
+        src/storage/KConfigStackStore.hpp
+        src/storage/KConfigStackStore.cpp
+    )
+    target_include_directories(fluctus_stacks_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(fluctus_stacks_io
+        PUBLIC
+            fluctus_core
+            Qt6::Core
+            KF6::ConfigCore
+        PRIVATE
+            fluctus_warnings
+    )
+    set_target_properties(fluctus_stacks_io PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
     plasma_add_applet(${FLUCTUS_APPLET_ID}
         QML_SOURCES ${FLUCTUS_QML_SOURCES}
         RESOURCES ${FLUCTUS_RESOURCES}
