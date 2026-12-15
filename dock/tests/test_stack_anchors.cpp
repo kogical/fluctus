@@ -35,6 +35,12 @@ QString foreignUrl(const QString &id, const QString &home = QStringLiteral("/hom
         + id + QStringLiteral(".desktop");
 }
 
+/// The local anchors of two owned stacks (a dock heals these before it rewrites its pins).
+bool seed(const StackAnchors &anchors) {
+    return anchors.writeAnchor(Stack(kId1.toStdString(), "A", "folder"))
+        && anchors.writeAnchor(Stack(kId2.toStdString(), "B", "folder"));
+}
+
 QString localUrl(const StackAnchors &anchors, const QString &id) {
     return QUrl::fromLocalFile(anchors.anchorPath(id)).toString(QUrl::FullyEncoded);
 }
@@ -211,6 +217,7 @@ private Q_SLOTS:
 
     void rewriteForeignHome() {
         const StackAnchors anchors(m_dir);
+        QVERIFY(seed(anchors));
         QCOMPARE(anchors.rewriteLauncher(foreignUrl(kId1)), localUrl(anchors, kId1));
         // Plain absolute path form.
         QCOMPARE(anchors.rewriteLauncher(QStringLiteral("/home/other/x/fluctus-stack-") + kId1
@@ -220,11 +227,13 @@ private Q_SLOTS:
 
     void rewriteHandlesSpacesAndPercentEncoding() {
         const StackAnchors anchors(m_dir);
+        QVERIFY(seed(anchors));
         QCOMPARE(anchors.rewriteLauncher(foreignUrl(kId1, QStringLiteral("/home/my%20user"))),
                  localUrl(anchors, kId1));
 
         // A local directory with a space is written percent-encoded and decodes back.
         const StackAnchors spaced(m_root.filePath(QStringLiteral("sp ace/stacks")));
+        QVERIFY(seed(spaced));
         const QString result = spaced.rewriteLauncher(foreignUrl(kId1));
         QVERIFY2(result.contains(QStringLiteral("sp%20ace")), qPrintable(result));
         QCOMPARE(QUrl(result).toLocalFile(), spaced.anchorPath(kId1));
@@ -233,6 +242,7 @@ private Q_SLOTS:
 
     void rewriteKeepsActivityPrefixAndQuery() {
         const StackAnchors anchors(m_dir);
+        QVERIFY(seed(anchors));
         const QString prefix = QStringLiteral("[act-1,act-2]\n");
         QCOMPARE(anchors.rewriteLauncher(prefix + foreignUrl(kId1)), prefix + localUrl(anchors, kId1));
         QCOMPARE(anchors.rewriteLauncher(foreignUrl(kId1) + QStringLiteral("?iconData=abc")),
@@ -264,6 +274,7 @@ private Q_SLOTS:
 
     void rewriteSkipsAnExistingFileThatIsNotTheAnchor() {
         const StackAnchors anchors(m_dir);
+        QVERIFY(seed(anchors));
         const QByteArray body = "[Desktop Entry]\nType=Application\nName=x\nExec=true\n";
         auto write = [](const QString &path, const QByteArray &data) {
             QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
@@ -287,6 +298,7 @@ private Q_SLOTS:
 
     void rewriteListKeepsPinOrder() {
         const StackAnchors anchors(m_dir);
+        QVERIFY(seed(anchors));
         const QStringList in{
             QStringLiteral("applications:a.desktop"),
             foreignUrl(kId1),
@@ -306,6 +318,7 @@ private Q_SLOTS:
 
     void rewriteListIsIdempotent() {
         const StackAnchors anchors(m_dir);
+        QVERIFY(seed(anchors));
         const QStringList in{
             foreignUrl(kId1),
             QStringLiteral("[a]\n") + foreignUrl(kId2) + QStringLiteral("?iconData=z"),
@@ -319,8 +332,24 @@ private Q_SLOTS:
         QCOMPARE(anchors.rewriteLaunchers(once), once);
     }
 
+    void rewriteLeavesPinsForStacksWithoutALocalAnchor() {
+        // A stack this dock does not own is never healed, so there is nothing local to point at:
+        // the pin stays exactly as stored (and no file is created).
+        const StackAnchors anchors(m_dir);
+        const QStringList in{foreignUrl(kId1), QStringLiteral("[a]\n") + foreignUrl(kId2)};
+        QCOMPARE(anchors.rewriteLaunchers(in), in);
+        QVERIFY(!QDir(m_dir).exists());
+
+        // Once the anchor exists (owned stack, or another dock wrote the shared cache) it moves.
+        QVERIFY(anchors.writeAnchor(Stack(kId1.toStdString(), "A", "")));
+        const QStringList out = anchors.rewriteLaunchers(in);
+        QCOMPARE(out.at(0), localUrl(anchors, kId1));
+        QCOMPARE(out.at(1), in.at(1));
+    }
+
     void rewriteListDropsDuplicatesItWouldCreate() {
         const StackAnchors anchors(m_dir);
+        QVERIFY(seed(anchors));
         const QString local = localUrl(anchors, kId1);
         const QString browser = QStringLiteral("preferred://browser");
         // The local pin is already there, before or after the foreign copy.
