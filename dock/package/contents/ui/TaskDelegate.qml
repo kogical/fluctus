@@ -88,6 +88,31 @@ Item {
         ? tasksModelRef.launcherPosition(launcherUrl) >= 0
         : false
 
+    // Stacks: a pinned anchor .desktop under the Fluctus stacks dir. The lookup is a pure C++
+    // function (it never writes); a missing anchor only queues a deferred heal.
+    readonly property string stackId: {
+        if (!Plasmoid || typeof Plasmoid.stackIdForLauncher !== "function" || launcherUrl.toString().length === 0) {
+            return "";
+        }
+        return Plasmoid.stackIdForLauncher(delegateRoot.launcherUrl);
+    }
+    readonly property bool isStack: stackId.length > 0
+    readonly property var stackPreviewIcons: {
+        if (!isStack) {
+            return [];
+        }
+        const info = Plasmoid.stackInfo(stackId);
+        const apps = info && info.apps ? info.apps : [];
+        const icons = [];
+        for (let i = 0; i < apps.length && icons.length < 4; ++i) {
+            const icon = Plasmoid.stackAppIcon(apps[i]);
+            if (icon.length > 0) {
+                icons.push(icon);
+            }
+        }
+        return icons;
+    }
+
     // SmartLauncher live badge / progress state from C++ singleton
     readonly property var smartState: {
         void(smartLauncherRevision);
@@ -173,6 +198,41 @@ Item {
             source: delegateRoot.decorationIcon
             active: mouseArea.containsMouse
             exactPixelSampling: false
+        }
+
+        // Stack tile: small previews of the first apps in the bottom-right corner of the
+        // stack icon. Plain child items sized from the fixed logical size; nothing here
+        // touches the delegate's own x/y/width/height/scale.
+        Rectangle {
+            id: stackPreview
+            visible: delegateRoot.isStack && delegateRoot.stackPreviewIcons.length > 0
+            width: parent.width * 0.52
+            height: width
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            radius: width * 0.22
+            color: Qt.rgba(0, 0, 0, 0.45)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.18)
+
+            Grid {
+                anchors.fill: parent
+                anchors.margins: parent.width * 0.08
+                columns: 2
+                rows: 2
+                spacing: parent.width * 0.04
+                Repeater {
+                    model: delegateRoot.stackPreviewIcons
+                    Kirigami.Icon {
+                        required property string modelData
+                        width: (stackPreview.width * 0.84 - stackPreview.width * 0.04) / 2
+                        height: width
+                        source: modelData
+                        roundToIconSize: false
+                        smooth: true
+                    }
+                }
+            }
         }
     }
 
@@ -422,6 +482,11 @@ Item {
                     return;
                 }
                 if (mouse.button === Qt.RightButton) {
+                    return;
+                }
+                if (delegateRoot.isStack) {
+                    // Never activate or launch the anchor. The popup grid arrives in a later change.
+                    console.log("fluctus: stack clicked", delegateRoot.stackId);
                     return;
                 }
                 if (mouse.button === Qt.MiddleButton) {
