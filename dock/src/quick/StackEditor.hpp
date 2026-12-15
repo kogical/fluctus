@@ -43,6 +43,10 @@ public:
     /// Deletes the stack from the store first and from the model after that; when the store
     /// refuses, nothing changes. Emits `unpinRequested` on success. Never touches an app.
     Q_INVOKABLE bool deleteStack(const QString &stackId);
+    /// Asks for an existing stack to be pinned again (same `pinRequested` as `createStack`), for
+    /// a stack the user unpinned. False for an unknown stack. Whether it is already pinned is for
+    /// the caller to know; pinning twice is harmless (TasksModel refuses a duplicate).
+    Q_INVOKABLE bool requestPin(const QString &stackId);
 
     /// Adds the apps that are not in the stack yet (duplicates by normalised id and empty ids are
     /// skipped). Returns the ids that were added; empty when none was or the save failed.

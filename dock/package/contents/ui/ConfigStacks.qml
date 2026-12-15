@@ -114,6 +114,19 @@ KCM.SimpleKCM {
                         pickerModel: Plasmoid.appPickerModel(holder.model.StackId)
                     }
 
+                    // Shown for a stack whose anchor is not among the dock's pins (it was unpinned,
+                    // or pinning failed). Pins the anchor again, like creating the stack did.
+                    QQC2.Button {
+                        readonly property bool pinned: {
+                            void(Plasmoid.stacksRevision);
+                            return Plasmoid.isStackPinned(holder.model.StackId, Plasmoid.configuration.launchers);
+                        }
+                        visible: !pinned
+                        icon.name: "pin"
+                        text: i18n("Pin to dock")
+                        onClicked: page.editor.requestPin(holder.model.StackId)
+                    }
+
                     QQC2.Button {
                         icon.name: "edit-delete"
                         text: i18n("Delete stack…")

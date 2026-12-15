@@ -111,6 +111,15 @@ bool StackEditor::deleteStack(const QString &stackId) {
     return true;
 }
 
+bool StackEditor::requestPin(const QString &stackId) {
+    if (!m_stacks || m_stacks->indexOfStack(stackId) < 0) {
+        return fail(QStringLiteral("Unknown stack"));
+    }
+    clearError();
+    Q_EMIT pinRequested(stackId);
+    return true;
+}
+
 QStringList StackEditor::addApps(const QString &stackId, const QStringList &storageIds) {
     if (!m_stacks || m_stacks->indexOfStack(stackId) < 0) {
         fail(QStringLiteral("Unknown stack"));

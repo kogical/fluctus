@@ -184,6 +184,10 @@ public:
     /// True when THIS dock's config holds the stack. A pin whose anchor carries another id (e.g.
     /// copied from another dock) is an inert tile: it is never healed, adopted or opened.
     Q_INVOKABLE bool ownsStack(const QString &stackId) const;
+    /// True when one of the given launcher entries (`Plasmoid.configuration.launchers`, with an
+    /// optional `[activity]\n` prefix) is this stack's anchor. Pure: the caller passes the list,
+    /// so a QML binding on it re-runs when the pins change.
+    Q_INVOKABLE bool isStackPinned(const QString &stackId, const QStringList &launchers) const;
     /// `{name, icon, apps}` for a stack id (apps are storage ids); empty map when unknown.
     Q_INVOKABLE QVariantMap stackInfo(const QString &stackId) const;
     /// Icon name for an app storage id. An id that does not resolve gets a generic placeholder
