@@ -142,6 +142,15 @@ int StackListModel::indexOfStack(const QString &stackId) const {
     return it == m_stacks.end() ? -1 : static_cast<int>(it - m_stacks.begin());
 }
 
+QString StackListModel::stackIdAt(int row) const {
+    return row < 0 || row >= rowCount() ? QString() : toQ(m_stacks[static_cast<std::size_t>(row)].id());
+}
+
+QString StackListModel::stackNameOf(const QString &stackId) const {
+    const int row = indexOfStack(stackId);
+    return row < 0 ? QString() : toQ(m_stacks[static_cast<std::size_t>(row)].name());
+}
+
 QStringList StackListModel::appsOf(const QString &stackId) const {
     const int row = indexOfStack(stackId);
     return row < 0 ? QStringList() : data(index(row), StackAppsRole).toStringList();

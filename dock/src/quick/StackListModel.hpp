@@ -82,6 +82,10 @@ public:
     bool moveApp(const QString &stackId, int from, int to);
 
     [[nodiscard]] int indexOfStack(const QString &stackId) const;
+    /// For QML: the id of the stack at `row`, or an empty string when out of range.
+    Q_INVOKABLE [[nodiscard]] QString stackIdAt(int row) const;
+    /// For QML: the name of the stack with this id, or an empty string when unknown.
+    Q_INVOKABLE [[nodiscard]] QString stackNameOf(const QString &stackId) const;
     [[nodiscard]] QStringList appsOf(const QString &stackId) const;
 
     /// Snapshot of every stack, in row order (what a `StackStore` saves).
