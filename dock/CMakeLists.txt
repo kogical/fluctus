@@ -38,6 +38,8 @@ set(FLUCTUS_QUICK_SOURCES
     src/quick/StackListModel.cpp
     src/quick/StackAppsModel.hpp
     src/quick/StackAppsModel.cpp
+    src/quick/StackDropPolicy.hpp
+    src/quick/StackDropPolicy.cpp
 )
 
 set(FLUCTUS_PCH_HEADERS
