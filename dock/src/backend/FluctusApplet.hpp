@@ -207,6 +207,9 @@ public:
     /// pinned launchers, the anchors or any installed app.
     Q_INVOKABLE bool removeAppFromStack(const QString &stackId, const QString &storageId);
     Q_INVOKABLE QString stackAppIcon(const QString &storageId) const;
+    /// The stack app's icon as a `QIcon` resolved through the platform theme (like the dock's own
+    /// icons), or the placeholder icon when the id does not resolve. Used by the tile preview.
+    Q_INVOKABLE QVariant stackAppIconFor(const QString &storageId) const;
     /// Logged (info level, category `fluctus.dock.stacks`) when a stack tile is activated.
     /// QML console.log is muted on Fedora, so clicks go through here.
     Q_INVOKABLE void logStackClick(const QString &stackId) const;

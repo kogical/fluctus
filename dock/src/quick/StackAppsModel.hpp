@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QIcon>
 #include <QPointer>
 #include <QString>
 
@@ -17,6 +18,9 @@ class StackListModel;
 struct StackAppEntry {
     QString name; ///< Display name; the raw id when the app cannot be resolved.
     QString icon; ///< Icon name; a placeholder when the app cannot be resolved.
+    /// The icon resolved through the platform icon theme (what TasksModel hands the dock). When
+    /// set it is what `decoration` returns, because a bare name only finds icons that hicolor has.
+    QIcon themeIcon = {};
 };
 
 /// Resolves a stored storage id to a name and icon. Injected so this model stays free of KDE

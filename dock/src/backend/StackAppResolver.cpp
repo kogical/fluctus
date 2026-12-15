@@ -6,6 +6,9 @@
 #include <KIO/ApplicationLauncherJob>
 #include <KService>
 
+#include <QDir>
+#include <QIcon>
+
 namespace fluctus::backend {
 
 namespace {
@@ -22,15 +25,33 @@ KService::Ptr lookup(const QString &storageId) {
 }
 } // namespace
 
+namespace {
+// Same resolution as TasksModel's decoration: the platform theme finds names that a bare string
+// lookup misses (icons that are not in hicolor), and a path is loaded as a file.
+QIcon themeIconFor(const QString &name) {
+    const QIcon placeholder = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+    if (name.isEmpty()) {
+        return placeholder;
+    }
+    if (QDir::isAbsolutePath(name)) {
+        const QIcon fileIcon(name);
+        return fileIcon.isNull() ? placeholder : fileIcon;
+    }
+    return QIcon::fromTheme(name, placeholder);
+}
+} // namespace
+
 quick::StackAppEntry StackAppResolver::resolve(const QString &storageId) {
     const KService::Ptr service = lookup(storageId);
     if (!service) {
-        return {storageId, QStringLiteral("application-x-executable")};
+        const QString placeholder = QStringLiteral("application-x-executable");
+        return {storageId, placeholder, themeIconFor(placeholder)};
     }
-    const QString icon = service->icon();
+    const QString icon = service->icon().isEmpty() ? QStringLiteral("application-x-executable") : service->icon();
     return {
         service->name().isEmpty() ? storageId : service->name(),
-        icon.isEmpty() ? QStringLiteral("application-x-executable") : icon,
+        icon,
+        themeIconFor(icon),
     };
 }
 

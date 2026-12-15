@@ -118,8 +118,10 @@ Item {
         const icons = [];
         for (let i = 0; i < apps.length && icons.length < 4; ++i) {
             // Unresolved ids come back as a placeholder icon, so the grid keeps its count.
-            const icon = Plasmoid.stackAppIcon(apps[i]);
-            if (icon.length > 0) {
+            // A QIcon from the platform theme, like the dock's own icons (a bare name only
+            // finds icons that hicolor has).
+            const icon = Plasmoid.stackAppIconFor(apps[i]);
+            if (icon) {
                 icons.push(icon);
             }
         }

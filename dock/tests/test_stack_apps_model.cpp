@@ -4,7 +4,10 @@
 #include "quick/StackAppsModel.hpp"
 #include "quick/StackListModel.hpp"
 
+#include <QIcon>
+#include <QImage>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
 
 using namespace Qt::StringLiterals;
@@ -127,6 +130,31 @@ private Q_SLOTS:
         model.refresh();
         QCOMPARE(reset.count(), 1);
         QCOMPARE(model.data(model.index(0), Qt::DecorationRole).toString(), u"firefox"_s);
+    }
+
+    void decorationIsTheThemeIconWhenTheResolverSuppliesOne() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString file = dir.filePath(u"icon.png"_s);
+        QImage image(8, 8, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(file));
+
+        StackListModel stacks;
+        const QString id = stacks.addStack(u"Dev"_s);
+        stacks.addApp(id, u"firefox.desktop"_s);
+        stacks.addApp(id, u"org.kde.kate.desktop"_s);
+        StackAppsModel model(&stacks, id, [&](const QString &appId) {
+            // Only the first app has a theme icon; the other keeps its plain name.
+            return appId == u"firefox.desktop"_s ? StackAppEntry{u"Firefox"_s, u"firefox"_s, QIcon(file)}
+                                                 : StackAppEntry{u"Kate"_s, u"kate"_s};
+        });
+
+        const QVariant first = model.data(model.index(0), Qt::DecorationRole);
+        QVERIFY(first.canConvert<QIcon>());
+        QVERIFY(first.userType() == qMetaTypeId<QIcon>());
+        QVERIFY(!first.value<QIcon>().isNull());
+        QCOMPARE(model.data(model.index(1), Qt::DecorationRole).toString(), u"kate"_s);
     }
 
     void unknownStackIsEmpty() {

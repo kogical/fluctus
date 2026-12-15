@@ -47,7 +47,9 @@ QVariant StackAppsModel::data(const QModelIndex &index, int role) const {
     case Qt::DisplayRole:
         return m_entries[row].name;
     case Qt::DecorationRole:
-        return m_entries[row].icon;
+        // The theme icon when the resolver supplied one, else the name (headless callers).
+        return m_entries[row].themeIcon.isNull() ? QVariant(m_entries[row].icon)
+                                                 : QVariant::fromValue(m_entries[row].themeIcon);
     case StorageIdRole:
         return m_ids[row];
     default:
@@ -84,7 +86,8 @@ void StackAppsModel::reload() {
         // Same ids: only names/icons may differ. Skip the reset when nothing changed at all.
         bool identical = entries.size() == m_entries.size();
         for (qsizetype i = 0; identical && i < entries.size(); ++i) {
-            identical = entries[i].name == m_entries[i].name && entries[i].icon == m_entries[i].icon;
+            identical = entries[i].name == m_entries[i].name && entries[i].icon == m_entries[i].icon
+                && entries[i].themeIcon.isNull() == m_entries[i].themeIcon.isNull();
         }
         if (identical) {
             return;
