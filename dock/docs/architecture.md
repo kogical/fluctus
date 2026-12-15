@@ -132,29 +132,59 @@ dock/
 A stack is a named, ordered group of apps shown as one tile among the pins.
 
 - **Data**: `core/Stack` (pure C++, per-stack dedupe by normalised storage id).
-- **Storage**: `core/StackStore` is a minimal load/save interface; the only backend is
-  `storage/KConfigStackStore`, `~/.config/fluctus-stacksrc`, one `[Stack-<uuid>]` group per
-  stack (`Name`, `Icon`, `Apps`). `[General] Order` is only the settings-page order. The dock
-  order of stack tiles is the order of their anchors in `Plasmoid.configuration.launchers`;
-  the two are deliberately never synced.
+- **Storage**: stacks belong to a dock, like its pins. They live in the applet's own config, in
+  the `stacks` entry of `main.xml` (a `String`, next to `launchers`): a JSON array
+  `[{"id","name","icon","apps":[...]}]`, written by `storage/JsonStackStore`. The entry is owned
+  by the C++ applet; QML never reads or writes it, so it has no `cfg_` property or settings
+  binding (a deliberate deviation from AGENTS.md section 4, like `launchers`). The array order is
+  the settings-page order only. The dock order of stack tiles is the order of their anchors in
+  `Plasmoid.configuration.launchers`; the two are deliberately never synced. The old
+  `~/.config/fluctus-stacksrc` is gone and is not migrated (the feature was never released).
+- **Store API** (`core/StackStore`): `load()`, `save(list)` and `remove(id)`.
+  - `save()` is an upsert: a stack missing from the list keeps its entry (an orphan), and JSON keys
+    this version does not know stay on the entries it rewrites.
+  - `save()` and `remove()` refuse (return false, write nothing) while the stored string is not a
+    JSON array, so a damaged value is never replaced by a list that merely lost it; `load()`
+    then returns an empty list. An empty string is simply no stacks.
+  - `remove()` is the only way to delete a stack, for an explicit user action such as the
+    settings page's "Delete stack"; unpinning never calls it.
+  - The store is built from a read and a write function, so it runs without Plasma. The applet
+    reads and writes through `configScheme()` (not by inserting into the property map), which
+    keeps `Plasmoid.configuration` in step with the file.
+  - The settings page (stack create/rename/delete, apps edit) uses the same path: mutate
+    `m_stackModel`, then `persistStacks()` (or `remove()` for a delete), through applet
+    invokables; no further storage change is needed.
 - **Anchors**: each stack is pinned through a `fluctus-stack-<uuid>.desktop` file in
-  `~/.local/share/fluctus/stacks/` (outside the application dirs, `Exec=true`,
-  `NoDisplay=true`, `X-Fluctus-Stack-Id=<uuid>`). TasksModel treats it as an ordinary file
-  launcher, so ordering, persistence and drag reordering need no extra code, and
-  `DockLayoutItem` stays model-agnostic. Anchors are written atomically and only when their
-  content changes.
+  `~/.local/share/fluctus-dock/stacks/` (`GenericDataLocation`, outside the application dirs,
+  `Exec=true`, `NoDisplay=true`, `X-Fluctus-Stack-Id=<uuid>`). TasksModel treats it as an
+  ordinary file launcher, so ordering, persistence and drag reordering need no extra code, and
+  `DockLayoutItem` stays model-agnostic. The anchors are a regenerable cache shared by every
+  dock on the machine: a dock only writes the anchors of stacks it owns, atomically and only
+  when the content changes. Name and icon shown by a tile come from the dock's own config.
 - **Detection**: `FluctusApplet::stackIdForLauncher(url)` is a pure lookup (QML bindings call it
-  often). A URL counts only if it is directly in the stacks dir and named with a UUID; hand-made
-  anchors like `fluctus-stack-test1.desktop` are intentionally not stacks.
-- **Healing**: missing anchors are recreated when the applet is constructed (before TasksModel
-  reads the launcher list), and at runtime through `AnchorHealQueue`, which defers the write to
-  the event loop, dedupes per id and does not retry a failed id in the same session.
-- **Orphans**: unpinning a stack removes only the launcher. The `[Stack-<uuid>]` group and the
-  anchor file stay, because no dock action may delete user data. Pinning the same anchor again
-  restores the stack. There is no cleanup UI.
-- **Source of truth**: the applet owns one `quick/StackListModel`, loaded from the store at
-  construction. Every mutation (`removeAppFromStack`, `addAppsToStack`) goes through it and
-  then calls `persistStacks()`, which saves with the upsert-only store.
+  often). A URL is a stack when its file name is `fluctus-stack-<uuid>.desktop` and the file's
+  `X-Fluctus-Stack-Id` matches; the directory does not matter. Hand-made anchors like
+  `fluctus-stack-test1.desktop` and files with a different id are not stacks.
+- **Copied panels**: a pin copied from a machine with another home names an anchor that does
+  not exist here. At startup (`initStacks()`, from `init()`, before TasksModel reads the list)
+  `StackAnchors::rewriteLaunchers` points such entries at the local anchor path: in place, so the
+  pin order is kept; the `[activity]\n` prefix and any query string stay; an entry that would
+  duplicate an existing pin is dropped. It is idempotent and the list is written back only when
+  it changed, so it cannot loop; it is never wired to a QML binding.
+- **Foreign stacks**: a stack pin whose id is not in this dock's config (copied from another
+  dock) stays pinned but inert. It swallows clicks (the anchor is never launched), opens no popup,
+  and is never healed, adopted or deleted; nothing is written for it. Unpinning it is the user's
+  choice. Adopting a foreign stack would let two docks fight over one anchor file, so a future
+  "import" must create a new id.
+- **Healing**: missing anchors of owned stacks are recreated in `init()` (before TasksModel reads
+  the launcher list), and at runtime through `AnchorHealQueue`, which defers the write to the
+  event loop, dedupes per id and does not retry a failed id in the same session.
+- **Orphans**: unpinning a stack removes only the launcher. The stack's entry in the config and
+  the anchor file stay, because no dock action may delete user data. Pinning the same anchor
+  again restores the stack. There is no cleanup UI.
+- **Source of truth**: the applet owns one `quick/StackListModel`, loaded from the store in
+  `init()`. Every mutation (`removeAppFromStack`, `addAppsToStack`) goes through it and then
+  calls `persistStacks()`, which saves with the upsert-only store.
 - **Clicks and popup**: a stack tile never calls `requestActivate`/launch on its anchor. A click
   (or its shortcut) toggles `StackPopup.qml`, a `PlasmaCore.Dialog` (Plasma theme background, or
   the Liquid Glass backdrop when popup glass is on, like `GroupDialog`) around `StackGrid.qml`.
