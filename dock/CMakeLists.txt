@@ -18,6 +18,8 @@ add_library(fluctus_core STATIC
     src/core/BouncePhysics.hpp
     src/core/DockPhysicsEngine.hpp
     src/core/DockPhysicsEngine.cpp
+    src/core/Stack.hpp
+    src/core/Stack.cpp
 )
 target_include_directories(fluctus_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(fluctus_core PRIVATE fluctus_warnings)
@@ -32,6 +34,8 @@ set(FLUCTUS_QUICK_SOURCES
     src/quick/DockIconItem.cpp
     src/quick/DockLayoutItem.hpp
     src/quick/DockLayoutItem.cpp
+    src/quick/StackListModel.hpp
+    src/quick/StackListModel.cpp
 )
 
 set(FLUCTUS_PCH_HEADERS
