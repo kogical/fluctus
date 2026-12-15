@@ -11,6 +11,7 @@
 #include <QVariantMap>
 
 #include "core/Stack.hpp"
+#include "core/StackStore.hpp"
 #include "quick/StackDropPolicy.hpp"
 #include "storage/StackAnchors.hpp"
 
@@ -268,9 +269,17 @@ private:
     qreal m_dockCrossExtent{0.0};
     void applyGlassState(int state, const QString &provider);
     void refreshStockBlurRedundant();
-    /// Saves every stack to the KConfig store (upsert only: unpinned stacks keep their entry).
-    /// Call after each mutation of `m_stackModel`. Returns false when the write failed.
+    /// Saves every stack to this dock's `stacks` config entry (upsert only: unpinned stacks keep
+    /// their entry). Call after each mutation of `m_stackModel`. Returns false when the write
+    /// failed or the stored data is unreadable (it is then left as it is).
     bool persistStacks();
+    /// Loads this dock's stacks, heals their anchors and rewrites foreign anchor paths in the
+    /// launcher list. Runs from `init()`: the config scheme does not exist before that, and QML
+    /// (so TasksModel) is only created after it.
+    void initStacks();
+    /// Raw access to a string entry of the applet's config scheme (group General).
+    [[nodiscard]] QString readConfigString(const QString &key) const;
+    bool writeConfigValue(const QString &key, const QVariant &value);
     /// Shared by `stackDropVerdict` and `addAppsToStack`.
     [[nodiscard]] fluctus::quick::StackDropDecision decideStackDrop(
         const QString &stackId,
@@ -294,9 +303,11 @@ private:
     bool m_hasDualGpu{false};
     QStringList m_discreteGpuEnv;
 
-    // Stacks: persisted in KConfig, pinned in the dock as anchor launchers.
-    // The model is the single in-memory source of truth; `persistStacks()` writes it back.
+    // Stacks: persisted in this applet's config (`stacks`, JSON), pinned in the dock as anchor
+    // launchers. The model is the single in-memory source of truth; `persistStacks()` writes it
+    // back through `m_stackStore`.
     fluctus::quick::StackListModel *m_stackModel{nullptr};
+    std::unique_ptr<fluctus::core::StackStore> m_stackStore;
     QHash<QString, QPointer<fluctus::quick::StackAppsModel>> m_stackAppsModels;
     fluctus::storage::StackAnchors m_stackAnchors;
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};

@@ -132,11 +132,11 @@ if(ECM_FOUND)
     find_package(PlasmaActivitiesStats 6.0 REQUIRED)
     find_package(LibTaskManager REQUIRED)
 
-    # Stack persistence (KConfig backend). Kept out of the applet target so tests can link it
-    # without Plasma.
+    # Stack persistence (JSON store) and anchor files. Kept out of the applet target so tests
+    # can link it without Plasma.
     add_library(fluctus_stacks_io STATIC
-        src/storage/KConfigStackStore.hpp
-        src/storage/KConfigStackStore.cpp
+        src/storage/JsonStackStore.hpp
+        src/storage/JsonStackStore.cpp
         src/storage/StackAnchors.hpp
         src/storage/StackAnchors.cpp
         src/storage/AnchorHealQueue.hpp
@@ -193,6 +193,7 @@ if(ECM_FOUND)
         PW::LibTaskManager
         KF6::CoreAddons
         KF6::ConfigCore
+        KF6::ConfigGui
         KF6::GuiAddons
         KF6::I18n
         KF6::WindowSystem
