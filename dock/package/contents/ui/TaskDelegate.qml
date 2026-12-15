@@ -458,7 +458,7 @@ Item {
                     if (!delegateRoot.isStack && delegateRoot.launcherUrl.toString().length > 0) {
                         const slot = delegateRoot.dockLayoutRef.restingSlotAt(pt.x, pt.y);
                         const slotItem = slot >= 0 ? delegateRoot.dockLayoutRef.itemAtIndex(slot) : null;
-                        overStack = slotItem && slotItem !== delegateRoot && slotItem.isStack ? slotItem : null;
+                        overStack = slotItem && slotItem !== delegateRoot && slotItem.stackKnown ? slotItem : null;
                     }
                     if (overStack !== stackDropCandidate) {
                         if (stackDropCandidate) {

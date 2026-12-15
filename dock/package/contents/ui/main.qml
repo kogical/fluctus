@@ -364,7 +364,7 @@ PlasmoidItem {
             return null;
         }
         const item = dockLayoutItem.itemAtIndex(slot);
-        return item && item.isStack ? item : null;
+        return item && item.stackKnown ? item : null;
     }
 
     function stackDropOffer(drag) {
