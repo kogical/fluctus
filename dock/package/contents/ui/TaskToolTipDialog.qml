@@ -406,6 +406,7 @@ PlasmaCore.Dialog {
                     id: stackNameTip
                     anchors.centerIn: parent
                     visible: tipDialog.nameOnly
+                    liquidGlass: tipDialog.useLiquidGlass
                     title: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipTitle : ""
                     subtitle: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipSubtitle : ""
                 }
