@@ -404,7 +404,9 @@ PlasmoidItem {
             const offer = stackDropOffer(drag);
             const verdict = Plasmoid.stackDropVerdict(item.stackId, offer.urls, offer.supported, offer.formats, offer.taskUrls);
             stackDropAction = verdict.action;
-            item.stackDropActive = verdict.added.length > 0;
+            // Always breathe over a stack: a duplicate is refused on release (red shake), not
+            // by looking undroppable while hovering.
+            item.stackDropActive = true;
         }
     }
 

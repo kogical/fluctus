@@ -520,11 +520,8 @@ Item {
                         }
                         stackDropCandidate = overStack;
                         if (overStack) {
-                            // Breathe only when the policy would accept this app (a duplicate
-                            // or an unusable launcher is refused, so it must not look droppable).
-                            const verdict = Plasmoid.stackDropVerdict(overStack.stackId, [delegateRoot.launcherUrl],
-                                                                      Qt.CopyAction, [], []);
-                            overStack.stackDropActive = verdict.added.length > 0;
+                            // Always breathe over a stack; a duplicate is refused on release.
+                            overStack.stackDropActive = true;
                         }
                     }
                     if (overStack) {
