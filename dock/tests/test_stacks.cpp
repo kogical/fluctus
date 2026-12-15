@@ -268,6 +268,56 @@ const QList<QByteArray> required{
         QCOMPARE(dst.data(dst.index(0), Qt::DisplayRole).toString(), u"Dev, tools"_s);
     }
 
+    void modelSnapshotAndLookup() {
+        StackListModel model;
+        const QString a = model.addStack(u"Dev"_s, u"folder"_s);
+        QVERIFY(model.addApp(a, u"firefox.desktop"_s));
+
+        const auto found = model.stackById(a);
+        QVERIFY(found.has_value());
+        QCOMPARE(found->name(), std::string("Dev"));
+        QCOMPARE(found->apps(), (std::vector<std::string>{"firefox.desktop"}));
+        QVERIFY(!model.stackById(u"nope"_s).has_value());
+
+        // Snapshots are copies: later mutations do not change them.
+        const auto snapshot = model.stacks();
+        QVERIFY(model.removeApp(a, u"firefox"_s));
+        QCOMPARE(snapshot.front().size(), std::size_t{1});
+        QCOMPARE(model.stacks().front().size(), std::size_t{0});
+    }
+
+    void modelSetStacksResetsAndSkipsRepeatedIds() {
+        StackListModel model;
+        QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+        Stack s1("s1", "One");
+        Stack dup("s1", "Dup");
+        Stack s2("s2", "Two");
+        Stack noId("", "Nameless");
+        model.setStacks({s1, dup, s2, noId});
+        QCOMPARE(reset.count(), 1);
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.stackById(u"s1"_s)->name(), std::string("One"));
+    }
+
+    void modelSameIdBlockedPerStackOnlyAndRemoveKeepsOthers() {
+        StackListModel model;
+        const QString a = model.addStack(u"A"_s);
+        const QString b = model.addStack(u"B"_s);
+        QVERIFY(model.addApp(a, u"firefox.desktop"_s));
+        QVERIFY(model.addApp(a, u"org.kde.kate.desktop"_s));
+        // Same id, in any normalised form, is refused inside one stack...
+        QVERIFY(!model.addApp(a, u"firefox.desktop"_s));
+        QVERIFY(!model.addApp(a, u"applications:Firefox"_s));
+        // ...but the same app may live in another stack.
+        QVERIFY(model.addApp(b, u"firefox.desktop"_s));
+        // Removal is per stack and keeps the other apps; a missing app returns false.
+        QVERIFY(model.removeApp(a, u"FIREFOX"_s));
+        QCOMPARE(model.appsOf(a), (QStringList{u"org.kde.kate.desktop"_s}));
+        QCOMPARE(model.appsOf(b), (QStringList{u"firefox.desktop"_s}));
+        QVERIFY(!model.removeApp(a, u"firefox"_s));
+        QVERIFY(!model.removeApp(u"nope"_s, u"firefox"_s));
+    }
+
     void modelDeserializeSkipsBadRecords() {
         StackListModel model;
         model.deserialize({

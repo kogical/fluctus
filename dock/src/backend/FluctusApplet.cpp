@@ -4,6 +4,7 @@
 #include "backend/SmartLauncherBackend.hpp"
 #include "backend/TaskBackend.hpp"
 #include "core/BouncePhysics.hpp"
+#include "quick/StackListModel.hpp"
 #include "storage/AnchorHealQueue.hpp"
 #include "storage/KConfigStackStore.hpp"
 #include "storage/StackAnchorWatcher.hpp"
@@ -124,13 +125,13 @@ FluctusApplet::FluctusApplet(
 
     // Stacks. Load and heal here, in the constructor, so the anchors exist before any QML (and
     // therefore TasksModel) reads the pinned launcher list: a missing anchor would show as "?".
-    m_stacks = fluctus::storage::KConfigStackStore().load();
-    m_stackAnchors.healAll(m_stacks);
+    m_stackModel = new fluctus::quick::StackListModel(this);
+    m_stackModel->setStacks(fluctus::storage::KConfigStackStore().load());
+    m_stackAnchors.healAll(m_stackModel->stacks());
     m_healQueue = new fluctus::storage::AnchorHealQueue(
         [this](const QString &stackId) {
-            const std::string id = stackId.toStdString();
-            const auto it = std::ranges::find_if(m_stacks, [&](const core::Stack &s) { return s.id() == id; });
-            return it != m_stacks.end() && m_stackAnchors.writeAnchor(*it);
+            const auto stack = m_stackModel->stackById(stackId);
+            return stack && m_stackAnchors.writeAnchor(*stack);
         },
         this
     );
@@ -147,7 +148,7 @@ FluctusApplet::FluctusApplet(
     if (!qEnvironmentVariableIsSet("FLUCTUS_DIAG_NO_ANCHOR_WATCH")) { // TEMP-DIAG: knob to reproduce "anchor missing at close"
         m_anchorWatcher = new fluctus::storage::StackAnchorWatcher(m_stackAnchors.dir(), 150, this);
         connect(m_anchorWatcher, &fluctus::storage::StackAnchorWatcher::anchorsMayHaveChanged, this, [this] {
-            for (const core::Stack &stack : m_stacks) {
+            for (const core::Stack &stack : m_stackModel->stacks()) {
                 const QString id = QString::fromStdString(stack.id());
                 if (fluctus::storage::StackAnchors::isValidStackId(id) && !m_stackAnchors.anchorExists(id)) {
                     m_healQueue->request(id);
@@ -542,9 +543,7 @@ int FluctusApplet::recommendedPanelThickness(
 QString FluctusApplet::stackIdForLauncher(const QUrl &launcherUrl) const {
     const auto result = m_stackAnchors.classify(launcherUrl);
     if (result.lookup == fluctus::storage::StackAnchors::Lookup::Missing && m_healQueue) {
-        const std::string id = result.stackId.toStdString();
-        const bool known = std::ranges::any_of(m_stacks, [&](const core::Stack &s) { return s.id() == id; });
-        if (known) {
+        if (m_stackModel->indexOfStack(result.stackId) >= 0) {
             m_healQueue->request(result.stackId); // deferred + deduped; nothing is written here
         }
     }
@@ -552,20 +551,23 @@ QString FluctusApplet::stackIdForLauncher(const QUrl &launcherUrl) const {
 }
 
 QVariantMap FluctusApplet::stackInfo(const QString &stackId) const {
-    const std::string id = stackId.toStdString();
-    const auto it = std::ranges::find_if(m_stacks, [&](const core::Stack &s) { return s.id() == id; });
-    if (it == m_stacks.end()) {
+    const auto stack = m_stackModel->stackById(stackId);
+    if (!stack) {
         return {};
     }
     QStringList apps;
-    for (const std::string &app : it->apps()) {
+    for (const std::string &app : stack->apps()) {
         apps.append(QString::fromStdString(app));
     }
     return {
-        {QStringLiteral("name"), QString::fromStdString(it->name())},
-        {QStringLiteral("icon"), QString::fromStdString(it->iconName())},
+        {QStringLiteral("name"), QString::fromStdString(stack->name())},
+        {QStringLiteral("icon"), QString::fromStdString(stack->iconName())},
         {QStringLiteral("apps"), apps},
     };
+}
+
+bool FluctusApplet::persistStacks() {
+    return fluctus::storage::KConfigStackStore().save(m_stackModel->stacks());
 }
 
 QString FluctusApplet::stackAppIcon(const QString &storageId) const {

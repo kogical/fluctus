@@ -49,6 +49,7 @@ if(TARGET fluctus_stacks_io)
     )
     target_link_libraries(test_stack_store PRIVATE
         fluctus_stacks_io
+        fluctus_quick
         fluctus_warnings
         Qt6::Test
     )
