@@ -210,6 +210,14 @@
         <entry name="launchers" type="StringList">
             <default>applications:systemsettings.desktop,preferred://filemanager,preferred://browser</default>
         </entry>
+        <!-- This dock's stacks, as JSON: [{"id","name","icon","apps":[...]}]. Owned by the C++
+             applet (JsonStackStore); QML never reads or writes it. Like `launchers` it is
+             deliberately not exposed as a cfg_ property on a Config*.qml page: the stacks
+             settings page edits it through applet invokables. This is a conscious deviation
+             from AGENTS.md section 4. -->
+        <entry name="stacks" type="String">
+            <default></default>
+        </entry>
 
         <!-- Context Menu Section Order & Visibility -->
         <entry name="contextMenuSectionOrder" type="StringList">
