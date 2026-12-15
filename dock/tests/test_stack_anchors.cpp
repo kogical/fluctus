@@ -46,7 +46,7 @@ private Q_SLOTS:
 
     void defaultDirIsUnderTestDataLocation() {
         QVERIFY(StackAnchors::defaultDir().contains(QStringLiteral(".qttest")));
-        QVERIFY(StackAnchors::defaultDir().endsWith(QStringLiteral("/fluctus/stacks")));
+        QVERIFY(StackAnchors::defaultDir().endsWith(QStringLiteral("/fluctus-dock/stacks")));
     }
 
     void validIds() {

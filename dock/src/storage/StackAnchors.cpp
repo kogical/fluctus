@@ -38,7 +38,7 @@ QString escapeValue(const std::string &raw) {
 
 QString StackAnchors::defaultDir() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
-        + QStringLiteral("/fluctus/stacks");
+        + QStringLiteral("/fluctus-dock/stacks");
 }
 
 StackAnchors::StackAnchors()
