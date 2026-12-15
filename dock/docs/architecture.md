@@ -113,6 +113,7 @@ dock/
 │   │   ├── BouncePhysics.hpp
 │   │   └── DockPhysicsEngine.{hpp,cpp}
 │   ├── quick/                       # DockLayoutItem, DockAnimationDriver, BlurRegionController, DockIconItem
+│   ├── storage/                     # Stack persistence + anchors (fluctus_stacks_io: Qt Core + KF6 Config)
 │   └── backend/                     # FluctusApplet, TaskBackend, SmartLauncherBackend, ShortcutManager
 ├── tests/                           # QtTest / CTest suite (label: dock)
 ├── package/
@@ -124,6 +125,33 @@ dock/
     ├── metadata.json                # KPackageStructure: Plasma/LayoutTemplate
     └── contents/layout.js
 ```
+
+### Stacks
+
+A stack is a named, ordered group of apps shown as one tile among the pins.
+
+- **Data**: `core/Stack` (pure C++, per-stack dedupe by normalised storage id).
+- **Storage**: `core/StackStore` is a minimal load/save interface; the only backend is
+  `storage/KConfigStackStore`, `~/.config/fluctus-stacksrc`, one `[Stack-<uuid>]` group per
+  stack (`Name`, `Icon`, `Apps`). `[General] Order` is only the settings-page order. The dock
+  order of stack tiles is the order of their anchors in `Plasmoid.configuration.launchers`;
+  the two are deliberately never synced.
+- **Anchors**: each stack is pinned through a `fluctus-stack-<uuid>.desktop` file in
+  `~/.local/share/fluctus/stacks/` (outside the application dirs, `Exec=true`,
+  `NoDisplay=true`, `X-Fluctus-Stack-Id=<uuid>`). TasksModel treats it as an ordinary file
+  launcher, so ordering, persistence and drag reordering need no extra code, and
+  `DockLayoutItem` stays model-agnostic. Anchors are written atomically and only when their
+  content changes.
+- **Detection**: `FluctusApplet::stackIdForLauncher(url)` is a pure lookup (QML bindings call it
+  often). A URL counts only if it is directly in the stacks dir and named with a UUID; hand-made
+  anchors like `fluctus-stack-test1.desktop` are intentionally not stacks.
+- **Healing**: missing anchors are recreated when the applet is constructed (before TasksModel
+  reads the launcher list), and at runtime through `AnchorHealQueue`, which defers the write to
+  the event loop, dedupes per id and does not retry a failed id in the same session.
+- **Orphans**: unpinning a stack removes only the launcher. The `[Stack-<uuid>]` group and the
+  anchor file stay, because no dock action may delete user data. Pinning the same anchor again
+  restores the stack. There is no cleanup UI.
+- **Clicks**: a stack tile never calls `requestActivate`/launch; it only logs its id for now.
 
 ---
 
