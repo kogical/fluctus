@@ -28,6 +28,16 @@ const QString kId2 = QStringLiteral("9a8b7c6d-5e4f-4a3b-b2c1-d0e9f8a7b6c5");
 QStringList listing(const QString &dir) {
     return QDir(dir).entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
 }
+
+/// A pin as another machine would have stored it.
+QString foreignUrl(const QString &id, const QString &home = QStringLiteral("/home/other")) {
+    return QStringLiteral("file://") + home + QStringLiteral("/.local/share/fluctus-dock/stacks/fluctus-stack-")
+        + id + QStringLiteral(".desktop");
+}
+
+QString localUrl(const StackAnchors &anchors, const QString &id) {
+    return QUrl::fromLocalFile(anchors.anchorPath(id)).toString(QUrl::FullyEncoded);
+}
 } // namespace
 
 class StackAnchorsTest : public QObject {
@@ -172,26 +182,163 @@ private Q_SLOTS:
         write(anchors.anchorPath(kId2), body + "X-Fluctus-Stack-Id=" + kId1.toUtf8() + "\n");
         QCOMPARE(anchors.classify(QUrl::fromLocalFile(anchors.anchorPath(kId2))).lookup, Lookup::NotStack);
 
-        // Right name, wrong directory (an application dir).
+        // Detection goes by file name and header, not by directory: the right name with the
+        // right header is a stack wherever it lives, with a wrong header it is not.
         const QString apps = m_root.filePath(QStringLiteral("applications"));
         const QString elsewhere = apps + QStringLiteral("/fluctus-stack-") + kId1 + QStringLiteral(".desktop");
         write(elsewhere, body + "X-Fluctus-Stack-Id=" + kId1.toUtf8() + "\n");
-        QCOMPARE(anchors.classify(QUrl::fromLocalFile(elsewhere)).lookup, Lookup::NotStack);
+        QCOMPARE(anchors.classify(QUrl::fromLocalFile(elsewhere)).lookup, Lookup::Present);
+        QCOMPARE(anchors.classify(QUrl::fromLocalFile(elsewhere)).stackId, kId1);
 
-        // Traversal into a sibling directory, subdirectory, other schemes, other names.
+        // A sibling directory's file without the header, other schemes, other names.
         const QString sibling = m_root.filePath(QStringLiteral("stacks-evil"));
         write(sibling + QStringLiteral("/fluctus-stack-") + kId1 + QStringLiteral(".desktop"), body);
         QCOMPARE(anchors.classify(QUrl::fromLocalFile(m_dir + QStringLiteral("/../stacks-evil/fluctus-stack-")
                                                       + kId1 + QStringLiteral(".desktop"))).lookup,
                  Lookup::NotStack);
+        // A well-formed name that does not exist anywhere is Missing, in any directory.
         QCOMPARE(anchors.classify(QUrl::fromLocalFile(m_dir + QStringLiteral("/sub/fluctus-stack-") + kId1
                                                       + QStringLiteral(".desktop"))).lookup,
-                 Lookup::NotStack);
+                 Lookup::Missing);
         QCOMPARE(anchors.classify(QUrl(QStringLiteral("applications:firefox.desktop"))).lookup, Lookup::NotStack);
         QCOMPARE(anchors.classify(QUrl(QStringLiteral("https://example.org/") + kId1)).lookup, Lookup::NotStack);
         QCOMPARE(anchors.classify(QUrl()).lookup, Lookup::NotStack);
         QCOMPARE(anchors.classify(QUrl::fromLocalFile(m_dir + QStringLiteral("/firefox.desktop"))).lookup,
                  Lookup::NotStack);
+    }
+
+    // --- launcher rewrite ----------------------------------------------------------------
+
+    void rewriteForeignHome() {
+        const StackAnchors anchors(m_dir);
+        QCOMPARE(anchors.rewriteLauncher(foreignUrl(kId1)), localUrl(anchors, kId1));
+        // Plain absolute path form.
+        QCOMPARE(anchors.rewriteLauncher(QStringLiteral("/home/other/x/fluctus-stack-") + kId1
+                                         + QStringLiteral(".desktop")),
+                 anchors.anchorPath(kId1));
+    }
+
+    void rewriteHandlesSpacesAndPercentEncoding() {
+        const StackAnchors anchors(m_dir);
+        QCOMPARE(anchors.rewriteLauncher(foreignUrl(kId1, QStringLiteral("/home/my%20user"))),
+                 localUrl(anchors, kId1));
+
+        // A local directory with a space is written percent-encoded and decodes back.
+        const StackAnchors spaced(m_root.filePath(QStringLiteral("sp ace/stacks")));
+        const QString result = spaced.rewriteLauncher(foreignUrl(kId1));
+        QVERIFY2(result.contains(QStringLiteral("sp%20ace")), qPrintable(result));
+        QCOMPARE(QUrl(result).toLocalFile(), spaced.anchorPath(kId1));
+        QCOMPARE(spaced.rewriteLauncher(result), result); // and is then stable
+    }
+
+    void rewriteKeepsActivityPrefixAndQuery() {
+        const StackAnchors anchors(m_dir);
+        const QString prefix = QStringLiteral("[act-1,act-2]\n");
+        QCOMPARE(anchors.rewriteLauncher(prefix + foreignUrl(kId1)), prefix + localUrl(anchors, kId1));
+        QCOMPARE(anchors.rewriteLauncher(foreignUrl(kId1) + QStringLiteral("?iconData=abc")),
+                 localUrl(anchors, kId1) + QStringLiteral("?iconData=abc"));
+        QCOMPARE(anchors.rewriteLauncher(prefix + foreignUrl(kId1) + QStringLiteral("?iconData=abc")),
+                 prefix + localUrl(anchors, kId1) + QStringLiteral("?iconData=abc"));
+    }
+
+    void rewriteLeavesEverythingElseAlone() {
+        const StackAnchors anchors(m_dir);
+        const QStringList untouched{
+            localUrl(anchors, kId1),
+            anchors.anchorPath(kId1),
+            QStringLiteral("[act]\n") + localUrl(anchors, kId1),
+            QStringLiteral("applications:firefox.desktop"),
+            QStringLiteral("preferred://browser"),
+            QStringLiteral("file:///usr/share/applications/org.kde.kate.desktop"),
+            QStringLiteral("file:///home/other/fluctus-stack-test1.desktop"),
+            QStringLiteral("file:///home/other/fluctus-stack-") + kId1.toUpper() + QStringLiteral(".desktop"),
+            QStringLiteral("https://example.org/fluctus-stack-") + kId1 + QStringLiteral(".desktop"),
+            QStringLiteral("[broken"),
+            QString(),
+        };
+        for (const QString &entry : untouched) {
+            QCOMPARE(anchors.rewriteLauncher(entry), entry);
+        }
+        QCOMPARE(anchors.rewriteLaunchers(untouched), untouched);
+    }
+
+    void rewriteSkipsAnExistingFileThatIsNotTheAnchor() {
+        const StackAnchors anchors(m_dir);
+        const QByteArray body = "[Desktop Entry]\nType=Application\nName=x\nExec=true\n";
+        auto write = [](const QString &path, const QByteArray &data) {
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        // Same name, but not our file (no matching header): left alone.
+        const QString stranger = m_root.filePath(QStringLiteral("stranger/fluctus-stack-")) + kId1
+            + QStringLiteral(".desktop");
+        write(stranger, body);
+        const QString strangerUrl = QUrl::fromLocalFile(stranger).toString();
+        QCOMPARE(anchors.rewriteLauncher(strangerUrl), strangerUrl);
+
+        // Same name and the right header, in another directory on this machine: moved here.
+        const QString genuine = m_root.filePath(QStringLiteral("old-location/fluctus-stack-")) + kId2
+            + QStringLiteral(".desktop");
+        write(genuine, body + "X-Fluctus-Stack-Id=" + kId2.toUtf8() + "\n");
+        QCOMPARE(anchors.rewriteLauncher(QUrl::fromLocalFile(genuine).toString()), localUrl(anchors, kId2));
+    }
+
+    void rewriteListKeepsPinOrder() {
+        const StackAnchors anchors(m_dir);
+        const QStringList in{
+            QStringLiteral("applications:a.desktop"),
+            foreignUrl(kId1),
+            QStringLiteral("preferred://browser"),
+            foreignUrl(kId2, QStringLiteral("/home/x")),
+            QStringLiteral("file:///usr/share/applications/c.desktop"),
+        };
+        const QStringList expected{
+            in.at(0),
+            localUrl(anchors, kId1),
+            in.at(2),
+            localUrl(anchors, kId2),
+            in.at(4),
+        };
+        QCOMPARE(anchors.rewriteLaunchers(in), expected);
+    }
+
+    void rewriteListIsIdempotent() {
+        const StackAnchors anchors(m_dir);
+        const QStringList in{
+            foreignUrl(kId1),
+            QStringLiteral("[a]\n") + foreignUrl(kId2) + QStringLiteral("?iconData=z"),
+            localUrl(anchors, kId1),
+            QStringLiteral("applications:a.desktop"),
+            foreignUrl(kId2, QStringLiteral("/home/x")),
+        };
+        const QStringList once = anchors.rewriteLaunchers(in);
+        QVERIFY(once != in);
+        // Writing the result back and running again changes nothing: no write loop.
+        QCOMPARE(anchors.rewriteLaunchers(once), once);
+    }
+
+    void rewriteListDropsDuplicatesItWouldCreate() {
+        const StackAnchors anchors(m_dir);
+        const QString local = localUrl(anchors, kId1);
+        const QString browser = QStringLiteral("preferred://browser");
+        // The local pin is already there, before or after the foreign copy.
+        QCOMPARE(anchors.rewriteLaunchers({foreignUrl(kId1), local}), (QStringList{local}));
+        QCOMPARE(anchors.rewriteLaunchers({local, browser, foreignUrl(kId1)}), (QStringList{local, browser}));
+        // Two foreign spellings of one anchor collapse to one pin, at the first one's place.
+        QCOMPARE(anchors.rewriteLaunchers({foreignUrl(kId1), browser, foreignUrl(kId1, QStringLiteral("/home/x"))}),
+                 (QStringList{local, browser}));
+    }
+
+    void rewrittenPinClassifiesAsAStack() {
+        const StackAnchors anchors(m_dir);
+        QVERIFY(anchors.writeAnchor(Stack(kId1.toStdString(), "A", "")));
+        QCOMPARE(anchors.classify(QUrl(foreignUrl(kId1))).lookup, Lookup::Missing); // before
+        const QString fixed = anchors.rewriteLauncher(foreignUrl(kId1));
+        const auto result = anchors.classify(QUrl(fixed));
+        QCOMPARE(result.lookup, Lookup::Present);
+        QCOMPARE(result.stackId, kId1);
     }
 
     void lookupsNeverWrite() {
