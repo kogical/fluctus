@@ -8,6 +8,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstdint>
 #include <functional>
 #include <vector>
 
@@ -42,7 +43,8 @@ class AppPickerModel : public QAbstractListModel {
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged FINAL)
 
 public:
-    enum Role {
+    // Unscoped on purpose: Qt item-model roles are plain ints (Qt::UserRole + n) in roleNames()/data().
+    enum Role : std::uint16_t { // NOLINT(cppcoreguidelines-use-enum-class)
         StorageIdRole = Qt::UserRole + 1,
         SubtitleRole,
         AlreadyAddedRole,

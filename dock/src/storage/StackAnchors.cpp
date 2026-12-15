@@ -45,8 +45,8 @@ QString StackAnchors::defaultDir() {
 StackAnchors::StackAnchors()
     : m_dir(QDir::cleanPath(defaultDir())) {}
 
-StackAnchors::StackAnchors(QString dir)
-    : m_dir(QDir::cleanPath(std::move(dir))) {}
+StackAnchors::StackAnchors(const QString &dir)
+    : m_dir(QDir::cleanPath(dir)) {}
 
 bool StackAnchors::isValidStackId(const QString &id) {
     return uuidPattern().match(id).hasMatch();
@@ -137,12 +137,12 @@ StackAnchors::Result StackAnchors::classify(const QUrl &launcherUrl) const {
         return {};
     }
     if (!QFileInfo::exists(path)) {
-        return {Lookup::Missing, id};
+        return {.lookup = Lookup::Missing, .stackId = id};
     }
     if (!headerIdMatches(path, id)) {
         return {};
     }
-    return {Lookup::Present, id};
+    return {.lookup = Lookup::Present, .stackId = id};
 }
 
 QString StackAnchors::rewriteLauncher(const QString &entry) const {

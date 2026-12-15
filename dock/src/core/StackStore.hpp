@@ -33,6 +33,14 @@ public:
     /// Deletes the stack with this id. True when it is gone afterwards (an unknown id counts);
     /// false when the stored data is unreadable or could not be written.
     [[nodiscard]] virtual bool remove(const std::string &id) = 0;
+
+protected:
+    // An interface: only implementations may be copied or moved (the test fakes are values).
+    StackStore() = default;
+    StackStore(const StackStore &) = default;
+    StackStore &operator=(const StackStore &) = default;
+    StackStore(StackStore &&) = default;
+    StackStore &operator=(StackStore &&) = default;
 };
 
 } // namespace fluctus::core

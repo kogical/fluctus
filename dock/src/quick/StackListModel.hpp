@@ -9,6 +9,7 @@
 #include <QList>
 #include <QStringList>
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -25,7 +26,8 @@ class StackListModel : public QAbstractListModel {
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged FINAL)
 
 public:
-    enum Role {
+    // Unscoped on purpose: Qt item-model roles are plain ints (Qt::UserRole + n) in roleNames()/data().
+    enum Role : std::uint16_t { // NOLINT(cppcoreguidelines-use-enum-class)
         IsStackRole = Qt::UserRole + 1,
         StackIdRole,
         StackIconRole,

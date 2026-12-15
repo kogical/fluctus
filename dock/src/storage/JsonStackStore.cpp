@@ -56,7 +56,7 @@ struct Entries {
 
 Entries splitEntries(const QJsonArray &array) {
     Entries entries;
-    for (const QJsonValue &value : array) {
+    for (const auto &value : array) {
         const QString id = idOf(value);
         if (id.isEmpty()) {
             entries.others.append(value); // not an entry we own: keep it as it is
@@ -93,7 +93,7 @@ std::vector<core::Stack> JsonStackStore::load() {
 
     std::vector<core::Stack> stacks;
     QSet<QString> seen;
-    for (const QJsonValue &value : std::as_const(array)) {
+    for (const auto &value : std::as_const(array)) {
         const QString id = idOf(value);
         if (id.isEmpty() || seen.contains(id)) {
             continue;
@@ -104,7 +104,7 @@ std::vector<core::Stack> JsonStackStore::load() {
             object.value(kName).toString().toStdString(),
             object.value(kIcon).toString().toStdString(),
         };
-        for (const QJsonValue &app : object.value(kApps).toArray()) {
+        for (const auto &app : object.value(kApps).toArray()) {
             if (app.isString()) {
                 record.push_back(app.toString().toStdString());
             }
@@ -145,7 +145,7 @@ bool JsonStackStore::save(const std::vector<core::Stack> &stacks) {
             out.append(entries.byId.value(id));
         }
     }
-    for (const QJsonValue &other : entries.others) {
+    for (const auto &other : entries.others) {
         out.append(other);
     }
 
@@ -168,7 +168,7 @@ bool JsonStackStore::remove(const std::string &id) {
     const QString target = QString::fromStdString(id).trimmed();
     QJsonArray out;
     bool removed = false;
-    for (const QJsonValue &value : std::as_const(existing)) {
+    for (const auto &value : std::as_const(existing)) {
         if (!target.isEmpty() && idOf(value) == target) {
             removed = true;
         } else {

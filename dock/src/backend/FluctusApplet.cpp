@@ -122,12 +122,13 @@ FluctusApplet::FluctusApplet(
     // in `init()` (`initStacks()`), because they live in this applet's config, whose scheme is
     // only available from there. That still happens before any QML (and so TasksModel) reads
     // the pinned launcher list, so a missing anchor is healed before it could show as "?".
-    m_stackModel = new fluctus::quick::StackListModel(this);
+    m_stackModel = new fluctus::quick::StackListModel(this); // NOLINT(cppcoreguidelines-prefer-member-initializer)
     m_stackStore = std::make_unique<fluctus::storage::JsonStackStore>(
         [this] { return readConfigString(QStringLiteral("stacks")); },
         [this](const QString &json) { return writeConfigValue(QStringLiteral("stacks"), json); }
     );
-    m_stackEditor = new fluctus::quick::StackEditor(m_stackModel, m_stackStore.get(), this);
+    // Built here, not in the initializer list: it needs m_stackModel and m_stackStore first.
+    m_stackEditor = new fluctus::quick::StackEditor(m_stackModel, m_stackStore.get(), this); // NOLINT(cppcoreguidelines-prefer-member-initializer)
     connect(m_stackEditor, &fluctus::quick::StackEditor::pinRequested, this, [this](const QString &stackId) {
         // The anchor must exist before it is pinned, or the new pin would show as "?" first.
         const auto stack = m_stackModel->stackById(stackId);
@@ -149,7 +150,7 @@ FluctusApplet::FluctusApplet(
             }
             for (int row = first.row(); row <= last.row(); ++row) {
                 if (const auto stack = m_stackModel->stackById(m_stackModel->stackIdAt(row))) {
-                    m_stackAnchors.writeAnchor(*stack);
+                    static_cast<void>(m_stackAnchors.writeAnchor(*stack)); // best effort
                 }
             }
         });
@@ -191,7 +192,7 @@ FluctusApplet::FluctusApplet(
 
     // An anchor deleted while running never changes its pin's launcherUrl, so no lookup would
     // notice: watch the stacks dir and queue a heal for every stack whose anchor is missing.
-    m_anchorWatcher = new fluctus::storage::StackAnchorWatcher(m_stackAnchors.dir(), 150, this);
+    m_anchorWatcher = new fluctus::storage::StackAnchorWatcher(m_stackAnchors.dir(), 150, this); // NOLINT(cppcoreguidelines-prefer-member-initializer)
     connect(m_anchorWatcher, &fluctus::storage::StackAnchorWatcher::anchorsMayHaveChanged, this, [this] {
         for (const core::Stack &stack : m_stackModel->stacks()) {
             const QString id = QString::fromStdString(stack.id());
@@ -758,7 +759,7 @@ QVariantMap FluctusApplet::addAppsToStack(
     if (added.isEmpty()) {
         decision.action = Qt::IgnoreAction;
     }
-    qCInfo(lcFluctusStacks) << "drop on stack" << stackId << "action" << int(decision.action) << "added" << added
+    qCInfo(lcFluctusStacks) << "drop on stack" << stackId << "action" << static_cast<int>(decision.action) << "added" << added
                             << "refused" << decision.refused;
     return decisionToMap(decision, added);
 }
@@ -795,7 +796,7 @@ void FluctusApplet::initStacks() {
         qCWarning(lcFluctusStacks) << "the 'stacks' config value is not empty but no stack could be read from it;"
                                    << "it is left untouched";
     }
-    m_stackAnchors.healAll(m_stackModel->stacks());
+    static_cast<void>(m_stackAnchors.healAll(m_stackModel->stacks())); // best effort: the count is not needed
 
     // A pin copied from another machine or home directory names an anchor path that does not
     // exist here. Point it at the local anchor, in place (the pin order is untouched), once,

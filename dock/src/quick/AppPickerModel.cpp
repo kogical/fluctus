@@ -101,7 +101,7 @@ void AppPickerModel::refresh() {
                 continue;
             }
             seen.insert(key);
-            items.push_back({entry, key});
+            items.push_back({.entry = entry, .key = key});
         }
     }
     std::ranges::stable_sort(items, [](const Item &a, const Item &b) {
@@ -121,9 +121,7 @@ void AppPickerModel::rebuild() {
     for (std::size_t i = 0; i < m_all.size(); ++i) {
         const AppEntry &e = m_all[i].entry;
         int rank = -1;
-        if (needle.isEmpty()) {
-            rank = 0;
-        } else if (e.name.startsWith(needle, kCase)) {
+        if (needle.isEmpty() || e.name.startsWith(needle, kCase)) {
             rank = 0;
         } else if (e.name.contains(needle, kCase)) {
             rank = 1;

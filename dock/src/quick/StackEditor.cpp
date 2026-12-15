@@ -42,7 +42,7 @@ QString StackEditor::createStack(const QString &name, const QString &iconName) {
         fail(QStringLiteral("A stack needs a name"));
         return {};
     }
-    const QString id = m_stacks->addStack(trimmed, iconName.trimmed());
+    QString id = m_stacks->addStack(trimmed, iconName.trimmed());
     if (!saveAll()) {
         m_stacks->removeStack(id);
         fail(QStringLiteral("Could not save the new stack"));

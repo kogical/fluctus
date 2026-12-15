@@ -16,12 +16,12 @@ QList<quick::AppEntry> AppCatalog::installedApps() {
     entries.reserve(services.size());
     for (const KService::Ptr &service : services) {
         entries.append({
-            service->storageId(),
-            service->name(),
-            service->genericName(),
-            service->comment(),
-            service->icon(),
-            service->keywords(),
+            .storageId = service->storageId(),
+            .name = service->name(),
+            .genericName = service->genericName(),
+            .comment = service->comment(),
+            .iconName = service->icon(),
+            .keywords = service->keywords(),
         });
     }
     return entries;

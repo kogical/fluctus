@@ -29,7 +29,7 @@ namespace {
 // Same resolution as TasksModel's decoration: the platform theme finds names that a bare string
 // lookup misses (icons that are not in hicolor), and a path is loaded as a file.
 QIcon themeIconFor(const QString &name) {
-    const QIcon placeholder = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+    QIcon placeholder = QIcon::fromTheme(QStringLiteral("application-x-executable")); // not const: returned by move
     if (name.isEmpty()) {
         return placeholder;
     }
@@ -45,13 +45,13 @@ quick::StackAppEntry StackAppResolver::resolve(const QString &storageId) {
     const KService::Ptr service = lookup(storageId);
     if (!service) {
         const QString placeholder = QStringLiteral("application-x-executable");
-        return {storageId, placeholder, themeIconFor(placeholder)};
+        return {.name = storageId, .icon = placeholder, .themeIcon = themeIconFor(placeholder)};
     }
     const QString icon = service->icon().isEmpty() ? QStringLiteral("application-x-executable") : service->icon();
     return {
-        service->name().isEmpty() ? storageId : service->name(),
-        icon,
-        themeIconFor(icon),
+        .name = service->name().isEmpty() ? storageId : service->name(),
+        .icon = icon,
+        .themeIcon = themeIconFor(icon),
     };
 }
 
