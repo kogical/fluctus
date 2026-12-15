@@ -46,6 +46,9 @@ private Q_SLOTS:
         QCOMPARE(model.data(model.index(0), Qt::DecorationRole).toString(), u"firefox"_s);
         QCOMPARE(model.data(model.index(1), StackAppsModel::StorageIdRole).toString(), u"org.kde.kate.desktop"_s);
         QVERIFY(!model.data(model.index(5), Qt::DisplayRole).isValid());
+        QCOMPARE(model.storageIdAt(1), u"org.kde.kate.desktop"_s);
+        QCOMPARE(model.storageIdAt(2), QString());
+        QCOMPARE(model.storageIdAt(-1), QString());
     }
 
     void unresolvedIdIsKeptWithPlaceholder() {

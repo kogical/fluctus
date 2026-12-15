@@ -55,6 +55,10 @@ QVariant StackAppsModel::data(const QModelIndex &index, int role) const {
     }
 }
 
+QString StackAppsModel::storageIdAt(int row) const {
+    return row >= 0 && row < m_ids.size() ? m_ids[row] : QString();
+}
+
 void StackAppsModel::refresh() {
     reload();
 }

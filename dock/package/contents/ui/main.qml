@@ -328,6 +328,15 @@ PlasmoidItem {
         slideDurationMs: Math.max(0, Number(Plasmoid.configuration.popupSlideDurationMs ?? 160))
     }
 
+    // Popup grid of a stack tile; opened by clicking the tile (TaskDelegate) or its shortcut.
+    readonly property alias stackPopup: stackPopupDialog
+    StackPopup {
+        id: stackPopupDialog
+        rootRef: root
+        durationFactor: root.effectiveDurationFactor
+        slideDurationMs: Math.max(0, Number(Plasmoid.configuration.popupSlideDurationMs ?? 160))
+    }
+
     TaskToolTipDialog {
         id: taskToolTipDialog
         rootRef: root
@@ -354,8 +363,8 @@ PlasmoidItem {
         const slotStackId = Plasmoid.stackIdForLauncher(
             tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon));
         if (slotStackId.length > 0) {
-            // A stack anchor is not launchable; the popup arrives in a later change.
-            Plasmoid.logStackClick(slotStackId);
+            // A stack anchor is never launched: it opens the stack's popup grid instead.
+            stackPopup.toggleForDelegate(dockLayout.itemAtIndex(index));
             return;
         }
         const isGroupParent = Boolean(tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.IsGroupParent));

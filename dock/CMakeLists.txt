@@ -88,6 +88,8 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/ThumbnailShimmer.qml
     package/contents/ui/ToolTipDelegate.qml
     package/contents/ui/GroupDialog.qml
+    package/contents/ui/StackGrid.qml
+    package/contents/ui/StackPopup.qml
     package/contents/ui/PopupGlassArea.qml
     package/contents/ui/PopupGlassBackdrop.qml
     package/contents/ui/TaskGroupWindows.qml
