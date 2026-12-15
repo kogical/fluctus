@@ -77,6 +77,9 @@ class FluctusApplet final : public Plasma::Applet {
     Q_PROPERTY(qreal systemAnimationSpeed READ systemAnimationSpeed NOTIFY systemAnimationSettingsChanged)
     /// True when systemd/switcheroo-control reports a dual-GPU setup.
     Q_PROPERTY(bool hasDualGpu READ hasDualGpu NOTIFY hasDualGpuChanged)
+    /// Bumped when the application service database changes; stack tiles depend on it so a
+    /// lookup that failed early (database still being built) is retried.
+    Q_PROPERTY(int appServicesRevision READ appServicesRevision NOTIFY appServicesChanged)
 
 public:
     FluctusApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
@@ -160,8 +163,13 @@ public:
     Q_INVOKABLE QString stackIdForLauncher(const QUrl &launcherUrl) const;
     /// `{name, icon, apps}` for a stack id (apps are storage ids); empty map when unknown.
     Q_INVOKABLE QVariantMap stackInfo(const QString &stackId) const;
-    /// Icon name for an app storage id (empty when it does not resolve).
+    /// Icon name for an app storage id. An id that does not resolve gets a generic placeholder
+    /// icon (never an empty string), so a bad id stays visible; an empty id returns "".
     Q_INVOKABLE QString stackAppIcon(const QString &storageId) const;
+    /// Logged (info level, category `fluctus.dock.stacks`) when a stack tile is activated.
+    /// QML console.log is muted on Fedora, so clicks go through here.
+    Q_INVOKABLE void logStackClick(const QString &stackId) const;
+    [[nodiscard]] int appServicesRevision() const noexcept { return m_appServicesRevision; }
     Q_INVOKABLE bool canLaunchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool launchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool canConfigureApplet() const;
@@ -186,6 +194,7 @@ Q_SIGNALS:
     void hasDualGpuChanged();
     /// A missing stack anchor was rewritten at runtime.
     void stackAnchorHealed(const QString &stackId);
+    void appServicesChanged();
 
 private:
     void syncPanelBackground();
@@ -234,6 +243,7 @@ private:
     fluctus::storage::StackAnchors m_stackAnchors;
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
     fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};
+    int m_appServicesRevision{0};
 };
 
 } // namespace fluctus::backend

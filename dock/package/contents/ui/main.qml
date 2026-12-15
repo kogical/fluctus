@@ -348,7 +348,7 @@ PlasmoidItem {
             tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon));
         if (slotStackId.length > 0) {
             // A stack anchor is not launchable; the popup arrives in a later change.
-            console.log("fluctus: stack shortcut", slotStackId);
+            Plasmoid.logStackClick(slotStackId);
             return;
         }
         const isGroupParent = Boolean(tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.IsGroupParent));
