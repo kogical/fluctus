@@ -49,6 +49,12 @@ PlasmaCore.Dialog {
             closePopup();
             return;
         }
+        // Pressing the tile deactivates the popup, which hides it before the click arrives; that
+        // click is the tile's "close", so it must not reopen the popup it just closed.
+        if (!visible && stackId === delegateItem.stackId && closedByDeactivate
+                && Date.now() - lastHiddenMs < reopenGuardMs) {
+            return;
+        }
         openForDelegate(delegateItem);
     }
 
@@ -58,15 +64,38 @@ PlasmaCore.Dialog {
         stackTitle = info && info.name ? info.name : "";
         appsModel = Plasmoid.stackAppsModel(delegateItem.stackId);
         visualParent = delegateItem;
+        closedByDeactivate = false;
         visible = true;
+        // The window must be shown before it can take activation; without it Esc and
+        // click-outside (hideOnWindowDeactivate) never fire. Same as GroupDialog's pinned mode.
+        Qt.callLater(activateAndFocus);
+    }
+
+    function activateAndFocus() {
+        if (!visible) {
+            return;
+        }
         requestActivate();
+        contentRoot.forceActiveFocus();
     }
 
     function closePopup() {
+        explicitClose = true;
         visible = false;
     }
 
+    // Set when closePopup() hid the popup; otherwise a hide came from losing activation.
+    property bool explicitClose: false
+    property bool closedByDeactivate: false
+    property double lastHiddenMs: 0
+    readonly property int reopenGuardMs: 400
+
     onVisibleChanged: {
+        if (!visible) {
+            closedByDeactivate = !explicitClose;
+            explicitClose = false;
+            lastHiddenMs = Date.now();
+        }
         if (visible) {
             if (durationFactor > 0 && slideDurationMs > 0) {
                 openAnim.restart();
@@ -98,6 +127,7 @@ PlasmaCore.Dialog {
         Layout.minimumHeight: implicitHeight
         Layout.maximumHeight: implicitHeight
 
+        focus: true
         Keys.onEscapePressed: stackPopup.closePopup()
 
         Item {
