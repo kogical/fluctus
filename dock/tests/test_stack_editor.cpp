@@ -241,6 +241,17 @@ private Q_SLOTS:
         QVERIFY(!editor->lastError().isEmpty());
     }
 
+    void requestPinEmitsForKnownStacksOnly() {
+        const QString id = editor->createStack(QStringLiteral("Work"));
+        QSignalSpy pin(editor, &StackEditor::pinRequested);
+        QVERIFY(editor->requestPin(id));
+        QCOMPARE(pin.count(), 1);
+        QCOMPARE(pin.first().first().toString(), id);
+        QVERIFY(!editor->requestPin(QStringLiteral("nope")));
+        QCOMPARE(pin.count(), 1);
+        QCOMPARE(store.saves, 1); // pinning never rewrites the stacks
+    }
+
     void deleteUnknownStackFails() {
         QSignalSpy unpin(editor, &StackEditor::unpinRequested);
         QVERIFY(!editor->deleteStack(QStringLiteral("nope")));

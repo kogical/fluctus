@@ -599,6 +599,17 @@ bool FluctusApplet::ownsStack(const QString &stackId) const {
     return m_stackModel->indexOfStack(stackId) >= 0;
 }
 
+bool FluctusApplet::isStackPinned(const QString &stackId, const QStringList &launchers) const {
+    for (const QString &entry : launchers) {
+        const QString target = entry.mid(entry.lastIndexOf(QLatin1Char('\n')) + 1);
+        const QUrl url = target.startsWith(QLatin1Char('/')) ? QUrl::fromLocalFile(target) : QUrl(target);
+        if (m_stackAnchors.stackIdForUrl(url) == stackId) {
+            return true;
+        }
+    }
+    return false;
+}
+
 QVariantMap FluctusApplet::stackInfo(const QString &stackId) const {
     const auto stack = m_stackModel->stackById(stackId);
     if (!stack) {
