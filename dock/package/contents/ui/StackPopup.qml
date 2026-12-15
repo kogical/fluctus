@@ -42,7 +42,8 @@ PlasmaCore.Dialog {
 
     /// Opens for a stack tile delegate, or closes when that tile's popup is already open.
     function toggleForDelegate(delegateItem) {
-        if (!delegateItem || !delegateItem.isStack) {
+        // A stack this dock does not own is an inert tile: there is nothing to show.
+        if (!delegateItem || !delegateItem.isStack || !delegateItem.stackKnown) {
             return;
         }
         if (visible && stackId === delegateItem.stackId) {
