@@ -344,6 +344,13 @@ PlasmoidItem {
         }
 
         const modelIndex = tasksModel.makeModelIndex(index);
+        const slotStackId = Plasmoid.stackIdForLauncher(
+            tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon));
+        if (slotStackId.length > 0) {
+            // A stack anchor is not launchable; the popup arrives in a later change.
+            console.log("fluctus: stack shortcut", slotStackId);
+            return;
+        }
         const isGroupParent = Boolean(tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.IsGroupParent));
         const childCount = Number(tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.ChildCount) || 0);
         if (isGroupParent && childCount > 1) {
@@ -776,6 +783,12 @@ PlasmoidItem {
                     tasksModel.syncLaunchers();
                     drop.acceptProposedAction();
                 } else if (fileUrls.length > 0 && insertIdx >= 0 && insertIdx < tasksModel.count) {
+                    // Dropping files onto a stack is a no-op for now (never open them with the
+                    // anchor); drag-in is a later change.
+                    const dropTarget = dockLayout.itemAtIndex(Math.min(insertIdx, tasksModel.count - 1));
+                    if (dropTarget && dropTarget.isStack) {
+                        return;
+                    }
                     const targetIdx = tasksModel.makeModelIndex(Math.min(insertIdx, tasksModel.count - 1));
                     tasksModel.requestOpenUrls(targetIdx, fileUrls);
                     drop.acceptProposedAction();
