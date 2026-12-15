@@ -705,8 +705,8 @@ bool FluctusApplet::writeConfigValue(const QString &key, const QVariant &value) 
 void FluctusApplet::initStacks() {
     m_stackModel->setStacks(m_stackStore->load());
     const QVariant rawStacks = fluctus::storage::readConfigEntry(configScheme(), QStringLiteral("stacks"));
-    // Permanent: makes "the applet loaded nothing" visible without a debugger.
-    qCInfo(lcFluctusStacks) << "stacks loaded:" << m_stackModel->rowCount()
+    // Debug level: enable with QT_LOGGING_RULES="fluctus.dock.stacks.debug=true" to see what loaded.
+    qCDebug(lcFluctusStacks) << "stacks loaded:" << m_stackModel->rowCount()
                             << "| config scheme" << (configScheme() ? "present" : "MISSING")
                             << "| 'stacks' entry" << (rawStacks.isValid() ? "present" : "MISSING")
                             << "| raw length" << rawStacks.toString().size();
