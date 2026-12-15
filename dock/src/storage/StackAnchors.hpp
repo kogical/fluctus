@@ -74,7 +74,8 @@ public:
 
     /// Points one launcher-list entry at this machine's anchor file when it names a stack anchor
     /// (by file name) anywhere else. Entries are returned unchanged, byte for byte, when they are
-    /// not stack anchors, already point here, or name an existing file that is not that stack's
+    /// not stack anchors, already point here, have no anchor file here to point at (a stack this
+    /// dock does not own is never healed), or name an existing file that is not that stack's
     /// anchor. Keeps the `[activity,...]\n` prefix and any query string of the entry. Accepts
     /// `file:` URLs and plain absolute paths. Pure and idempotent.
     [[nodiscard]] QString rewriteLauncher(const QString &entry) const;

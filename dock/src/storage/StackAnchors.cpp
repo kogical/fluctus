@@ -181,6 +181,11 @@ QString StackAnchors::rewriteLauncher(const QString &entry) const {
     if (path == local) {
         return entry; // already here: keep the stored spelling
     }
+    if (!QFileInfo::exists(local)) {
+        // Nothing to point at: this machine has no such anchor (a stack this dock does not own
+        // is never healed). Leave the pin as stored rather than aim it at a file that is not there.
+        return entry;
+    }
     if (QFileInfo::exists(path) && !headerIdMatches(path, id)) {
         return entry; // somebody else's file that merely has our name
     }
