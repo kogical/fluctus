@@ -99,6 +99,7 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/PopupGlassBackdrop.qml
     package/contents/ui/TaskGroupWindows.qml
     package/contents/ui/TaskToolTipDialog.qml
+    package/contents/ui/StackNameTip.qml
     package/contents/ui/ConfigAppearance.qml
     package/contents/ui/ConfigPhysics.qml
     package/contents/ui/ConfigAnimations.qml
