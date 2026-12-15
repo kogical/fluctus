@@ -41,4 +41,22 @@ add_test(NAME StacksTests COMMAND test_stacks)
 set_tests_properties(StacksTests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
-set_tests_properties(DockPhysicsTests DockLayoutItemTests StacksTests PROPERTIES LABELS dock)
+set(FLUCTUS_DOCK_TESTS DockPhysicsTests DockLayoutItemTests StacksTests)
+
+if(TARGET fluctus_stacks_io)
+    add_executable(test_stack_store
+        test_stack_store.cpp
+    )
+    target_link_libraries(test_stack_store PRIVATE
+        fluctus_stacks_io
+        fluctus_warnings
+        Qt6::Test
+    )
+    add_test(NAME StackStoreTests COMMAND test_stack_store)
+    set_tests_properties(StackStoreTests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    list(APPEND FLUCTUS_DOCK_TESTS StackStoreTests)
+endif()
+
+set_tests_properties(${FLUCTUS_DOCK_TESTS} PROPERTIES LABELS dock)
