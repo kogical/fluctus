@@ -97,6 +97,16 @@ Item {
         return Plasmoid.stackIdForLauncher(delegateRoot.launcherUrl);
     }
     readonly property bool isStack: stackId.length > 0
+    // The tile replaces the anchor's own icon once the stack has apps to show.
+    readonly property bool showStackTile: isStack && stackPreviewIcons.length > 0
+    // Drag feedback on the tile (set by the dock while a droppable drag hovers over it).
+    property bool stackDropActive: false
+    function playStackBounce() {
+        stackTile.bounce();
+    }
+    function playStackShake() {
+        stackTile.shake();
+    }
     readonly property var stackPreviewIcons: {
         if (!isStack) {
             return [];
@@ -177,7 +187,7 @@ Item {
         // so the combined GPU transform is identically 1.0 with nearest-texel 1:1 sampling.
         DockIconItem {
             id: restingIcon
-            visible: !delegateRoot.isMagnifying
+            visible: !delegateRoot.isMagnifying && !delegateRoot.showStackTile
             width: delegateRoot.restingIconSize
             height: delegateRoot.restingIconSize
             transformOrigin: Item.TopLeft
@@ -196,19 +206,29 @@ Item {
         // Full-resolution magnified icon shown while hovering/zooming (Lanczos-3 at peak zoom).
         DockIconItem {
             id: zoomIcon
-            visible: delegateRoot.isMagnifying
+            visible: delegateRoot.isMagnifying && !delegateRoot.showStackTile
             anchors.fill: parent
             source: delegateRoot.decorationIcon
             active: mouseArea.containsMouse
             exactPixelSampling: false
         }
 
-        // Stack tile: a 2x2 grid of the first apps' icons, centred over the stack icon so it
-        // stays inside the glyph. Plain child items sized from the fixed logical size; nothing
-        // here touches the delegate's own x/y/width/height/scale.
+        // Stack tile: a plain child item sized from the icon area; nothing here touches the
+        // delegate's own x/y/width/height/scale.
+        StackTile {
+            id: stackTile
+            visible: delegateRoot.showStackTile
+            anchors.fill: parent
+            icons: delegateRoot.stackPreviewIcons
+            active: mouseArea.containsMouse
+            dropActive: delegateRoot.stackDropActive
+        }
+
+        // Superseded by StackTile; kept hidden only so the temporary debug commit (90e0de9)
+        // reverts cleanly. Delete this block together with that revert.
         Rectangle {
             id: stackPreview
-            visible: delegateRoot.isStack && delegateRoot.stackPreviewIcons.length > 0
+            visible: false
             width: parent.width * 0.6
             height: width
             anchors.centerIn: parent
