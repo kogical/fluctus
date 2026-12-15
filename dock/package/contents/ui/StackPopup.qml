@@ -133,8 +133,10 @@ PlasmaCore.Dialog {
 
             ParallelAnimation {
                 id: openAnim
-                readonly property int slideMs: Math.max(1, Math.round(stackPopup.slideDurationMs * stackPopup.durationFactor))
-                readonly property int fadeMs: Math.max(1, Math.round(stackPopup.slideDurationMs * 0.75 * stackPopup.durationFactor))
+                // Standard durations like the rest of the dock; the "popup slide" setting only
+                // switches the animation off (0 = instant), as does durationFactor 0.
+                readonly property int slideMs: Math.max(1, Math.round(Kirigami.Units.longDuration * stackPopup.durationFactor))
+                readonly property int fadeMs: Math.max(1, Math.round(Kirigami.Units.shortDuration * stackPopup.durationFactor))
                 NumberAnimation {
                     target: slideTranslate
                     property: "x"

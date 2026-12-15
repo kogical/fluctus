@@ -194,14 +194,14 @@ Item {
             target: tile
             property: "breath"
             to: 1.08
-            duration: Kirigami.Units.veryLongDuration
+            duration: Kirigami.Units.longDuration
             easing.type: Easing.InOutSine
         }
         NumberAnimation {
             target: tile
             property: "breath"
             to: 1
-            duration: Kirigami.Units.veryLongDuration
+            duration: Kirigami.Units.longDuration
             easing.type: Easing.InOutSine
         }
     }
@@ -217,7 +217,7 @@ Item {
         }
         SequentialAnimation {
             NumberAnimation { target: tile; property: "flash"; to: 1; duration: Kirigami.Units.shortDuration }
-            NumberAnimation { target: tile; property: "flash"; to: 0; duration: Kirigami.Units.veryLongDuration }
+            NumberAnimation { target: tile; property: "flash"; to: 0; duration: Kirigami.Units.longDuration }
         }
     }
 
@@ -235,7 +235,7 @@ Item {
         }
         SequentialAnimation {
             NumberAnimation { target: tile; property: "flash"; to: 1; duration: shakeAnim.step }
-            NumberAnimation { target: tile; property: "flash"; to: 0; duration: Kirigami.Units.veryLongDuration }
+            NumberAnimation { target: tile; property: "flash"; to: 0; duration: Kirigami.Units.longDuration }
         }
     }
 }
