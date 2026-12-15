@@ -168,6 +168,7 @@ if(ECM_FOUND)
 
     target_link_libraries(${FLUCTUS_APPLET_ID} PRIVATE
         fluctus_core
+        fluctus_stacks_io
         fluctus_warnings
         Fluctus::GlassClient
         kogical_liquidglass

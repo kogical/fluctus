@@ -4,12 +4,15 @@
 #include "backend/SmartLauncherBackend.hpp"
 #include "backend/TaskBackend.hpp"
 #include "core/BouncePhysics.hpp"
+#include "storage/AnchorHealQueue.hpp"
+#include "storage/KConfigStackStore.hpp"
 
 #include "FluctusGlass/GlassProtocol.hpp"
 #include "FluctusGlass/GlassRequest.hpp"
 
 #include <KConfigGroup>
 #include <KModifierKeyInfo>
+#include <KService>
 #include <KSharedConfig>
 #include <KWindowEffects>
 #include <QAction>
@@ -36,7 +39,12 @@
 #include <array>
 #include <utility>
 
+#include <dlfcn.h>
+
 namespace {
+// Address inside this plugin, for dladdr(): tells which .so actually got loaded.
+const int kPluginAddressMarker = 0;
+
 // Widgets known to take ownership of the panel background; Fluctus defers to them.
 constexpr std::array kPanelBackgroundOwners{
     QLatin1StringView("luisbocanegra.panel.colorizer"),
@@ -100,6 +108,28 @@ FluctusApplet::FluctusApplet(
           || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_L)
           || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_R)) {
     ShortcutManager::instance().registerApplet(this);
+
+    // Manual-testing aid: the installed plugin and a build-dir plugin share one plugin id, so
+    // log which file was really loaded.
+    Dl_info pluginInfo{};
+    if (dladdr(&kPluginAddressMarker, &pluginInfo) != 0 && pluginInfo.dli_fname != nullptr) {
+        qInfo("fluctus dock: loaded plugin %s", pluginInfo.dli_fname);
+    }
+
+    // Stacks. Load and heal here, in the constructor, so the anchors exist before any QML (and
+    // therefore TasksModel) reads the pinned launcher list: a missing anchor would show as "?".
+    m_stacks = fluctus::storage::KConfigStackStore().load();
+    m_stackAnchors.healAll(m_stacks);
+    m_healQueue = new fluctus::storage::AnchorHealQueue(
+        [this](const QString &stackId) {
+            const std::string id = stackId.toStdString();
+            const auto it = std::ranges::find_if(m_stacks, [&](const core::Stack &s) { return s.id() == id; });
+            return it != m_stacks.end() && m_stackAnchors.writeAnchor(*it);
+        },
+        this
+    );
+    connect(m_healQueue, &fluctus::storage::AnchorHealQueue::healed, this, &FluctusApplet::stackAnchorHealed);
+
     connect(
         &SmartLauncherBackend::instance(),
         &SmartLauncherBackend::entryChanged,
@@ -481,6 +511,46 @@ int FluctusApplet::recommendedPanelThickness(
         edgePadding,
         topMargin
     );
+}
+
+QString FluctusApplet::stackIdForLauncher(const QUrl &launcherUrl) const {
+    const auto result = m_stackAnchors.classify(launcherUrl);
+    if (result.lookup == fluctus::storage::StackAnchors::Lookup::Missing && m_healQueue) {
+        const std::string id = result.stackId.toStdString();
+        const bool known = std::ranges::any_of(m_stacks, [&](const core::Stack &s) { return s.id() == id; });
+        if (known) {
+            m_healQueue->request(result.stackId); // deferred + deduped; nothing is written here
+        }
+    }
+    return result.stackId;
+}
+
+QVariantMap FluctusApplet::stackInfo(const QString &stackId) const {
+    const std::string id = stackId.toStdString();
+    const auto it = std::ranges::find_if(m_stacks, [&](const core::Stack &s) { return s.id() == id; });
+    if (it == m_stacks.end()) {
+        return {};
+    }
+    QStringList apps;
+    for (const std::string &app : it->apps()) {
+        apps.append(QString::fromStdString(app));
+    }
+    return {
+        {QStringLiteral("name"), QString::fromStdString(it->name())},
+        {QStringLiteral("icon"), QString::fromStdString(it->iconName())},
+        {QStringLiteral("apps"), apps},
+    };
+}
+
+QString FluctusApplet::stackAppIcon(const QString &storageId) const {
+    if (storageId.isEmpty()) {
+        return {};
+    }
+    KService::Ptr service = KService::serviceByStorageId(storageId);
+    if (!service && !storageId.endsWith(QStringLiteral(".desktop"))) {
+        service = KService::serviceByStorageId(storageId + QStringLiteral(".desktop"));
+    }
+    return service ? service->icon() : QString();
 }
 
 QVariantMap FluctusApplet::smartLauncherState(const QString &appId, const QUrl &launcherUrl) const {

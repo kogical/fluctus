@@ -9,11 +9,19 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include "core/Stack.hpp"
+#include "storage/StackAnchors.hpp"
+
 #include <memory>
+#include <vector>
 
 class KModifierKeyInfo;
 
 class QDBusServiceWatcher;
+
+namespace fluctus::storage {
+class AnchorHealQueue;
+}
 
 namespace fluctus::backend {
 
@@ -145,6 +153,14 @@ public:
     Q_INVOKABLE QVariantList recentDocumentActions(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool openRecentDocument(const QUrl &launcherUrl, const QUrl &documentUrl) const;
     Q_INVOKABLE bool forgetRecentDocuments(const QUrl &launcherUrl) const;
+    /// Stack id when `launcherUrl` is one of our stack anchors, else an empty string. Safe to
+    /// call from a QML binding: it never writes. A well-formed anchor whose file is missing
+    /// only queues a deferred, deduplicated heal (see AnchorHealQueue).
+    Q_INVOKABLE QString stackIdForLauncher(const QUrl &launcherUrl) const;
+    /// `{name, icon, apps}` for a stack id (apps are storage ids); empty map when unknown.
+    Q_INVOKABLE QVariantMap stackInfo(const QString &stackId) const;
+    /// Icon name for an app storage id (empty when it does not resolve).
+    Q_INVOKABLE QString stackAppIcon(const QString &storageId) const;
     Q_INVOKABLE bool canLaunchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool launchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool canConfigureApplet() const;
@@ -167,6 +183,8 @@ Q_SIGNALS:
     void tooltipPopupHoveredChanged();
     void systemAnimationSettingsChanged();
     void hasDualGpuChanged();
+    /// A missing stack anchor was rewritten at runtime.
+    void stackAnchorHealed(const QString &stackId);
 
 private:
     void syncPanelBackground();
@@ -209,6 +227,11 @@ private:
     bool m_metaKeyPressed{false};
     bool m_hasDualGpu{false};
     QStringList m_discreteGpuEnv;
+
+    // Stacks: persisted in KConfig, pinned in the dock as anchor launchers.
+    std::vector<fluctus::core::Stack> m_stacks;
+    fluctus::storage::StackAnchors m_stackAnchors;
+    fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
 };
 
 } // namespace fluctus::backend
