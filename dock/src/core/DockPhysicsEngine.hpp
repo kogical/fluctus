@@ -150,10 +150,12 @@ public:
     /// point is in a gap between icons, outside the row, or the dock is empty. Pure resting
     /// geometry (same layout as `restingInsertionIndex`, so magnification and ghost slots never
     /// shift the hit zones); the cross axis spans the resting icon, `edgePadding` from the edge.
+    /// `coreFraction` (0..1] narrows the hit zone along the dock to the middle of the icon.
     [[nodiscard]] int restingSlotAt(
         Vec2 containerPoint,
         double containerWidth,
-        double containerHeight
+        double containerHeight,
+        double coreFraction = 1.0
     ) const noexcept;
 
     /// Compute the drag-reorder target slot index with boundary hysteresis so dragging

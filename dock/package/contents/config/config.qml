@@ -34,7 +34,7 @@ ConfigModel {
     }
     ConfigCategory {
         name: i18n("Stacks")
-        icon: "view-app-grid"
+        icon: "view-list-icons"
         source: "ConfigStacks.qml"
     }
     ConfigCategory {

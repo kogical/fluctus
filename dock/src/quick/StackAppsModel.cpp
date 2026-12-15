@@ -5,6 +5,9 @@
 
 #include "quick/StackListModel.hpp"
 
+#include <optional>
+#include <utility>
+
 namespace fluctus::quick {
 
 StackAppsModel::StackAppsModel(StackListModel *stacks, QString stackId, StackAppResolverFn resolver, QObject *parent)
@@ -35,6 +38,8 @@ QHash<int, QByteArray> StackAppsModel::roleNames() const {
         {Qt::DisplayRole, "display"},
         {Qt::DecorationRole, "decoration"},
         {StorageIdRole, "storageId"},
+        {DescriptionRole, "description"},
+        {LauncherUrlRole, "launcherUrl"},
     };
 }
 
@@ -52,6 +57,10 @@ QVariant StackAppsModel::data(const QModelIndex &index, int role) const {
                                                  : QVariant::fromValue(m_entries[row].themeIcon);
     case StorageIdRole:
         return m_ids[row];
+    case DescriptionRole:
+        return m_entries[row].description;
+    case LauncherUrlRole:
+        return m_entries[row].url;
     default:
         return {};
     }
@@ -60,6 +69,38 @@ QVariant StackAppsModel::data(const QModelIndex &index, int role) const {
 QString StackAppsModel::storageIdAt(int row) const {
     return row >= 0 && row < m_ids.size() ? m_ids[row] : QString();
 }
+
+namespace {
+/// `{from, to}` when `after` is `before` with exactly one entry moved, else nothing.
+std::optional<std::pair<int, int>> singleMove(const QStringList &before, const QStringList &after) {
+    if (before.size() != after.size() || before == after) {
+        return std::nullopt;
+    }
+    qsizetype first = 0;
+    while (before[first] == after[first]) {
+        ++first;
+    }
+    qsizetype last = before.size() - 1;
+    while (before[last] == after[last]) {
+        --last;
+    }
+    QStringList moved = before;
+    if (after[last] == before[first]) { // moved down: first -> last
+        moved.move(first, last);
+        if (moved == after) {
+            return std::pair{static_cast<int>(first), static_cast<int>(last)};
+        }
+        moved = before;
+    }
+    if (after[first] == before[last]) { // moved up: last -> first
+        moved.move(last, first);
+        if (moved == after) {
+            return std::pair{static_cast<int>(last), static_cast<int>(first)};
+        }
+    }
+    return std::nullopt;
+}
+} // namespace
 
 void StackAppsModel::refresh() {
     reload();
@@ -90,6 +131,17 @@ void StackAppsModel::reload() {
                 && entries[i].themeIcon.isNull() == m_entries[i].themeIcon.isNull();
         }
         if (identical) {
+            return;
+        }
+    }
+    // One app moved (a reorder in the settings page): a move, not a reset, so a list view
+    // keeps its delegates and an ongoing drag survives.
+    if (const auto move = singleMove(m_ids, ids)) {
+        const auto [from, to] = *move;
+        if (beginMoveRows({}, from, from, {}, to > from ? to + 1 : to)) {
+            m_ids = std::move(ids);
+            m_entries = std::move(entries);
+            endMoveRows();
             return;
         }
     }

@@ -93,7 +93,10 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/ToolTipDelegate.qml
     package/contents/ui/GroupDialog.qml
     package/contents/ui/StackGrid.qml
-    package/contents/ui/StackPopup.qml
+    package/contents/ui/StackShape.qml
+    package/contents/ui/StackShapeEditor.qml
+    package/contents/ui/GenieReveal.qml
+    package/contents/ui/StackRenameWindow.qml
     package/contents/ui/StackTile.qml
     package/contents/ui/PopupGlassArea.qml
     package/contents/ui/PopupGlassBackdrop.qml

@@ -558,7 +558,8 @@ std::size_t DockPhysicsEngine::restingInsertionIndex(
 int DockPhysicsEngine::restingSlotAt(
     Vec2 containerPoint,
     double containerWidth,
-    double containerHeight
+    double containerHeight,
+    double coreFraction
 ) const noexcept {
     const std::size_t count = activeSlotCount();
     if (count == 0) {
@@ -593,9 +594,10 @@ int DockPhysicsEngine::restingSlotAt(
     if (index >= count) {
         return -1;
     }
-    // Inside the square only; the spacing after it is a gap.
+    // Inside the square (or its middle `coreFraction`) only; the spacing after it is a gap.
     const double within = pCanonical - static_cast<double>(index) * pitch;
-    return within <= metrics.baseIconSize ? static_cast<int>(index) : -1;
+    const double margin = metrics.baseIconSize * (1.0 - std::clamp(coreFraction, 0.0, 1.0)) * 0.5;
+    return within >= margin && within <= metrics.baseIconSize - margin ? static_cast<int>(index) : -1;
 }
 
 std::size_t DockPhysicsEngine::restingDragTargetIndex(

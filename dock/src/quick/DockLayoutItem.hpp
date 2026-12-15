@@ -206,7 +206,7 @@ public:
     Q_INVOKABLE [[nodiscard]] int restingInsertionIndex(qreal x, qreal y) const;
     /// Active slot whose resting icon square contains the point, or -1 (gap / outside).
     /// Model-agnostic: the caller decides what the slot at that index is.
-    Q_INVOKABLE [[nodiscard]] int restingSlotAt(qreal x, qreal y) const;
+    Q_INVOKABLE [[nodiscard]] int restingSlotAt(qreal x, qreal y, qreal coreFraction = 1.0) const;
     Q_INVOKABLE [[nodiscard]] int restingDragTargetIndex(qreal x, qreal y, int currentIndex) const;
     Q_INVOKABLE [[nodiscard]] QRectF insertionIndicatorRect(int insertionIndex) const;
     Q_INVOKABLE [[nodiscard]] QQuickItem *itemAtIndex(int activeIndex) const;

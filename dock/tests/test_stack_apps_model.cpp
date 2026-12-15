@@ -95,7 +95,7 @@ private Q_SLOTS:
         QCOMPARE(count.count(), 2);
     }
 
-    void survivesStackMovesAndEmptiesWhenStackIsRemoved() {
+    void survivesRowChangesAndEmptiesWhenStackIsRemoved() {
         StackListModel stacks;
         const QString a = stacks.addStack(u"A"_s);
         const QString b = stacks.addStack(u"B"_s);
@@ -103,13 +103,32 @@ private Q_SLOTS:
         StackAppsModel model(&stacks, b, fakeResolve);
         QCOMPARE(model.rowCount(), 1);
 
-        QVERIFY(stacks.moveStack(1, 0)); // B changes row; its apps stay
-        QCOMPARE(model.rowCount(), 1);
-        QVERIFY(stacks.removeStack(a));
+        QVERIFY(stacks.removeStack(a)); // B changes row; its apps stay
         QCOMPARE(model.rowCount(), 1);
 
         QVERIFY(stacks.removeStack(b));
         QCOMPARE(model.rowCount(), 0);
+    }
+
+    void reorderIsAMoveNotAReset() {
+        StackListModel stacks;
+        const QString id = stacks.addStack(u"A"_s);
+        for (const auto &app : {u"a"_s, u"b"_s, u"c"_s, u"d"_s}) {
+            stacks.addApp(id, app);
+        }
+        StackAppsModel model(&stacks, id, fakeResolve);
+        QSignalSpy moved(&model, &QAbstractItemModel::rowsMoved);
+        QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+
+        QVERIFY(stacks.moveApp(id, 0, 2)); // a b c d -> b c a d
+        QVERIFY(stacks.moveApp(id, 3, 0)); // -> d b c a
+        QCOMPARE(moved.count(), 2);
+        QCOMPARE(reset.count(), 0);
+        QCOMPARE(model.storageIdAt(0), u"d"_s);
+        QCOMPARE(model.storageIdAt(3), u"a"_s);
+
+        QVERIFY(stacks.removeApp(id, u"b"_s)); // not a move: reset
+        QCOMPARE(reset.count(), 1);
     }
 
     void refreshReResolvesWithoutResetWhenNothingChanged() {

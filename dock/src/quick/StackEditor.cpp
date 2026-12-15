@@ -7,6 +7,8 @@
 #include "quick/StackListModel.hpp"
 
 #include <algorithm>
+#include <string>
+#include <string_view>
 
 namespace fluctus::quick {
 
@@ -91,6 +93,33 @@ bool StackEditor::setStackIcon(const QString &stackId, const QString &iconName) 
     if (!saveAll()) {
         m_stacks->setStackIcon(stackId, previous);
         return fail(QStringLiteral("Could not save the new icon"));
+    }
+    clearError();
+    return true;
+}
+
+bool StackEditor::setStackOption(const QString &stackId, const QString &option, int value) {
+    const auto stack = m_stacks ? m_stacks->stackById(stackId) : std::nullopt;
+    if (!stack) {
+        return fail(QStringLiteral("Unknown stack"));
+    }
+    const std::string key = option.toStdString();
+    const auto *entry = std::ranges::find(core::kStackOptionFields, std::string_view(key),
+                                          &decltype(core::kStackOptionFields)::value_type::first);
+    if (entry == core::kStackOptionFields.end()) {
+        return fail(QStringLiteral("Unknown stack option"));
+    }
+    const core::StackOptions previous = stack->options();
+    core::StackOptions next = previous;
+    next.*(entry->second) = std::max(-1, value);
+    if (next == previous) {
+        clearError();
+        return true;
+    }
+    m_stacks->setStackOptions(stackId, next);
+    if (!saveAll()) {
+        m_stacks->setStackOptions(stackId, previous);
+        return fail(QStringLiteral("Could not save the stack"));
     }
     clearError();
     return true;

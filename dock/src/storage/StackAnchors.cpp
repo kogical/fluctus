@@ -145,15 +145,16 @@ StackAnchors::Result StackAnchors::classify(const QUrl &launcherUrl) const {
     return {.lookup = Lookup::Present, .stackId = id};
 }
 
-QString StackAnchors::rewriteLauncher(const QString &entry) const {
-    // TasksModel stores activity-scoped launchers as "[activity,...]\n<url>".
-    qsizetype split = 0;
-    if (entry.startsWith(QLatin1Char('['))) {
-        const qsizetype newline = entry.indexOf(QLatin1Char('\n'));
-        if (newline > 0) {
-            split = newline + 1;
-        }
+qsizetype StackAnchors::activityPrefixLength(const QString &entry) {
+    if (!entry.startsWith(QLatin1Char('['))) {
+        return 0;
     }
+    const qsizetype newline = entry.indexOf(QLatin1Char('\n'));
+    return newline > 0 ? newline + 1 : 0;
+}
+
+QString StackAnchors::rewriteLauncher(const QString &entry) const {
+    const qsizetype split = activityPrefixLength(entry);
     const QString prefix = entry.left(split);
     const QString target = entry.mid(split);
 

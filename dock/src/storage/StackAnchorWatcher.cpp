@@ -10,14 +10,11 @@ namespace fluctus::storage {
 
 StackAnchorWatcher::StackAnchorWatcher(const QString &stacksDir, int debounceMs, QObject *parent)
     : QObject(parent) {
-    // A deleted directory drops out of QFileSystemWatcher, so also watch the two levels above
-    // it (`.../fluctus` and the data home) and re-add whatever exists again after each change.
+    // A deleted directory drops out of QFileSystemWatcher, so also watch its parent and re-add
+    // the stacks dir when it exists again.
     QDir dir(QDir::cleanPath(stacksDir));
     m_paths << dir.absolutePath();
-    for (int i = 0; i < 2; ++i) {
-        if (!dir.cdUp()) {
-            break;
-        }
+    if (dir.cdUp()) {
         m_paths << dir.absolutePath();
     }
 

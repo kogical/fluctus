@@ -6,7 +6,6 @@
 #include "core/Stack.hpp"
 
 #include <QAbstractListModel>
-#include <QList>
 #include <QStringList>
 
 #include <cstdint>
@@ -15,12 +14,9 @@
 
 namespace fluctus::quick {
 
-/// List model over the user's stacks. Role names mirror what DockLayoutItem reads from
-/// TasksModel (it looks them up by name), so the model can later sit next to, or be merged
-/// with, the task rows. Stack rows look like pinned launchers without windows: `IsLauncher`
-/// is true, every window/state role is false or empty, and `AppId`/`StorageId` carry the
-/// synthetic identity "stack:<id>" so task-identity matching keeps stacks apart.
-/// Stack-specific roles: `IsStack`, `StackId`, `StackIcon`, `StackApps`.
+/// List model over the user's stacks, for the settings page and the applet. Roles: `display`
+/// (name), `StackId`, `StackIcon`, `StackApps` (storage ids) and `StackOptions` (overrides that
+/// are set, by name).
 class StackListModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged FINAL)
@@ -28,40 +24,10 @@ class StackListModel : public QAbstractListModel {
 public:
     // Unscoped on purpose: Qt item-model roles are plain ints (Qt::UserRole + n) in roleNames()/data().
     enum Role : std::uint16_t { // NOLINT(cppcoreguidelines-use-enum-class)
-        IsStackRole = Qt::UserRole + 1,
-        StackIdRole,
+        StackIdRole = Qt::UserRole + 1,
         StackIconRole,
         StackAppsRole,
-        IsLauncherRole,
-        IsWindowRole,
-        IsStartupRole,
-        IsDemandingAttentionRole,
-        IsActiveRole,
-        IsGroupParentRole,
-        ChildCountRole,
-        AppIdRole,
-        AppNameRole,
-        GenericNameRole,
-        StorageIdRole,
-        LauncherUrlRole,
-        LauncherUrlWithoutIconRole,
-        WinIdListRole,
-        VirtualDesktopsRole,
-        ActivitiesRole,
-        AppPidRole,
-        // Window-state flags DockLayoutItem reads; always false for a stack.
-        IsMinimizedRole,
-        IsMaximizedRole,
-        IsFullScreenRole,
-        IsKeepAboveRole,
-        IsKeepBelowRole,
-        IsClosableRole,
-        IsMinimizableRole,
-        IsMaximizableRole,
-        IsMovableRole,
-        IsResizableRole,
-        IsFullScreenableRole,
-        IsOnAllVirtualDesktopsRole,
+        StackOptionsRole,
     };
     Q_ENUM(Role)
 
@@ -74,9 +40,9 @@ public:
     /// Creates an empty stack with a fresh unique id and returns that id (never empty).
     QString addStack(const QString &name, const QString &iconName = {});
     bool removeStack(const QString &stackId);
-    bool moveStack(int from, int to);
     bool renameStack(const QString &stackId, const QString &name);
     bool setStackIcon(const QString &stackId, const QString &iconName);
+    bool setStackOptions(const QString &stackId, const fluctus::core::StackOptions &options);
 
     /// App management. `addApp` rejects empty and duplicate (normalised) storage IDs.
     bool addApp(const QString &stackId, const QString &storageId, int position = -1);
@@ -98,10 +64,6 @@ public:
     /// Replaces the contents (model reset). Repeated stack ids keep the first entry.
     void setStacks(std::vector<fluctus::core::Stack> stacks);
 
-    /// One string list per stack (`[id, name, icon, app...]`), ready for KConfig.
-    [[nodiscard]] QList<QStringList> serialize() const;
-    /// Replaces the contents. Records without an id and repeated stack ids are skipped.
-    void deserialize(const QList<QStringList> &records);
 
 Q_SIGNALS:
     void countChanged();
@@ -109,7 +71,6 @@ Q_SIGNALS:
 private:
     [[nodiscard]] static QString toQ(const std::string &s);
     [[nodiscard]] static std::string toStd(const QString &s);
-    void notifyStackChanged(int row);
 
     std::vector<fluctus::core::Stack> m_stacks;
 };

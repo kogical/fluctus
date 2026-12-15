@@ -286,6 +286,11 @@ private Q_SLOTS:
             QCOMPARE(engine.restingSlotAt(Vec2{left + 1.0, yMid}, W, H), i);    // near left edge
             QCOMPARE(engine.restingSlotAt(Vec2{left + 47.0, yMid}, W, H), i);   // near right edge
         }
+        // With coreFraction 0.5 only the middle half of the 48px icon hits.
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 24.0, yMid}, W, H, 0.5), 0);
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 13.0, yMid}, W, H, 0.5), 0);
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 10.0, yMid}, W, H, 0.5), -1);
+        QCOMPARE(engine.restingSlotAt(Vec2{origin + 38.0, yMid}, W, H, 0.5), -1);
         // The 6px spacing between icons is a gap.
         QCOMPARE(engine.restingSlotAt(Vec2{origin + 51.0, yMid}, W, H), -1);
         // Outside the row, on either side.

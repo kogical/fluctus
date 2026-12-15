@@ -476,9 +476,20 @@ private Q_SLOTS:
         QVERIFY(QDir(dir).removeRecursively());
         QTRY_VERIFY_WITH_TIMEOUT(anchors.anchorExists(kId1), 3000);
 
-        // The parent `fluctus` dir going away too is also recovered.
-        QVERIFY(QDir(m_root.filePath(QStringLiteral("w2/fluctus"))).removeRecursively());
+        // And again: the recreated dir is watched.
+        QVERIFY(QDir(dir).removeRecursively());
         QTRY_VERIFY_WITH_TIMEOUT(anchors.anchorExists(kId1), 3000);
+    }
+
+    void watcherIgnoresTheDataHome() {
+        const QString dir = m_root.filePath(QStringLiteral("w4/fluctus/stacks"));
+        QVERIFY(QDir().mkpath(dir));
+        StackAnchorWatcher watcher(dir, 30);
+        QSignalSpy spy(&watcher, &StackAnchorWatcher::anchorsMayHaveChanged);
+        QFile unrelated(m_root.filePath(QStringLiteral("w4/recently-used.xbel")));
+        QVERIFY(unrelated.open(QIODevice::WriteOnly));
+        QTest::qWait(200);
+        QCOMPARE(spy.count(), 0);
     }
 
     void watcherDebouncesBursts() {
