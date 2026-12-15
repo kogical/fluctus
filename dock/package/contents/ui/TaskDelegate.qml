@@ -225,39 +225,6 @@ Item {
             active: mouseArea.containsMouse
             dropActive: delegateRoot.stackDropActive
         }
-
-        // Superseded by StackTile; kept hidden only so the temporary debug commit (90e0de9)
-        // reverts cleanly. Delete this block together with that revert.
-        Rectangle {
-            id: stackPreview
-            visible: false
-            width: parent.width * 0.6
-            height: width
-            anchors.centerIn: parent
-            radius: width * 0.22
-            color: Qt.rgba(0, 0, 0, 0.45)
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.18)
-
-            Grid {
-                anchors.fill: parent
-                anchors.margins: parent.width * 0.08
-                columns: 2
-                rows: 2
-                spacing: parent.width * 0.04
-                Repeater {
-                    model: delegateRoot.stackPreviewIcons
-                    Kirigami.Icon {
-                        required property string modelData
-                        width: (stackPreview.width * 0.84 - stackPreview.width * 0.04) / 2
-                        height: width
-                        source: modelData
-                        roundToIconSize: false
-                        smooth: true
-                    }
-                }
-            }
-        }
     }
 
     // Drag-off-to-unpin visual badge cue
