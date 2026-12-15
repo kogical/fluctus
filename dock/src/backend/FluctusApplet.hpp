@@ -170,6 +170,8 @@ public:
     /// QML console.log is muted on Fedora, so clicks go through here.
     Q_INVOKABLE void logStackClick(const QString &stackId) const;
     [[nodiscard]] int appServicesRevision() const noexcept { return m_appServicesRevision; }
+    /// TEMP-DIAG: info-level log line from QML (revert with the diagnostics commit).
+    Q_INVOKABLE void diagLog(const QString &message) const;
     Q_INVOKABLE bool canLaunchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool launchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool canConfigureApplet() const;

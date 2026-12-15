@@ -288,8 +288,17 @@ PlasmoidItem {
         launcherList: Plasmoid.configuration.launchers
 
         onLauncherListChanged: {
+            // TEMP-DIAG: every write to the persisted launcher list, with before and after.
+            Plasmoid.diagLog("launchers WRITE old=" + JSON.stringify(Plasmoid.configuration.launchers)
+                + " new=" + JSON.stringify(launcherList));
             Plasmoid.configuration.launchers = launcherList;
         }
+
+        // TEMP-DIAG: what the model started with and ended with.
+        Component.onCompleted: Plasmoid.diagLog("launchers STARTUP config="
+            + JSON.stringify(Plasmoid.configuration.launchers) + " model=" + JSON.stringify(launcherList))
+        Component.onDestruction: Plasmoid.diagLog("launchers SHUTDOWN config="
+            + JSON.stringify(Plasmoid.configuration.launchers) + " model=" + JSON.stringify(launcherList))
     }
 
     Mpris.Mpris2Model {
