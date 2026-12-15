@@ -42,7 +42,7 @@ QString StackAnchors::defaultDir() {
 }
 
 StackAnchors::StackAnchors()
-    : m_dir(defaultDir()) {}
+    : m_dir(QDir::cleanPath(defaultDir())) {}
 
 StackAnchors::StackAnchors(QString dir)
     : m_dir(QDir::cleanPath(std::move(dir))) {}

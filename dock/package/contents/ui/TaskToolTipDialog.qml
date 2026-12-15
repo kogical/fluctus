@@ -155,7 +155,7 @@ PlasmaCore.Dialog {
     }
 
     function scheduleHoverOpen(delegateItem, immediate) {
-        if (!delegateItem || delegateItem.isGroupedTask) {
+        if (!delegateItem || delegateItem.isGroupedTask || delegateItem.isStack) {
             return;
         }
         if (visible && ownerDelegate === delegateItem) {
@@ -180,7 +180,8 @@ PlasmaCore.Dialog {
     }
 
     function openForDelegate(delegateItem) {
-        if (!delegateItem || delegateItem.isGroupedTask) {
+        // No tooltip for a stack: its launcher-click area would activate the anchor.
+        if (!delegateItem || delegateItem.isGroupedTask || delegateItem.isStack) {
             return;
         }
         hoverOpenTimer.stop();
