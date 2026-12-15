@@ -172,7 +172,16 @@ KCM.SimpleKCM {
                 id: newNameField
                 Kirigami.FormData.label: i18n("Name:")
                 placeholderText: i18n("For example, Work")
-                onAccepted: if (text.trim().length > 0) newStackDialog.customFooterActions[0].trigger()
+                // Enter creates the stack; accepting the key keeps it from reaching the
+                // settings dialog's default OK button.
+                function createFromEnter(event) {
+                    if (text.trim().length > 0) {
+                        newStackDialog.customFooterActions[0].trigger();
+                    }
+                    event.accepted = true;
+                }
+                Keys.onReturnPressed: event => createFromEnter(event)
+                Keys.onEnterPressed: event => createFromEnter(event)
             }
             StackIconButton {
                 id: newIconButton

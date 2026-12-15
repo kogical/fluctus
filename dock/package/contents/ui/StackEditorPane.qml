@@ -56,7 +56,15 @@ ColumnLayout {
                         committedText = pane.stackName;
                     }
                 }
-                onAccepted: commit()
+                // Accept Enter here so it does not reach the settings dialog's default OK button.
+                Keys.onReturnPressed: event => {
+                    commit();
+                    event.accepted = true;
+                }
+                Keys.onEnterPressed: event => {
+                    commit();
+                    event.accepted = true;
+                }
                 onEditingFinished: commit()
             }
             // Follows the stack when it is renamed elsewhere, unless the user is typing.
