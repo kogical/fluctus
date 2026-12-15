@@ -41,20 +41,29 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 16
                 text: pane.stackName
-                onEditingFinished: {
-                    if (text.trim() === pane.stackName) {
+                // Last text handed to renameStack(), so Enter followed by the focus-loss
+                // editingFinished never saves the same name twice.
+                property string committedText: pane.stackName
+                function commit() {
+                    const trimmed = text.trim();
+                    if (trimmed === pane.stackName || trimmed === committedText) {
                         return;
                     }
+                    committedText = trimmed;
                     // A rejected name (blank) puts the stored one back.
                     if (!pane.editor.renameStack(pane.stackId, text)) {
                         text = pane.stackName;
+                        committedText = pane.stackName;
                     }
                 }
+                onAccepted: commit()
+                onEditingFinished: commit()
             }
             // Follows the stack when it is renamed elsewhere, unless the user is typing.
             Connections {
                 target: pane
                 function onStackNameChanged() {
+                    nameField.committedText = pane.stackName;
                     if (!nameField.activeFocus) {
                         nameField.text = pane.stackName;
                     }
