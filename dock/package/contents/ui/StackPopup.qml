@@ -24,7 +24,9 @@ PlasmaCore.Dialog {
     property var appsModel: null
     readonly property bool useLiquidGlass: Boolean(rootRef && rootRef.popupLiquidGlassEnabled)
 
-    type: PlasmaCore.Dialog.AppletPopup
+    // Same window role as GroupDialog (which does close on an outside click in plasmawindowed).
+    // Revert this alone to go back to the AppletPopup role other Plasma applets use.
+    type: PlasmaCore.Dialog.Tooltip
     location: Plasmoid.location
     floating: useLiquidGlass ? 0 : Kirigami.Units.smallSpacing
     backgroundHints: useLiquidGlass ? PlasmaCore.Dialog.NoBackground : PlasmaCore.Dialog.StandardBackground
