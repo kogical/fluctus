@@ -101,10 +101,13 @@ Item {
         if (!isStack) {
             return [];
         }
+        // Re-run when the service database changes (a lookup that failed early is retried).
+        void(Plasmoid.appServicesRevision);
         const info = Plasmoid.stackInfo(stackId);
         const apps = info && info.apps ? info.apps : [];
         const icons = [];
         for (let i = 0; i < apps.length && icons.length < 4; ++i) {
+            // Unresolved ids come back as a placeholder icon, so the grid keeps its count.
             const icon = Plasmoid.stackAppIcon(apps[i]);
             if (icon.length > 0) {
                 icons.push(icon);
@@ -200,16 +203,15 @@ Item {
             exactPixelSampling: false
         }
 
-        // Stack tile: small previews of the first apps in the bottom-right corner of the
-        // stack icon. Plain child items sized from the fixed logical size; nothing here
-        // touches the delegate's own x/y/width/height/scale.
+        // Stack tile: a 2x2 grid of the first apps' icons, centred over the stack icon so it
+        // stays inside the glyph. Plain child items sized from the fixed logical size; nothing
+        // here touches the delegate's own x/y/width/height/scale.
         Rectangle {
             id: stackPreview
             visible: delegateRoot.isStack && delegateRoot.stackPreviewIcons.length > 0
-            width: parent.width * 0.52
+            width: parent.width * 0.6
             height: width
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
+            anchors.centerIn: parent
             radius: width * 0.22
             color: Qt.rgba(0, 0, 0, 0.45)
             border.width: 1
@@ -486,7 +488,7 @@ Item {
                 }
                 if (delegateRoot.isStack) {
                     // Never activate or launch the anchor. The popup grid arrives in a later change.
-                    console.log("fluctus: stack clicked", delegateRoot.stackId);
+                    Plasmoid.logStackClick(delegateRoot.stackId);
                     return;
                 }
                 if (mouse.button === Qt.MiddleButton) {

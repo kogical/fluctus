@@ -15,6 +15,7 @@
 #include <KModifierKeyInfo>
 #include <KService>
 #include <KSharedConfig>
+#include <KSycoca>
 #include <KWindowEffects>
 #include <QAction>
 #include <QClipboard>
@@ -31,6 +32,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QGuiApplication>
+#include <QLoggingCategory>
 #include <QPlatformSurfaceEvent>
 #include <QProcess>
 #include <QTimer>
@@ -45,6 +47,9 @@
 namespace {
 // Address inside this plugin, for dladdr(): tells which .so actually got loaded.
 const int kPluginAddressMarker = 0;
+
+// Info level, so it still prints where QML console.log (debug) is muted by qtlogging.ini.
+Q_LOGGING_CATEGORY(lcFluctusStacks, "fluctus.dock.stacks", QtInfoMsg)
 
 // Widgets known to take ownership of the panel background; Fluctus defers to them.
 constexpr std::array kPanelBackgroundOwners{
@@ -130,6 +135,12 @@ FluctusApplet::FluctusApplet(
         this
     );
     connect(m_healQueue, &fluctus::storage::AnchorHealQueue::healed, this, &FluctusApplet::stackAnchorHealed);
+
+    // Service database changes (e.g. first-run build of the cache) re-run stack tile lookups.
+    connect(KSycoca::self(), &KSycoca::databaseChanged, this, [this] {
+        ++m_appServicesRevision;
+        Q_EMIT appServicesChanged();
+    });
 
     // An anchor deleted while running never changes its pin's launcherUrl, so no lookup would
     // notice: watch the stacks dir and queue a heal for every stack whose anchor is missing.
@@ -563,7 +574,14 @@ QString FluctusApplet::stackAppIcon(const QString &storageId) const {
     if (!service && !storageId.endsWith(QStringLiteral(".desktop"))) {
         service = KService::serviceByStorageId(storageId + QStringLiteral(".desktop"));
     }
-    return service ? service->icon() : QString();
+    if (service && !service->icon().isEmpty()) {
+        return service->icon();
+    }
+    return QStringLiteral("application-x-executable"); // unresolved id: visible placeholder
+}
+
+void FluctusApplet::logStackClick(const QString &stackId) const {
+    qCInfo(lcFluctusStacks) << "stack activated:" << stackId;
 }
 
 QVariantMap FluctusApplet::smartLauncherState(const QString &appId, const QUrl &launcherUrl) const {
