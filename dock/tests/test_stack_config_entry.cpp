@@ -154,6 +154,25 @@ private Q_SLOTS:
         QCOMPARE(again.group.group(QStringLiteral("General")).readEntry("stacks", QString()), kStacksJson);
     }
 
+    void failedSaveLeavesTheOldValueInMemory() {
+        seedFile(QStringLiteral("[]"), QStringLiteral("applications:a.desktop"));
+        AppletConfig applet = openApplet(m_path);
+        QVERIFY(applet.loader);
+        const QString before = readConfigEntry(applet.loader.get(), QStringLiteral("stacks")).toString();
+        // No write access to the config directory: saving fails.
+        const QString dir = QFileInfo(m_path).absolutePath();
+        const auto original = QFile::permissions(dir);
+        QVERIFY(QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        QFile::setPermissions(m_path, QFileDevice::ReadOwner);
+        const bool written = writeConfigEntry(applet.loader.get(), QStringLiteral("stacks"), kStacksJson);
+        QFile::setPermissions(dir, original);
+        QFile::setPermissions(m_path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        if (written) {
+            QSKIP("this environment lets a read-only config be written (running as root?)");
+        }
+        QCOMPARE(readConfigEntry(applet.loader.get(), QStringLiteral("stacks")).toString(), before);
+    }
+
     void missingSchemeOrEntryIsHandled() {
         QVERIFY(!readConfigEntry(nullptr, QStringLiteral("stacks")).isValid());
         QVERIFY(!writeConfigEntry(nullptr, QStringLiteral("stacks"), QStringLiteral("x")));

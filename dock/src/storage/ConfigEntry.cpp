@@ -17,8 +17,15 @@ bool writeConfigEntry(KCoreConfigSkeleton *scheme, const QString &name, const QV
     if (!item) {
         return false;
     }
+    const QVariant previous = item->property();
     item->setProperty(value);
-    return scheme->save();
+    if (scheme->save()) {
+        return true;
+    }
+    // The in-memory value must not keep what could not be written: a later save would read it
+    // back as if it had been stored.
+    item->setProperty(previous);
+    return false;
 }
 
 } // namespace fluctus::storage
