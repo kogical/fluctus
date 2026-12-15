@@ -136,6 +136,17 @@ Item {
         return icons;
     }
 
+    // Name and app count for the stack's hover tooltip.
+    readonly property var stackTooltipInfo: {
+        void(Plasmoid.stacksRevision);
+        return stackKnown ? Plasmoid.stackInfo(stackId) : null;
+    }
+    readonly property string stackTooltipTitle: stackTooltipInfo && stackTooltipInfo.name ? stackTooltipInfo.name : ""
+    readonly property string stackTooltipSubtitle: {
+        const count = stackTooltipInfo && stackTooltipInfo.apps ? stackTooltipInfo.apps.length : 0;
+        return i18np("%1 app", "%1 apps", count);
+    }
+
     // SmartLauncher live badge / progress state from C++ singleton
     readonly property var smartState: {
         void(smartLauncherRevision);
@@ -232,6 +243,18 @@ Item {
             icons: delegateRoot.stackPreviewIcons
             active: mouseArea.containsMouse
             dropActive: delegateRoot.stackDropActive
+        }
+
+        // Hover-only name tooltip of a stack. A plain ToolTipArea: no mouse buttons, no click or
+        // activation path, and not the app tooltip (TaskToolTipDialog skips stacks). Silent while
+        // a drag is in progress or a droppable drag hovers the tile.
+        PlasmaCore.ToolTipArea {
+            anchors.fill: parent
+            active: delegateRoot.stackKnown && delegateRoot.showTooltips && !mouseArea.isDragging
+                && !delegateRoot.stackDropActive
+            interactive: false
+            mainText: delegateRoot.stackTooltipTitle
+            subText: delegateRoot.stackTooltipSubtitle
         }
     }
 
