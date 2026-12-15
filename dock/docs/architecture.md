@@ -167,7 +167,8 @@ A stack is a named, ordered group of apps shown as one tile among the pins.
   `fluctus-stack-test1.desktop` and files with a different id are not stacks.
 - **Copied panels**: a pin copied from a machine with another home names an anchor that does
   not exist here. At startup (`initStacks()`, from `init()`, before TasksModel reads the list)
-  `StackAnchors::rewriteLaunchers` points such entries at the local anchor path: in place, so the
+  `StackAnchors::rewriteLaunchers` points such entries at the local anchor path (only when that
+  anchor exists, which `initStacks()` guarantees for the stacks this dock owns): in place, so the
   pin order is kept; the `[activity]\n` prefix and any query string stay; an entry that would
   duplicate an existing pin is dropped. It is idempotent and the list is written back only when
   it changed, so it cannot loop; it is never wired to a QML binding.
