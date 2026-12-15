@@ -135,6 +135,8 @@ if(ECM_FOUND)
     # Stack persistence (JSON store) and anchor files. Kept out of the applet target so tests
     # can link it without Plasma.
     add_library(fluctus_stacks_io STATIC
+        src/storage/ConfigEntry.hpp
+        src/storage/ConfigEntry.cpp
         src/storage/JsonStackStore.hpp
         src/storage/JsonStackStore.cpp
         src/storage/StackAnchors.hpp

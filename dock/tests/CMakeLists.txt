@@ -87,6 +87,21 @@ if(TARGET fluctus_stacks_io)
     )
     list(APPEND FLUCTUS_DOCK_TESTS StackStoreTests)
 
+    add_executable(test_stack_config_entry
+        test_stack_config_entry.cpp
+    )
+    target_link_libraries(test_stack_config_entry PRIVATE
+        fluctus_stacks_io
+        fluctus_warnings
+        KF6::ConfigGui
+        Qt6::Test
+    )
+    add_test(NAME StackConfigEntryTests COMMAND test_stack_config_entry)
+    set_tests_properties(StackConfigEntryTests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    list(APPEND FLUCTUS_DOCK_TESTS StackConfigEntryTests)
+
     add_executable(test_stack_anchors
         test_stack_anchors.cpp
     )

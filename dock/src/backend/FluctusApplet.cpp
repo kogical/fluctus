@@ -8,6 +8,7 @@
 #include "quick/StackAppsModel.hpp"
 #include "quick/StackListModel.hpp"
 #include "storage/AnchorHealQueue.hpp"
+#include "storage/ConfigEntry.hpp"
 #include "storage/JsonStackStore.hpp"
 #include "storage/StackAnchorWatcher.hpp"
 
@@ -698,32 +699,33 @@ bool FluctusApplet::persistStacks() {
 }
 
 QString FluctusApplet::readConfigString(const QString &key) const {
-    KConfigLoader *scheme = configScheme();
-    KConfigSkeletonItem *item = scheme ? scheme->findItem(QStringLiteral("General"), key) : nullptr;
-    return item ? item->property().toString() : QString();
+    return fluctus::storage::readConfigEntry(configScheme(), key).toString();
 }
 
 QStringList FluctusApplet::readConfigStringList(const QString &key) const {
-    KConfigLoader *scheme = configScheme();
-    KConfigSkeletonItem *item = scheme ? scheme->findItem(QStringLiteral("General"), key) : nullptr;
-    return item ? item->property().toStringList() : QStringList();
+    return fluctus::storage::readConfigEntry(configScheme(), key).toStringList();
 }
 
 bool FluctusApplet::writeConfigValue(const QString &key, const QVariant &value) {
     // Through the config scheme, not the property map: saving the scheme also updates
     // `Plasmoid.configuration`, which QML reads, while a C++ insert into the map would not
-    // reach the file.
-    KConfigLoader *scheme = configScheme();
-    KConfigSkeletonItem *item = scheme ? scheme->findItem(QStringLiteral("General"), key) : nullptr;
-    if (!item) {
-        return false;
-    }
-    item->setProperty(value);
-    return scheme->save();
+    // reach the file. Entries are found by name: this scheme's items live under the applet's
+    // full group path, so a (group, key) lookup finds nothing.
+    return fluctus::storage::writeConfigEntry(configScheme(), key, value);
 }
 
 void FluctusApplet::initStacks() {
     m_stackModel->setStacks(m_stackStore->load());
+    const QVariant rawStacks = fluctus::storage::readConfigEntry(configScheme(), QStringLiteral("stacks"));
+    // Permanent: makes "the applet loaded nothing" visible without a debugger.
+    qCInfo(lcFluctusStacks) << "stacks loaded:" << m_stackModel->rowCount()
+                            << "| config scheme" << (configScheme() ? "present" : "MISSING")
+                            << "| 'stacks' entry" << (rawStacks.isValid() ? "present" : "MISSING")
+                            << "| raw length" << rawStacks.toString().size();
+    if (rawStacks.toString().trimmed().size() > 0 && m_stackModel->rowCount() == 0) {
+        qCWarning(lcFluctusStacks) << "the 'stacks' config value is not empty but no stack could be read from it;"
+                                   << "it is left untouched";
+    }
     m_stackAnchors.healAll(m_stackModel->stacks());
 
     // A pin copied from another machine or home directory names an anchor path that does not
