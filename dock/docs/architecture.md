@@ -151,9 +151,8 @@ A stack is a named, ordered group of apps shown as one tile among the pins.
   - The store is built from a read and a write function, so it runs without Plasma. The applet
     reads and writes through `configScheme()` (not by inserting into the property map), which
     keeps `Plasmoid.configuration` in step with the file.
-  - The settings page (stack create/rename/delete, apps edit) uses the same path: mutate
-    `m_stackModel`, then `persistStacks()` (or `remove()` for a delete), through applet
-    invokables; no further storage change is needed.
+  - The settings page uses the same model and store through `quick/StackEditor` (see
+    **Settings page** below).
 - **Anchors**: each stack is pinned through a `fluctus-stack-<uuid>.desktop` file in
   `~/.local/share/fluctus-dock/stacks/` (`GenericDataLocation`, outside the application dirs,
   `Exec=true`, `NoDisplay=true`, `X-Fluctus-Stack-Id=<uuid>`). TasksModel treats it as an
@@ -208,6 +207,26 @@ A stack is a named, ordered group of apps shown as one tile among the pins.
   dragged over a stack tile lights it instead of sliding it aside, and releasing adds the app while
   the pin stays pinned where it is; a stack never nests into a stack. Pin-drops onto non-stack
   slots are unchanged.
+- **Settings page** (`ConfigStacks.qml`, category "Stacks"): create, rename, icon, delete, add,
+  remove and reorder apps. Edits are **live, not staged**: stacks are C++-owned and also change
+  while the dialog is open (a drag onto a tile), so Apply/Cancel would either lose one side or
+  overwrite the other. The page has no `cfg_` properties and keeps no copy of the data; it views
+  the applet's `stackListModel` and calls `stackEditor` (`quick/StackEditor`, free of Plasma and
+  KDE so a desktop widget can reuse it). Every call addresses a stack by id and an app by storage
+  id (never by row), changes the live model, then saves the whole current model, so it cannot
+  write stale data; a failed save undoes the change and sets `lastError`.
+  - **Delete** calls `StackStore::remove(id)` first (on failure nothing changes), then drops the
+    stack from the model and asks `main.qml` to unpin it. The anchor file stays on disk (a
+    regenerable cache shared by docks). No app is ever uninstalled or touched.
+  - **Pinning**: `StackEditor` only emits `pinRequested`/`unpinRequested`. The applet writes the
+    anchor and emits `stackPinRequested(url)`/`stackUnpinRequested(id)`; `main.qml` calls
+    `tasksModel.requestAddLauncher` (end of the pins) or removes every launcher whose
+    `stackIdForLauncher` matches. TasksModel stays the only writer of `launchers`.
+  - **App picker**: `quick/AppPickerModel` (injected source, name-sorted, case-insensitive search
+    over name, generic name, keywords and id, apps already in the stack marked `alreadyAdded`)
+    fed by `backend/AppCatalog` (`KApplicationTrader`, public API, so per-user and web apps in
+    `~/.local/share/applications` are listed). `AppPicker.qml` and `StackEditorPane.qml` have no
+    Fluctus imports.
 - **Tile**: `StackTile.qml` is a plain child of the delegate (own continuous-corner square, 2x2
   pixel-exact cells). Breathing, bounce and shake animate the tile only and are skipped when
   animations are off.
