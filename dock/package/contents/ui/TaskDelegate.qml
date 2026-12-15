@@ -97,6 +97,9 @@ Item {
         return Plasmoid.stackIdForLauncher(delegateRoot.launcherUrl);
     }
     readonly property bool isStack: stackId.length > 0
+    // A stack anchor whose id is not in THIS dock's config (e.g. a pin copied from another dock)
+    // stays a pin, swallows clicks and drops, but opens nothing and shows no stack contents.
+    readonly property bool stackKnown: isStack && Plasmoid.ownsStack(stackId)
     // The tile replaces the anchor's own icon once the stack has apps to show.
     readonly property bool showStackTile: isStack && stackPreviewIcons.length > 0
     // Drag feedback on the tile (set by the dock while a droppable drag hovers over it).

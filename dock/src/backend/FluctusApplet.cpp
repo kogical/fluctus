@@ -561,6 +561,10 @@ QString FluctusApplet::stackIdForLauncher(const QUrl &launcherUrl) const {
     return result.stackId;
 }
 
+bool FluctusApplet::ownsStack(const QString &stackId) const {
+    return m_stackModel->indexOfStack(stackId) >= 0;
+}
+
 QVariantMap FluctusApplet::stackInfo(const QString &stackId) const {
     const auto stack = m_stackModel->stackById(stackId);
     if (!stack) {

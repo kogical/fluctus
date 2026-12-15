@@ -172,6 +172,9 @@ public:
     /// call from a QML binding: it never writes. A well-formed anchor whose file is missing
     /// only queues a deferred, deduplicated heal (see AnchorHealQueue).
     Q_INVOKABLE QString stackIdForLauncher(const QUrl &launcherUrl) const;
+    /// True when THIS dock's config holds the stack. A pin whose anchor carries another id (e.g.
+    /// copied from another dock) is an inert tile: it is never healed, adopted or opened.
+    Q_INVOKABLE bool ownsStack(const QString &stackId) const;
     /// `{name, icon, apps}` for a stack id (apps are storage ids); empty map when unknown.
     Q_INVOKABLE QVariantMap stackInfo(const QString &stackId) const;
     /// Icon name for an app storage id. An id that does not resolve gets a generic placeholder
