@@ -4,6 +4,8 @@
 #include "backend/SmartLauncherBackend.hpp"
 #include "backend/TaskBackend.hpp"
 #include "core/BouncePhysics.hpp"
+#include "backend/StackAppResolver.hpp"
+#include "quick/StackAppsModel.hpp"
 #include "quick/StackListModel.hpp"
 #include "storage/AnchorHealQueue.hpp"
 #include "storage/KConfigStackStore.hpp"
@@ -139,6 +141,11 @@ FluctusApplet::FluctusApplet(
 
     // Service database changes (e.g. first-run build of the cache) re-run stack tile lookups.
     connect(KSycoca::self(), &KSycoca::databaseChanged, this, [this] {
+        for (const auto &model : std::as_const(m_stackAppsModels)) {
+            if (model) {
+                model->refresh();
+            }
+        }
         ++m_appServicesRevision;
         Q_EMIT appServicesChanged();
     });
@@ -564,6 +571,17 @@ QVariantMap FluctusApplet::stackInfo(const QString &stackId) const {
         {QStringLiteral("icon"), QString::fromStdString(stack->iconName())},
         {QStringLiteral("apps"), apps},
     };
+}
+
+QObject *FluctusApplet::stackAppsModel(const QString &stackId) {
+    if (m_stackModel->indexOfStack(stackId) < 0) {
+        return nullptr;
+    }
+    QPointer<fluctus::quick::StackAppsModel> &slot = m_stackAppsModels[stackId];
+    if (!slot) {
+        slot = new fluctus::quick::StackAppsModel(m_stackModel, stackId, &StackAppResolver::resolve, this);
+    }
+    return slot;
 }
 
 bool FluctusApplet::persistStacks() {
