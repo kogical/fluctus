@@ -16,15 +16,13 @@ QQC2.Button {
 
     icon.name: iconName.length > 0 ? iconName : "view-app-grid"
     text: i18n("Choose icon…")
-    onClicked: {
-        // Forget the last choice, or picking the same icon again would not signal a change.
-        iconDialog.iconName = "";
-        iconDialog.open();
-    }
+    onClicked: iconDialog.open()
 
     KIconThemes.IconDialog {
         id: iconDialog
-        onIconNameChanged: {
+        // `iconName` is read-only and only changes when another icon is chosen, so use the
+        // dialog's own `accepted`: it also fires when the same icon is chosen again.
+        onAccepted: {
             if (iconDialog.iconName.length > 0) {
                 button.iconPicked(iconDialog.iconName);
             }

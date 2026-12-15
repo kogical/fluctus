@@ -44,21 +44,19 @@ ColumnLayout {
             delegate: QQC2.ItemDelegate {
                 id: row
 
-                required property string display
-                required property var decoration
-                required property string storageId
-                required property string subtitle
-                required property bool alreadyAdded
+                // `display` and `icon` belong to AbstractButton (FINAL), so the roles are read
+                // through `model` instead of being declared as properties.
+                required property var model
 
                 width: ListView.view.width
-                enabled: !alreadyAdded
-                onClicked: picker.appChosen(storageId)
+                enabled: !model.alreadyAdded
+                onClicked: picker.appChosen(model.storageId)
 
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
 
                     Kirigami.Icon {
-                        source: row.decoration
+                        source: row.model.decoration
                         fallback: "application-x-executable"
                         Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                         Layout.preferredHeight: Kirigami.Units.iconSizes.medium
@@ -68,14 +66,14 @@ ColumnLayout {
                         spacing: 0
                         QQC2.Label {
                             Layout.fillWidth: true
-                            text: row.display
+                            text: row.model.display
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
                             visible: text.length > 0
-                            text: row.subtitle
+                            text: row.model.subtitle
                             elide: Text.ElideRight
                             font: Kirigami.Theme.smallFont
                             opacity: 0.7
@@ -83,7 +81,7 @@ ColumnLayout {
                         }
                     }
                     Kirigami.Icon {
-                        visible: row.alreadyAdded
+                        visible: row.model.alreadyAdded
                         source: "checkmark"
                         Layout.preferredWidth: Kirigami.Units.iconSizes.small
                         Layout.preferredHeight: Kirigami.Units.iconSizes.small
