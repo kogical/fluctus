@@ -139,6 +139,31 @@ FluctusApplet::FluctusApplet(
     });
     connect(m_stackEditor, &fluctus::quick::StackEditor::unpinRequested, this, &FluctusApplet::stackUnpinRequested);
 
+    // The anchor carries the stack's name and icon (what the dock shows for an empty stack), so
+    // a rename or icon change must reach the file. writeAnchor skips identical content.
+    connect(m_stackModel, &QAbstractItemModel::dataChanged, this,
+        [this](const QModelIndex &first, const QModelIndex &last, const QList<int> &roles) {
+            using Model = fluctus::quick::StackListModel;
+            if (!roles.isEmpty() && !roles.contains(Qt::DisplayRole) && !roles.contains(Model::StackIconRole)) {
+                return;
+            }
+            for (int row = first.row(); row <= last.row(); ++row) {
+                if (const auto stack = m_stackModel->stackById(m_stackModel->stackIdAt(row))) {
+                    m_stackAnchors.writeAnchor(*stack);
+                }
+            }
+        });
+    // QML bindings that call `stackInfo()`/`ownsStack()` re-run on this.
+    const auto bumpStacksRevision = [this] {
+        ++m_stacksRevision;
+        Q_EMIT stacksChanged();
+    };
+    connect(m_stackModel, &QAbstractItemModel::dataChanged, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::rowsInserted, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::rowsRemoved, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::rowsMoved, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::modelReset, this, bumpStacksRevision);
+
     m_healQueue = new fluctus::storage::AnchorHealQueue(
         [this](const QString &stackId) {
             const auto stack = m_stackModel->stackById(stackId);

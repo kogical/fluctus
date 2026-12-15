@@ -92,6 +92,9 @@ class FluctusApplet final : public Plasma::Applet {
     Q_PROPERTY(int appServicesRevision READ appServicesRevision NOTIFY appServicesChanged)
     /// What the Stacks settings page edits: `stackListModel` is the live list of this dock's
     /// stacks, `stackEditor` applies create/rename/delete/apps changes and saves them at once.
+    /// Bumped on every change to this dock's stacks (name, icon, apps, add, remove); stack tiles
+    /// depend on it because `stackInfo()` and `ownsStack()` are plain invokables.
+    Q_PROPERTY(int stacksRevision READ stacksRevision NOTIFY stacksChanged)
     Q_PROPERTY(QObject *stackEditor READ stackEditor CONSTANT)
     Q_PROPERTY(QObject *stackListModel READ stackListModel CONSTANT)
 
@@ -230,6 +233,7 @@ public:
     /// QML console.log is muted on Fedora, so clicks go through here.
     Q_INVOKABLE void logStackClick(const QString &stackId) const;
     [[nodiscard]] int appServicesRevision() const noexcept { return m_appServicesRevision; }
+    [[nodiscard]] int stacksRevision() const noexcept { return m_stacksRevision; }
     Q_INVOKABLE bool canLaunchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool launchOnDiscreteGpu(const QUrl &launcherUrl) const;
     Q_INVOKABLE bool canConfigureApplet() const;
@@ -254,6 +258,7 @@ Q_SIGNALS:
     void hasDualGpuChanged();
     /// A missing stack anchor was rewritten at runtime.
     void stackAnchorHealed(const QString &stackId);
+    void stacksChanged();
     /// The settings page created a stack: `main.qml` pins this anchor through TasksModel (the
     /// only writer of the launcher list).
     void stackPinRequested(const QUrl &anchorUrl);
@@ -336,6 +341,7 @@ private:
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
     fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};
     int m_appServicesRevision{0};
+    int m_stacksRevision{0};
 };
 
 } // namespace fluctus::backend
