@@ -699,6 +699,12 @@ QString FluctusApplet::readConfigString(const QString &key) const {
     return item ? item->property().toString() : QString();
 }
 
+QStringList FluctusApplet::readConfigStringList(const QString &key) const {
+    KConfigLoader *scheme = configScheme();
+    KConfigSkeletonItem *item = scheme ? scheme->findItem(QStringLiteral("General"), key) : nullptr;
+    return item ? item->property().toStringList() : QStringList();
+}
+
 bool FluctusApplet::writeConfigValue(const QString &key, const QVariant &value) {
     // Through the config scheme, not the property map: saving the scheme also updates
     // `Plasmoid.configuration`, which QML reads, while a C++ insert into the map would not
@@ -715,6 +721,20 @@ bool FluctusApplet::writeConfigValue(const QString &key, const QVariant &value) 
 void FluctusApplet::initStacks() {
     m_stackModel->setStacks(m_stackStore->load());
     m_stackAnchors.healAll(m_stackModel->stacks());
+
+    // A pin copied from another machine or home directory names an anchor path that does not
+    // exist here. Point it at the local anchor, in place (the pin order is untouched), once,
+    // before TasksModel reads the list. The rewrite is idempotent and the result is written
+    // only when it differs, so a settled list is never written again: no write loop.
+    const QStringList launchers = readConfigStringList(QStringLiteral("launchers"));
+    const QStringList fixed = m_stackAnchors.rewriteLaunchers(launchers);
+    if (fixed != launchers) {
+        qCInfo(lcFluctusStacks) << "pointed foreign stack anchors at the local anchor directory;"
+                                << launchers.size() << "->" << fixed.size() << "launchers";
+        if (!writeConfigValue(QStringLiteral("launchers"), fixed)) {
+            qCWarning(lcFluctusStacks) << "could not save the rewritten launcher list";
+        }
+    }
 }
 
 QString FluctusApplet::stackAppIcon(const QString &storageId) const {

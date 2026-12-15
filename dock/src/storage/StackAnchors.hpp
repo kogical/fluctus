@@ -6,6 +6,7 @@
 #include "core/Stack.hpp"
 
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <vector>
@@ -63,10 +64,25 @@ public:
     int healAll(const std::vector<core::Stack> &stacks) const;
 
     /// PURE lookup: classifies a launcher URL and never writes anything (it is called from QML
-    /// bindings). `Present` additionally requires the file's `X-Fluctus-Stack-Id` to match the
-    /// id in the file name.
+    /// bindings). A stack anchor is recognised by its file name (`fluctus-stack-<uuid>.desktop`)
+    /// in ANY directory, not by where it lives: a panel copied from another machine keeps its
+    /// pins. `Present` additionally requires the file's `X-Fluctus-Stack-Id` to match the id in
+    /// the file name; a file with a different id is `NotStack`; a file that does not exist is
+    /// `Missing`.
     [[nodiscard]] Result classify(const QUrl &launcherUrl) const;
     [[nodiscard]] QString stackIdForUrl(const QUrl &launcherUrl) const;
+
+    /// Points one launcher-list entry at this machine's anchor file when it names a stack anchor
+    /// (by file name) anywhere else. Entries are returned unchanged, byte for byte, when they are
+    /// not stack anchors, already point here, or name an existing file that is not that stack's
+    /// anchor. Keeps the `[activity,...]\n` prefix and any query string of the entry. Accepts
+    /// `file:` URLs and plain absolute paths. Pure and idempotent.
+    [[nodiscard]] QString rewriteLauncher(const QString &entry) const;
+    /// `rewriteLauncher` over a whole list. Entries are replaced in place (so the pin order is
+    /// kept); a rewritten entry that equals one already in the list is dropped instead of
+    /// creating a duplicate. Idempotent: running it on its own result changes nothing, so
+    /// writing the result back cannot loop.
+    [[nodiscard]] QStringList rewriteLaunchers(const QStringList &entries) const;
 
 private:
     QString m_dir;

@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 
 namespace fluctus::storage {
@@ -109,31 +110,117 @@ int StackAnchors::healAll(const std::vector<core::Stack> &stacks) const {
     return written;
 }
 
+namespace {
+/// The stack id carried by an anchor file name, or "" when the name is not
+/// `fluctus-stack-<uuid>.desktop`.
+QString idFromFileName(const QString &name) {
+    if (!name.startsWith(kPrefix) || !name.endsWith(kSuffix)) {
+        return {};
+    }
+    const QString id = name.mid(kPrefix.size(), name.size() - kPrefix.size() - kSuffix.size());
+    return StackAnchors::isValidStackId(id) ? id : QString();
+}
+
+bool headerIdMatches(const QString &path, const QString &id) {
+    const KConfig file(path, KConfig::SimpleConfig);
+    return file.group(QStringLiteral("Desktop Entry")).readEntry(kIdKey, QString()) == id;
+}
+} // namespace
+
 StackAnchors::Result StackAnchors::classify(const QUrl &launcherUrl) const {
     if (!launcherUrl.isLocalFile()) {
         return {};
     }
     const QString path = QDir::cleanPath(launcherUrl.toLocalFile());
-    const QFileInfo info(path);
-    if (info.absolutePath() != m_dir) {
+    const QString id = idFromFileName(QFileInfo(path).fileName());
+    if (id.isEmpty()) {
         return {};
     }
-    const QString name = info.fileName();
-    if (!name.startsWith(kPrefix) || !name.endsWith(kSuffix)) {
-        return {};
-    }
-    const QString id = name.mid(kPrefix.size(), name.size() - kPrefix.size() - kSuffix.size());
-    if (!isValidStackId(id)) {
-        return {};
-    }
-    if (!info.exists()) {
+    if (!QFileInfo::exists(path)) {
         return {Lookup::Missing, id};
     }
-    const KConfig file(path, KConfig::SimpleConfig);
-    if (file.group(QStringLiteral("Desktop Entry")).readEntry(kIdKey, QString()) != id) {
+    if (!headerIdMatches(path, id)) {
         return {};
     }
     return {Lookup::Present, id};
+}
+
+QString StackAnchors::rewriteLauncher(const QString &entry) const {
+    // TasksModel stores activity-scoped launchers as "[activity,...]\n<url>".
+    qsizetype split = 0;
+    if (entry.startsWith(QLatin1Char('['))) {
+        const qsizetype newline = entry.indexOf(QLatin1Char('\n'));
+        if (newline > 0) {
+            split = newline + 1;
+        }
+    }
+    const QString prefix = entry.left(split);
+    const QString target = entry.mid(split);
+
+    QUrl url;
+    QString path;
+    const bool isUrl = target.startsWith(QLatin1String("file:"), Qt::CaseInsensitive);
+    if (isUrl) {
+        url = QUrl(target, QUrl::TolerantMode);
+        if (!url.isValid() || !url.isLocalFile()) {
+            return entry;
+        }
+        path = url.toLocalFile();
+    } else if (target.startsWith(QLatin1Char('/'))) {
+        path = target;
+    } else {
+        return entry; // applications:, preferred://, https:, ...
+    }
+
+    path = QDir::cleanPath(path);
+    const QString id = idFromFileName(QFileInfo(path).fileName());
+    if (id.isEmpty()) {
+        return entry;
+    }
+    const QString local = anchorPath(id);
+    if (path == local) {
+        return entry; // already here: keep the stored spelling
+    }
+    if (QFileInfo::exists(path) && !headerIdMatches(path, id)) {
+        return entry; // somebody else's file that merely has our name
+    }
+
+    if (!isUrl) {
+        return prefix + local;
+    }
+    QUrl fixed = QUrl::fromLocalFile(local);
+    if (url.hasQuery()) {
+        fixed.setQuery(url.query(QUrl::FullyEncoded), QUrl::TolerantMode);
+    }
+    return prefix + fixed.toString(QUrl::FullyEncoded);
+}
+
+QStringList StackAnchors::rewriteLaunchers(const QStringList &entries) const {
+    QStringList rewritten;
+    rewritten.reserve(entries.size());
+    QSet<QString> untouched;
+    for (const QString &entry : entries) {
+        rewritten.append(rewriteLauncher(entry));
+        if (rewritten.last() == entry) {
+            untouched.insert(entry);
+        }
+    }
+
+    QStringList out;
+    out.reserve(entries.size());
+    QSet<QString> emitted;
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        const QString &next = rewritten.at(i);
+        if (next != entries.at(i)) {
+            // A rewritten pin must not duplicate one that is already in the list.
+            if (untouched.contains(next) || emitted.contains(next)) {
+                continue;
+            }
+            emitted.insert(next);
+        }
+        out.append(next);
+    }
+    return out;
 }
 
 QString StackAnchors::stackIdForUrl(const QUrl &launcherUrl) const {

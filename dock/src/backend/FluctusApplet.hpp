@@ -279,6 +279,7 @@ private:
     void initStacks();
     /// Raw access to a string entry of the applet's config scheme (group General).
     [[nodiscard]] QString readConfigString(const QString &key) const;
+    [[nodiscard]] QStringList readConfigStringList(const QString &key) const;
     bool writeConfigValue(const QString &key, const QVariant &value);
     /// Shared by `stackDropVerdict` and `addAppsToStack`.
     [[nodiscard]] fluctus::quick::StackDropDecision decideStackDrop(
