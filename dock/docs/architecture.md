@@ -112,7 +112,8 @@ dock/
 │   │   ├── DampedSpring.hpp
 │   │   ├── BouncePhysics.hpp
 │   │   └── DockPhysicsEngine.{hpp,cpp}
-│   ├── quick/                       # DockLayoutItem, DockAnimationDriver, BlurRegionController, DockIconItem
+│   ├── quick/                       # DockLayoutItem, DockAnimationDriver, BlurRegionController, DockIconItem,
+│   │                                #   StackListModel, StackAppsModel, StackDropPolicy
 │   ├── storage/                     # Stack persistence + anchors (fluctus_stacks_io: Qt Core + KF6 Config)
 │   └── backend/                     # FluctusApplet, TaskBackend, SmartLauncherBackend, ShortcutManager
 ├── tests/                           # QtTest / CTest suite (label: dock)
@@ -151,7 +152,34 @@ A stack is a named, ordered group of apps shown as one tile among the pins.
 - **Orphans**: unpinning a stack removes only the launcher. The `[Stack-<uuid>]` group and the
   anchor file stay, because no dock action may delete user data. Pinning the same anchor again
   restores the stack. There is no cleanup UI.
-- **Clicks**: a stack tile never calls `requestActivate`/launch; it only logs its id for now.
+- **Source of truth**: the applet owns one `quick/StackListModel`, loaded from the store at
+  construction. Every mutation (`removeAppFromStack`, `addAppsToStack`) goes through it and
+  then calls `persistStacks()`, which saves with the upsert-only store.
+- **Clicks and popup**: a stack tile never calls `requestActivate`/launch on its anchor. A click
+  (or its shortcut) toggles `StackPopup.qml`, a `PlasmaCore.Dialog` (Plasma theme background, or
+  the Liquid Glass backdrop when popup glass is on, like `GroupDialog`) around `StackGrid.qml`.
+  The grid is reusable (no Fluctus imports): it shows a `quick/StackAppsModel` (`display`,
+  `decoration`, `storageId`; names and icons resolved by `backend/StackAppResolver` through
+  KService, an unresolved id stays listed with the raw id and a placeholder icon) and emits
+  `launchRequested(row)` and `removeRequested(storageId)`. Esc or a click outside closes it.
+  Launching starts the app only; "Remove from stack" edits only that stack's `Apps` list. Neither
+  touches launchers, anchors or installed apps.
+- **Dropping apps in**: `quick/StackDropPolicy` (pure rules, KDE lookup injected) decides every
+  drop; the QML never uses `acceptProposedAction` on a stack. Accepted links: `applications:<id>`,
+  a bare desktop id, and `file://` paths inside an application folder (anything else, including a
+  `.desktop` outside the application folders, web links, folders and other files, is refused).
+  Ids are stored verbatim. Copy or Link is preferred; a Move-only source is accepted only when every
+  item is an app in a read-only system folder (`/usr/share/applications`,
+  `/usr/local/share/applications`, `/var/lib/flatpak`) and the drag carries nothing but the URL
+  list, so a source told "moved" can never delete a user file. A duplicate is the same normalised id
+  in the same stack; the same app may be in several stacks and still pinned. Hit-testing uses
+  `DockLayoutItem::restingSlotAt` (resting coordinates, immune to magnification). A dock pin
+  dragged over a stack tile lights it instead of sliding it aside, and releasing adds the app while
+  the pin stays pinned where it is; a stack never nests into a stack. Pin-drops onto non-stack
+  slots are unchanged.
+- **Tile**: `StackTile.qml` is a plain child of the delegate (own continuous-corner square, 2x2
+  pixel-exact cells). Breathing, bounce and shake animate the tile only and are skipped when
+  animations are off.
 
 ---
 
