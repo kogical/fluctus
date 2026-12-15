@@ -29,6 +29,7 @@ PlasmaExtras.Menu {
     property bool hasAudioStream: false
     property bool isAudioMuted: false
     property bool isLauncher: false
+    property bool isStack: false
     property bool isWindow: false
     property bool isGroupParent: false
     property bool isMinimized: false
@@ -277,22 +278,25 @@ PlasmaExtras.Menu {
             return { id: "taskActions", header: i18n("Actions"), items: items };
         }
 
-        items.push(createAction(
-            menu.isLauncher ? i18n("Launch") : i18n("Start New Instance"),
-            "window-new",
-            function() {
-                if (!menu.tasksModelRef || !menu.modelIndex) {
-                    return;
+        // A stack anchor is not launchable: no Launch / dedicated-GPU entries for it.
+        if (!menu.isStack) {
+            items.push(createAction(
+                menu.isLauncher ? i18n("Launch") : i18n("Start New Instance"),
+                "window-new",
+                function() {
+                    if (!menu.tasksModelRef || !menu.modelIndex) {
+                        return;
+                    }
+                    if (menu.isLauncher) {
+                        menu.tasksModelRef.requestActivate(menu.modelIndex);
+                    } else {
+                        menu.tasksModelRef.requestNewInstance(menu.modelIndex);
+                    }
                 }
-                if (menu.isLauncher) {
-                    menu.tasksModelRef.requestActivate(menu.modelIndex);
-                } else {
-                    menu.tasksModelRef.requestNewInstance(menu.modelIndex);
-                }
-            }
-        ));
+            ));
+        }
 
-        if (menu.canLaunchOnDiscreteGpu) {
+        if (menu.canLaunchOnDiscreteGpu && !menu.isStack) {
             const targetLauncher = menu.launcherUrl;
             items.push(createAction(i18n("Launch using Dedicated Graphics Card"), "speedometer", function() {
                 if (Plasmoid && typeof Plasmoid.launchOnDiscreteGpu === "function") {
@@ -540,6 +544,7 @@ PlasmaExtras.Menu {
         hasAudioStream = Boolean(delegateItem.hasAudioStream);
         isAudioMuted = Boolean(delegateItem.isAudioMuted);
         isLauncher = delegateItem.isLauncher;
+        isStack = Boolean(delegateItem.isStack);
         isWindow = delegateItem.isWindow;
         isGroupParent = delegateItem.isGroupParent;
         isMinimized = delegateItem.isMinimized;
