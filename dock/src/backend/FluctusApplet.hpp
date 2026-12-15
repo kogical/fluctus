@@ -2,6 +2,7 @@
 
 #include <Plasma/Applet>
 #include <Plasma/Containment>
+#include <QHash>
 #include <QPointer>
 #include <KConfigWatcher>
 #include <QRect>
@@ -21,6 +22,7 @@ class QDBusServiceWatcher;
 
 namespace fluctus::quick {
 class StackListModel;
+class StackAppsModel;
 }
 
 namespace fluctus::storage {
@@ -169,6 +171,9 @@ public:
     Q_INVOKABLE QVariantMap stackInfo(const QString &stackId) const;
     /// Icon name for an app storage id. An id that does not resolve gets a generic placeholder
     /// icon (never an empty string), so a bad id stays visible; an empty id returns "".
+    /// List model (`display`, `decoration`, `storageId`) of one stack's apps for the popup grid.
+    /// One model per stack id, owned by the applet; null for an unknown stack.
+    Q_INVOKABLE QObject *stackAppsModel(const QString &stackId);
     Q_INVOKABLE QString stackAppIcon(const QString &storageId) const;
     /// Logged (info level, category `fluctus.dock.stacks`) when a stack tile is activated.
     /// QML console.log is muted on Fedora, so clicks go through here.
@@ -250,6 +255,7 @@ private:
     // Stacks: persisted in KConfig, pinned in the dock as anchor launchers.
     // The model is the single in-memory source of truth; `persistStacks()` writes it back.
     fluctus::quick::StackListModel *m_stackModel{nullptr};
+    QHash<QString, QPointer<fluctus::quick::StackAppsModel>> m_stackAppsModels;
     fluctus::storage::StackAnchors m_stackAnchors;
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
     fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};

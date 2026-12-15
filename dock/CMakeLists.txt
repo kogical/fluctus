@@ -36,6 +36,8 @@ set(FLUCTUS_QUICK_SOURCES
     src/quick/DockLayoutItem.cpp
     src/quick/StackListModel.hpp
     src/quick/StackListModel.cpp
+    src/quick/StackAppsModel.hpp
+    src/quick/StackAppsModel.cpp
 )
 
 set(FLUCTUS_PCH_HEADERS
@@ -157,6 +159,8 @@ if(ECM_FOUND)
             src/backend/ShortcutManager.cpp
             src/backend/SmartLauncherBackend.hpp
             src/backend/SmartLauncherBackend.cpp
+            src/backend/StackAppResolver.hpp
+            src/backend/StackAppResolver.cpp
             src/backend/TaskBackend.hpp
             src/backend/TaskBackend.cpp
             src/backend/FluctusApplet.hpp
