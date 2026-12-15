@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QString>
 
+#include <cstdint>
 #include <functional>
 
 namespace fluctus::quick {
@@ -40,7 +41,8 @@ class StackAppsModel : public QAbstractListModel {
     Q_PROPERTY(QString stackId READ stackId CONSTANT FINAL)
 
 public:
-    enum Role {
+    // Unscoped on purpose: Qt item-model roles are plain ints (Qt::UserRole + n) in roleNames()/data().
+    enum Role : std::uint16_t { // NOLINT(cppcoreguidelines-use-enum-class)
         StorageIdRole = Qt::UserRole + 1,
     };
 

@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <cstdint>
 #include <vector>
 
 namespace fluctus::storage {
@@ -27,7 +28,7 @@ namespace fluctus::storage {
 /// as `fluctus-stack-test1.desktop` are intentionally NOT recognised as stacks.
 class StackAnchors {
 public:
-    enum class Lookup {
+    enum class Lookup : std::uint8_t {
         NotStack, ///< not one of our anchors
         Present,  ///< a valid anchor file exists
         Missing,  ///< a well-formed anchor name whose file does not exist (heal candidate)
@@ -41,7 +42,7 @@ public:
     /// Default directory under `QStandardPaths::GenericDataLocation`.
     StackAnchors();
     /// Explicit directory (tests).
-    explicit StackAnchors(QString dir);
+    explicit StackAnchors(const QString &dir);
 
     [[nodiscard]] const QString &dir() const noexcept { return m_dir; }
     [[nodiscard]] static QString defaultDir();
@@ -57,11 +58,11 @@ public:
     /// Makes the anchor for `stack` exist with current content. Writes atomically (QSaveFile)
     /// and only when the content differs, so an up-to-date anchor is never touched. Returns
     /// false for an invalid id or when writing failed.
-    bool writeAnchor(const core::Stack &stack) const;
+    [[nodiscard]] bool writeAnchor(const core::Stack &stack) const;
 
     /// Recreates anchors that are missing. Existing files are left alone. Returns how many
     /// were written.
-    int healAll(const std::vector<core::Stack> &stacks) const;
+    [[nodiscard]] int healAll(const std::vector<core::Stack> &stacks) const;
 
     /// PURE lookup: classifies a launcher URL and never writes anything (it is called from QML
     /// bindings). A stack anchor is recognised by its file name (`fluctus-stack-<uuid>.desktop`)
