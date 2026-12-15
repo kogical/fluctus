@@ -99,7 +99,11 @@ Item {
     readonly property bool isStack: stackId.length > 0
     // A stack anchor whose id is not in THIS dock's config (e.g. a pin copied from another dock)
     // stays a pin, swallows clicks and drops, but opens nothing and shows no stack contents.
-    readonly property bool stackKnown: isStack && Plasmoid.ownsStack(stackId)
+    readonly property bool stackKnown: {
+        // ownsStack() is a plain invokable: re-run when this dock's stacks change.
+        void(Plasmoid.stacksRevision);
+        return isStack && Plasmoid.ownsStack(stackId);
+    }
     // The tile replaces the anchor's own icon once the stack has apps to show.
     readonly property bool showStackTile: isStack && stackPreviewIcons.length > 0
     // Drag feedback on the tile (set by the dock while a droppable drag hovers over it).
@@ -116,6 +120,7 @@ Item {
         }
         // Re-run when the service database changes (a lookup that failed early is retried).
         void(Plasmoid.appServicesRevision);
+        void(Plasmoid.stacksRevision); // and when the stack's apps change
         const info = Plasmoid.stackInfo(stackId);
         const apps = info && info.apps ? info.apps : [];
         const icons = [];

@@ -471,12 +471,15 @@ PlasmoidItem {
         }
     }
 
-    // Removes every pinned launcher (all activities) that is the anchor of this stack.
+    // Removes every pinned launcher that is the anchor of this stack, in every activity. It walks
+    // the stored launcher list, not the model rows: with "only this activity" on, pins of other
+    // activities are not rows.
     function unpinStackAnchors(stackId) {
         const anchors = [];
-        for (let row = 0; row < tasksModel.count; ++row) {
-            const url = tasksModel.data(tasksModel.makeModelIndex(row), TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon);
-            if (Plasmoid.stackIdForLauncher(url) === stackId) {
+        for (const entry of tasksModel.launcherList) {
+            // An entry may start with "[activity,...]\n".
+            const url = entry.indexOf("\n") >= 0 ? entry.substring(entry.lastIndexOf("\n") + 1) : entry;
+            if (Plasmoid.stackIdForLauncher(url) === stackId && anchors.indexOf(url) < 0) {
                 anchors.push(url);
             }
         }
