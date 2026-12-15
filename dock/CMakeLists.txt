@@ -90,6 +90,7 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/GroupDialog.qml
     package/contents/ui/StackGrid.qml
     package/contents/ui/StackPopup.qml
+    package/contents/ui/StackTile.qml
     package/contents/ui/PopupGlassArea.qml
     package/contents/ui/PopupGlassBackdrop.qml
     package/contents/ui/TaskGroupWindows.qml
