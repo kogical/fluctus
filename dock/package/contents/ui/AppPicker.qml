@@ -33,6 +33,8 @@ ColumnLayout {
     QQC2.ScrollView {
         Layout.fillWidth: true
         Layout.fillHeight: true
+        // A fixed height: otherwise the list grows to fit every app and the dialog scrolls the search field away.
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 20
         Layout.minimumHeight: Kirigami.Units.gridUnit * 14
 
         ListView {
