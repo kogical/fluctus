@@ -286,6 +286,23 @@ const QList<QByteArray> required{
         QCOMPARE(model.stacks().front().size(), std::size_t{0});
     }
 
+    void modelStackIdAtAndNameOf() {
+        StackListModel model;
+        const QString a = model.addStack(u"Dev"_s);
+        const QString b = model.addStack(u"Play"_s);
+        QCOMPARE(model.stackIdAt(0), a);
+        QCOMPARE(model.stackIdAt(1), b);
+        QCOMPARE(model.stackIdAt(2), QString());
+        QCOMPARE(model.stackIdAt(-1), QString());
+        QCOMPARE(model.stackNameOf(b), u"Play"_s);
+        QCOMPARE(model.stackNameOf(u"nope"_s), QString());
+        QVERIFY(model.renameStack(a, u"Work"_s));
+        QCOMPARE(model.stackNameOf(a), u"Work"_s);
+        QVERIFY(model.removeStack(a));
+        QCOMPARE(model.stackIdAt(0), b);
+        QCOMPARE(model.stackNameOf(a), QString());
+    }
+
     void modelSetStacksResetsAndSkipsRepeatedIds() {
         StackListModel model;
         QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
