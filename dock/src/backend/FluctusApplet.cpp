@@ -8,13 +8,14 @@
 #include "quick/StackAppsModel.hpp"
 #include "quick/StackListModel.hpp"
 #include "storage/AnchorHealQueue.hpp"
-#include "storage/KConfigStackStore.hpp"
+#include "storage/JsonStackStore.hpp"
 #include "storage/StackAnchorWatcher.hpp"
 
 #include "FluctusGlass/GlassProtocol.hpp"
 #include "FluctusGlass/GlassRequest.hpp"
 
 #include <KConfigGroup>
+#include <KConfigLoader>
 #include <KModifierKeyInfo>
 #include <KService>
 #include <KSharedConfig>
@@ -125,11 +126,15 @@ FluctusApplet::FluctusApplet(
         qInfo("fluctus dock: loaded plugin %s", pluginInfo.dli_fname);
     }
 
-    // Stacks. Load and heal here, in the constructor, so the anchors exist before any QML (and
-    // therefore TasksModel) reads the pinned launcher list: a missing anchor would show as "?".
+    // Stacks. The model and queues exist from construction; the stacks themselves are loaded
+    // in `init()` (`initStacks()`), because they live in this applet's config, whose scheme is
+    // only available from there. That still happens before any QML (and so TasksModel) reads
+    // the pinned launcher list, so a missing anchor is healed before it could show as "?".
     m_stackModel = new fluctus::quick::StackListModel(this);
-    m_stackModel->setStacks(fluctus::storage::KConfigStackStore().load());
-    m_stackAnchors.healAll(m_stackModel->stacks());
+    m_stackStore = std::make_unique<fluctus::storage::JsonStackStore>(
+        [this] { return readConfigString(QStringLiteral("stacks")); },
+        [this](const QString &json) { return writeConfigValue(QStringLiteral("stacks"), json); }
+    );
     m_healQueue = new fluctus::storage::AnchorHealQueue(
         [this](const QString &stackId) {
             const auto stack = m_stackModel->stackById(stackId);
@@ -194,6 +199,7 @@ FluctusApplet::~FluctusApplet() {
 
 void FluctusApplet::init() {
     Plasma::Applet::init();
+    initStacks();
     attachContainment();
 
     // Enabling/disabling desktop effects rewrites kwinrc [Plugins]; re-check the Glass effect.
@@ -684,7 +690,31 @@ QVariantMap FluctusApplet::addAppsToStack(
 }
 
 bool FluctusApplet::persistStacks() {
-    return fluctus::storage::KConfigStackStore().save(m_stackModel->stacks());
+    return m_stackStore && m_stackStore->save(m_stackModel->stacks());
+}
+
+QString FluctusApplet::readConfigString(const QString &key) const {
+    KConfigLoader *scheme = configScheme();
+    KConfigSkeletonItem *item = scheme ? scheme->findItem(QStringLiteral("General"), key) : nullptr;
+    return item ? item->property().toString() : QString();
+}
+
+bool FluctusApplet::writeConfigValue(const QString &key, const QVariant &value) {
+    // Through the config scheme, not the property map: saving the scheme also updates
+    // `Plasmoid.configuration`, which QML reads, while a C++ insert into the map would not
+    // reach the file.
+    KConfigLoader *scheme = configScheme();
+    KConfigSkeletonItem *item = scheme ? scheme->findItem(QStringLiteral("General"), key) : nullptr;
+    if (!item) {
+        return false;
+    }
+    item->setProperty(value);
+    return scheme->save();
+}
+
+void FluctusApplet::initStacks() {
+    m_stackModel->setStacks(m_stackStore->load());
+    m_stackAnchors.healAll(m_stackModel->stacks());
 }
 
 QString FluctusApplet::stackAppIcon(const QString &storageId) const {
