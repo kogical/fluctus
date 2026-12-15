@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "core/Stack.hpp"
+#include "quick/StackListModel.hpp"
 #include "storage/KConfigStackStore.hpp"
 
 #include <KConfig>
@@ -12,6 +13,7 @@
 #include <QtTest/QtTest>
 
 using fluctus::core::Stack;
+using fluctus::quick::StackListModel;
 using fluctus::storage::KConfigStackStore;
 
 class StackStoreTest : public QObject {
@@ -127,6 +129,53 @@ private Q_SLOTS:
         QCOMPARE(raw.group(QStringLiteral("Stack-aaaa")).readEntry("FutureKey", QString()),
                  QStringLiteral("keep"));
         QCOMPARE(store.load().front().name(), std::string("Renamed"));
+    }
+
+    void modelMutationsPersistThroughStore() {
+        KConfigStackStore store(m_path);
+        StackListModel model;
+        const QString id = model.addStack(QStringLiteral("Dev"), QStringLiteral("folder"));
+        QVERIFY(model.addApp(id, QStringLiteral("firefox.desktop")));
+        QVERIFY(model.addApp(id, QStringLiteral("org.kde.kate.desktop")));
+        QVERIFY(store.save(model.stacks()));
+
+        StackListModel reloaded;
+        reloaded.setStacks(store.load());
+        QCOMPARE(reloaded.appsOf(id),
+                 (QStringList{QStringLiteral("firefox.desktop"), QStringLiteral("org.kde.kate.desktop")}));
+
+        // Remove, save again, reload: the removal persists, the other app stays.
+        QVERIFY(reloaded.removeApp(id, QStringLiteral("Firefox")));
+        QVERIFY(store.save(reloaded.stacks()));
+        reloaded.setStacks(store.load());
+        QCOMPARE(reloaded.appsOf(id), (QStringList{QStringLiteral("org.kde.kate.desktop")}));
+
+        // Add after reload persists too, and a refused duplicate changes nothing.
+        QVERIFY(reloaded.addApp(id, QStringLiteral("org.kde.dolphin.desktop")));
+        QVERIFY(!reloaded.addApp(id, QStringLiteral("org.kde.dolphin")));
+        QVERIFY(store.save(reloaded.stacks()));
+        reloaded.setStacks(store.load());
+        QCOMPARE(reloaded.appsOf(id),
+                 (QStringList{QStringLiteral("org.kde.kate.desktop"), QStringLiteral("org.kde.dolphin.desktop")}));
+    }
+
+    void orphanSurvivesWhenModelDropsStack() {
+        KConfigStackStore store(m_path);
+        StackListModel model;
+        const QString keep = model.addStack(QStringLiteral("Keep"));
+        const QString gone = model.addStack(QStringLiteral("Gone"));
+        QVERIFY(model.addApp(gone, QStringLiteral("firefox.desktop")));
+        QVERIFY(store.save(model.stacks()));
+
+        // The model no longer lists "Gone" (unpinned): saving must not delete its entry.
+        QVERIFY(model.removeStack(gone));
+        QVERIFY(store.save(model.stacks()));
+
+        StackListModel reloaded;
+        reloaded.setStacks(store.load());
+        QCOMPARE(reloaded.rowCount(), 2);
+        QCOMPARE(reloaded.appsOf(gone), (QStringList{QStringLiteral("firefox.desktop")}));
+        QVERIFY(reloaded.indexOfStack(keep) >= 0);
     }
 
     void writesOnlyToTheGivenFile() {

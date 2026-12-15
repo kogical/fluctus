@@ -262,7 +262,6 @@ QList<QStringList> StackListModel::serialize() const {
 
 void StackListModel::deserialize(const QList<QStringList> &records) {
     std::vector<Stack> loaded;
-    std::unordered_set<std::string> seen;
     for (const QStringList &record : records) {
         std::vector<std::string> fields;
         fields.reserve(static_cast<std::size_t>(record.size()));
@@ -270,10 +269,28 @@ void StackListModel::deserialize(const QList<QStringList> &records) {
             fields.push_back(toStd(field));
         }
         Stack stack;
-        if (!Stack::deserialize(fields, stack) || seen.contains(stack.id())) {
+        if (Stack::deserialize(fields, stack)) {
+            loaded.push_back(std::move(stack));
+        }
+    }
+    setStacks(std::move(loaded));
+}
+
+std::optional<Stack> StackListModel::stackById(const QString &stackId) const {
+    const int row = indexOfStack(stackId);
+    if (row < 0) {
+        return std::nullopt;
+    }
+    return m_stacks[static_cast<std::size_t>(row)];
+}
+
+void StackListModel::setStacks(std::vector<Stack> stacks) {
+    std::vector<Stack> loaded;
+    std::unordered_set<std::string> seen;
+    for (Stack &stack : stacks) {
+        if (stack.id().empty() || !seen.insert(stack.id()).second) {
             continue;
         }
-        seen.insert(stack.id());
         loaded.push_back(std::move(stack));
     }
     const bool countDiffers = loaded.size() != m_stacks.size();

@@ -19,6 +19,10 @@ class KModifierKeyInfo;
 
 class QDBusServiceWatcher;
 
+namespace fluctus::quick {
+class StackListModel;
+}
+
 namespace fluctus::storage {
 class AnchorHealQueue;
 class StackAnchorWatcher;
@@ -225,6 +229,9 @@ private:
     qreal m_dockCrossExtent{0.0};
     void applyGlassState(int state, const QString &provider);
     void refreshStockBlurRedundant();
+    /// Saves every stack to the KConfig store (upsert only: unpinned stacks keep their entry).
+    /// Call after each mutation of `m_stackModel`. Returns false when the write failed.
+    bool persistStacks();
 
     int m_glassEffectState{0};
     QString m_glassProvider;
@@ -241,7 +248,8 @@ private:
     QStringList m_discreteGpuEnv;
 
     // Stacks: persisted in KConfig, pinned in the dock as anchor launchers.
-    std::vector<fluctus::core::Stack> m_stacks;
+    // The model is the single in-memory source of truth; `persistStacks()` writes it back.
+    fluctus::quick::StackListModel *m_stackModel{nullptr};
     fluctus::storage::StackAnchors m_stackAnchors;
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
     fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};

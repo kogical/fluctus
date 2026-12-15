@@ -9,6 +9,7 @@
 #include <QList>
 #include <QStringList>
 
+#include <optional>
 #include <vector>
 
 namespace fluctus::quick {
@@ -82,6 +83,14 @@ public:
 
     [[nodiscard]] int indexOfStack(const QString &stackId) const;
     [[nodiscard]] QStringList appsOf(const QString &stackId) const;
+
+    /// Snapshot of every stack, in row order (what a `StackStore` saves).
+    [[nodiscard]] std::vector<fluctus::core::Stack> stacks() const { return m_stacks; }
+    /// Copy of the stack with this id, or `std::nullopt` when unknown. A copy, never a pointer:
+    /// rows move and are erased under the caller.
+    [[nodiscard]] std::optional<fluctus::core::Stack> stackById(const QString &stackId) const;
+    /// Replaces the contents (model reset). Repeated stack ids keep the first entry.
+    void setStacks(std::vector<fluctus::core::Stack> stacks);
 
     /// One string list per stack (`[id, name, icon, app...]`), ready for KConfig.
     [[nodiscard]] QList<QStringList> serialize() const;
