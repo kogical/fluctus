@@ -108,6 +108,10 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/ConfigSize.qml
     package/contents/ui/ConfigSlider.qml
     package/contents/ui/ConfigHint.qml
+    package/contents/ui/ConfigStacks.qml
+    package/contents/ui/StackEditorPane.qml
+    package/contents/ui/StackIconButton.qml
+    package/contents/ui/AppPicker.qml
     package/contents/ui/GlassEffectNotice.qml
     package/contents/ui/DockBackground.qml
     package/contents/ui/DockPreview.qml
