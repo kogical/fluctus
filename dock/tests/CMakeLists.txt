@@ -27,4 +27,18 @@ add_test(NAME DockLayoutItemTests COMMAND test_dock_layout_item)
 set_tests_properties(DockLayoutItemTests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
-set_tests_properties(DockPhysicsTests DockLayoutItemTests PROPERTIES LABELS dock)
+add_executable(test_stacks
+    test_stacks.cpp
+)
+
+target_link_libraries(test_stacks PRIVATE
+    fluctus_quick
+    fluctus_warnings
+    Qt6::Test
+)
+
+add_test(NAME StacksTests COMMAND test_stacks)
+set_tests_properties(StacksTests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+set_tests_properties(DockPhysicsTests DockLayoutItemTests StacksTests PROPERTIES LABELS dock)
