@@ -712,6 +712,13 @@ void FluctusApplet::diagLog(const QString &message) const {
     qCInfo(lcFluctusStacks).noquote() << "[diag]" << message;
 }
 
+QVariant FluctusApplet::stackAppIconFor(const QString &storageId) const {
+    if (storageId.trimmed().isEmpty()) {
+        return {};
+    }
+    return QVariant::fromValue(StackAppResolver::resolve(storageId).themeIcon);
+}
+
 void FluctusApplet::logStackClick(const QString &stackId) const {
     qCInfo(lcFluctusStacks) << "stack activated:" << stackId;
 }
