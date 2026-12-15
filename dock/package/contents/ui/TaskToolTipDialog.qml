@@ -35,7 +35,10 @@ PlasmaCore.Dialog {
 
     readonly property bool popupHovered: Boolean(Plasmoid && Plasmoid.tooltipPopupHovered)
     readonly property bool useLiquidGlass: Boolean(rootRef && rootRef.popupLiquidGlassEnabled)
-    readonly property bool isInteractive: Boolean(ownerDelegate && (ownerDelegate.isWindow || ownerDelegate.isGroupParent || toolTipContent.hasMpris))
+    // A stack gets a name-only tip (name and app count, no previews, nothing clickable).
+    readonly property bool nameOnly: Boolean(ownerDelegate && ownerDelegate.isStack)
+    readonly property bool isInteractive: Boolean(ownerDelegate && !nameOnly
+        && (ownerDelegate.isWindow || ownerDelegate.isGroupParent || toolTipContent.hasMpris))
     readonly property bool ownerBusy: Boolean(ownerDelegate && (ownerDelegate.smartProgressVisible || ownerDelegate.isStartup))
     readonly property int effectiveMorphMs: (morphEnabled && durationFactor > 0 && morphDurationMs > 0)
         ? Math.max(1, Math.round(morphDurationMs * durationFactor))
@@ -155,7 +158,8 @@ PlasmaCore.Dialog {
     }
 
     function scheduleHoverOpen(delegateItem, immediate) {
-        if (!delegateItem || delegateItem.isGroupedTask || delegateItem.isStack) {
+        // A stack this dock doesn't own is inert and gets no tooltip.
+        if (!delegateItem || delegateItem.isGroupedTask || (delegateItem.isStack && !delegateItem.stackKnown)) {
             return;
         }
         if (visible && ownerDelegate === delegateItem) {
@@ -180,8 +184,9 @@ PlasmaCore.Dialog {
     }
 
     function openForDelegate(delegateItem) {
-        // No tooltip for a stack: its launcher-click area would activate the anchor.
-        if (!delegateItem || delegateItem.isGroupedTask || delegateItem.isStack) {
+        // A stack shows StackNameTip, never ToolTipDelegate (whose launcher area would activate
+        // the anchor); a stack this dock doesn't own gets none.
+        if (!delegateItem || delegateItem.isGroupedTask || (delegateItem.isStack && !delegateItem.stackKnown)) {
             return;
         }
         hoverOpenTimer.stop();
@@ -295,8 +300,8 @@ PlasmaCore.Dialog {
         readonly property int padTop: edge === 1 ? runway : 0
         readonly property int padBottom: edge === 0 ? runway : 0
 
-        readonly property real targetW: Math.max(1, Math.round(toolTipContent.implicitWidth))
-        readonly property real targetH: Math.max(1, Math.round(toolTipContent.implicitHeight))
+        readonly property real targetW: Math.max(1, Math.round(tipDialog.nameOnly ? stackNameTip.implicitWidth : toolTipContent.implicitWidth))
+        readonly property real targetH: Math.max(1, Math.round(tipDialog.nameOnly ? stackNameTip.implicitHeight : toolTipContent.implicitHeight))
 
         // Keep cardHost anchored at (padLeft, padTop) and size contentRoot directly to the
         // morphed card dimensions. Fluctus Glass reads exact card geometry from the surface's
@@ -397,8 +402,18 @@ PlasmaCore.Dialog {
                 anchors.fill: parent
                 clip: true
 
+                StackNameTip {
+                    id: stackNameTip
+                    anchors.centerIn: parent
+                    visible: tipDialog.nameOnly
+                    title: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipTitle : ""
+                    subtitle: tipDialog.ownerDelegate ? tipDialog.ownerDelegate.stackTooltipSubtitle : ""
+                }
+
                 ToolTipDelegate {
                     id: toolTipContent
+                    visible: !tipDialog.nameOnly
+                    enabled: !tipDialog.nameOnly
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 0
                     width: implicitWidth

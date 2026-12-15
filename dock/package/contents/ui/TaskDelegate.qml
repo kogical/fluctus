@@ -136,7 +136,7 @@ Item {
         return icons;
     }
 
-    // Name and app count for the stack's hover tooltip.
+    // Name and app count for the stack's hover tooltip (TaskToolTipDialog, name-only mode).
     readonly property var stackTooltipInfo: {
         void(Plasmoid.stacksRevision);
         return stackKnown ? Plasmoid.stackInfo(stackId) : null;
@@ -243,18 +243,6 @@ Item {
             icons: delegateRoot.stackPreviewIcons
             active: mouseArea.containsMouse
             dropActive: delegateRoot.stackDropActive
-        }
-
-        // Hover-only name tooltip of a stack. A plain ToolTipArea: no mouse buttons, no click or
-        // activation path, and not the app tooltip (TaskToolTipDialog skips stacks). Silent while
-        // a drag is in progress or a droppable drag hovers the tile.
-        PlasmaCore.ToolTipArea {
-            anchors.fill: parent
-            active: delegateRoot.stackKnown && delegateRoot.showTooltips && !mouseArea.isDragging
-                && !delegateRoot.stackDropActive
-            interactive: false
-            mainText: delegateRoot.stackTooltipTitle
-            subText: delegateRoot.stackTooltipSubtitle
         }
     }
 
@@ -575,6 +563,10 @@ Item {
                     return;
                 }
                 if (delegateRoot.isStack) {
+                    // The hover tip (name only) gives way to the popup.
+                    if (delegateRoot.tooltipDialogRef) {
+                        delegateRoot.tooltipDialogRef.closePopup();
+                    }
                     // Never activate or launch the anchor: a click opens (or closes) the stack's popup.
                     if (delegateRoot.rootRef && delegateRoot.rootRef.stackPopup) {
                         delegateRoot.rootRef.stackPopup.toggleForDelegate(delegateRoot);
