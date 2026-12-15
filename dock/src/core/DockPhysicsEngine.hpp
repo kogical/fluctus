@@ -146,6 +146,16 @@ public:
         double containerHeight
     ) const noexcept;
 
+    /// Active slot index whose resting icon square contains `containerPoint`, or -1 when the
+    /// point is in a gap between icons, outside the row, or the dock is empty. Pure resting
+    /// geometry (same layout as `restingInsertionIndex`, so magnification and ghost slots never
+    /// shift the hit zones); the cross axis spans the resting icon, `edgePadding` from the edge.
+    [[nodiscard]] int restingSlotAt(
+        Vec2 containerPoint,
+        double containerWidth,
+        double containerHeight
+    ) const noexcept;
+
     /// Compute the drag-reorder target slot index with boundary hysteresis so dragging
     /// across slot boundaries never oscillates back and forth.
     [[nodiscard]] std::size_t restingDragTargetIndex(

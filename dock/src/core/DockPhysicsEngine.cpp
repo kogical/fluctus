@@ -555,6 +555,49 @@ std::size_t DockPhysicsEngine::restingInsertionIndex(
     return static_cast<std::size_t>(std::clamp(rawIndex, 0.0, static_cast<double>(count)));
 }
 
+int DockPhysicsEngine::restingSlotAt(
+    Vec2 containerPoint,
+    double containerWidth,
+    double containerHeight
+) const noexcept {
+    const std::size_t count = activeSlotCount();
+    if (count == 0) {
+        return -1;
+    }
+
+    const ResolvedMetrics metrics = resolveMetrics(containerWidth, containerHeight);
+    const double pitch = metrics.baseIconSize + metrics.iconSpacing;
+    if (pitch <= 0.0 || metrics.baseIconSize <= 0.0) {
+        return -1;
+    }
+    const double restingLength = static_cast<double>(count) * metrics.baseIconSize
+        + static_cast<double>(count - 1) * metrics.iconSpacing;
+    const double containerPrimary = m_config.axis.primaryExtent(containerWidth, containerHeight);
+    const double originP = dockOriginPrimary(containerPrimary, restingLength);
+    const double pContainer = m_config.axis.primaryCoord(containerPoint);
+    const double pCanonical = m_config.axis.containerToCanonicalPrimary(pContainer, originP, restingLength);
+
+    // Cross axis: the resting icon square, edgePadding in from the screen edge.
+    const double crossExtent = m_config.axis.crossExtent(containerWidth, containerHeight);
+    const double crossPoint = m_config.axis.crossCoord(containerPoint);
+    const bool nearEdgeIsZero = m_config.axis.edge == DockEdge::Top || m_config.axis.edge == DockEdge::Left;
+    const double fromEdge = nearEdgeIsZero ? crossPoint : crossExtent - crossPoint;
+    if (fromEdge < m_config.edgePadding || fromEdge > m_config.edgePadding + metrics.baseIconSize) {
+        return -1;
+    }
+
+    if (pCanonical < 0.0 || pCanonical > restingLength) {
+        return -1;
+    }
+    const auto index = static_cast<std::size_t>(std::floor(pCanonical / pitch));
+    if (index >= count) {
+        return -1;
+    }
+    // Inside the square only; the spacing after it is a gap.
+    const double within = pCanonical - static_cast<double>(index) * pitch;
+    return within <= metrics.baseIconSize ? static_cast<int>(index) : -1;
+}
+
 std::size_t DockPhysicsEngine::restingDragTargetIndex(
     Vec2 containerPoint,
     double containerWidth,
