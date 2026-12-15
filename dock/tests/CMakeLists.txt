@@ -57,6 +57,20 @@ if(TARGET fluctus_stacks_io)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
     list(APPEND FLUCTUS_DOCK_TESTS StackStoreTests)
+
+    add_executable(test_stack_anchors
+        test_stack_anchors.cpp
+    )
+    target_link_libraries(test_stack_anchors PRIVATE
+        fluctus_stacks_io
+        fluctus_warnings
+        Qt6::Test
+    )
+    add_test(NAME StackAnchorsTests COMMAND test_stack_anchors)
+    set_tests_properties(StackAnchorsTests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    list(APPEND FLUCTUS_DOCK_TESTS StackAnchorsTests)
 endif()
 
 set_tests_properties(${FLUCTUS_DOCK_TESTS} PROPERTIES LABELS dock)
