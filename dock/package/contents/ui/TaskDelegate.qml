@@ -365,6 +365,10 @@ Item {
             property bool suppressNextClick: false
             // The stack tile this drag is currently over (see onPositionChanged), or null.
             property var stackDropCandidate: null
+            // Row this tile had when the drag started (a plain int, never a QModelIndex). Dropping
+            // onto a stack moves the tile back here, so the pins end where they began even though
+            // the live "move aside" reordered them while the pointer crossed other tiles.
+            property int dragOriginIndex: -1
 
             // Ends the stack-drop hover. With `commit`, adds this tile's app to that stack.
             // Nothing is unpinned or removed: the pin stays exactly where it is.
@@ -477,6 +481,7 @@ Item {
                 const dy = mouse.y - pressPos.y;
                 if (!isDragging && Math.hypot(dx, dy) >= Qt.styleHints.startDragDistance) {
                     isDragging = true;
+                    dragOriginIndex = delegateRoot.taskIndex;
                     if (delegateRoot.tooltipDialogRef) {
                         delegateRoot.tooltipDialogRef.closePopup();
                     }
@@ -544,8 +549,18 @@ Item {
                     if (delegateRoot.rootRef) {
                         delegateRoot.rootRef.activeDropIndex = -1;
                     }
+                    const droppedOnStack = stackDropCandidate !== null && !draggedOutsideToUnpin;
                     finishStackDrop(!draggedOutsideToUnpin);
-                    if (draggedOutsideToUnpin && delegateRoot.isPinned && delegateRoot.tasksModelRef) {
+                    if (droppedOnStack && delegateRoot.tasksModelRef) {
+                        // Added or refused, the pin keeps its original place: undo the live
+                        // reordering and save nothing (the saved order was never changed).
+                        const count = delegateRoot.tasksModelRef.count;
+                        const origin = Math.min(Math.max(dragOriginIndex, 0), count - 1);
+                        if (movedDuringDrag && delegateRoot.taskIndex >= 0 && delegateRoot.taskIndex !== origin) {
+                            delegateRoot.tasksModelRef.move(delegateRoot.taskIndex, origin);
+                        }
+                        movedDuringDrag = false;
+                    } else if (draggedOutsideToUnpin && delegateRoot.isPinned && delegateRoot.tasksModelRef) {
                         delegateRoot.tasksModelRef.requestRemoveLauncher(delegateRoot.launcherUrl);
                     } else if (movedDuringDrag && delegateRoot.tasksModelRef) {
                         delegateRoot.tasksModelRef.syncLaunchers();
