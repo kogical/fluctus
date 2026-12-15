@@ -176,6 +176,8 @@ Item {
                     width: tile.cell
                     height: tile.cell
                     source: index < 4 ? modelData : ""
+                    // A name the icon theme cannot resolve shows a placeholder, not a gap.
+                    fallback: "application-x-executable"
                     // Keep the exact cell size instead of snapping to 8 or 16px.
                     roundToIconSize: false
                     animated: false

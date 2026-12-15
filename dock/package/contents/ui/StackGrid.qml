@@ -188,6 +188,8 @@ Item {
                         Layout.preferredWidth: stack.iconSize
                         Layout.preferredHeight: stack.iconSize
                         source: cell.decoration
+                        // A name the icon theme cannot resolve shows a placeholder, not a gap.
+                        fallback: "application-x-executable"
                         animated: false
                     }
                     PlasmaComponents.Label {
