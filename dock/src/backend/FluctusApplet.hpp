@@ -11,6 +11,7 @@
 #include <QVariantMap>
 
 #include "core/Stack.hpp"
+#include "quick/StackDropPolicy.hpp"
 #include "storage/StackAnchors.hpp"
 
 #include <memory>
@@ -177,6 +178,28 @@ public:
     /// Starts one app of a stack. False when the stack does not hold that id or it does not
     /// resolve. Launches the app only; no launcher or anchor is touched.
     Q_INVOKABLE bool launchStackApp(const QString &stackId, const QString &storageId);
+    /// What dropping these links on a stack would do, without changing anything:
+    /// `{action, added, refused}`. `action` is the Qt::DropAction to answer the source with
+    /// (Copy or Link preferred; Move only for read-only system app folders; 0 = refuse).
+    /// `supportedActions` are the actions the source offers; `formats` its MIME formats;
+    /// `taskUrls` the lines of the task-manager link format when the drag has no URL list.
+    Q_INVOKABLE QVariantMap stackDropVerdict(
+        const QString &stackId,
+        const QVariantList &urls,
+        int supportedActions,
+        const QStringList &formats,
+        const QStringList &taskUrls
+    ) const;
+    /// Applies `stackDropVerdict`: adds the accepted app ids to the stack and saves. Only the
+    /// stack's app list changes; no dropped file is opened, moved, deleted or rewritten, and no
+    /// launcher is pinned or unpinned. Returns the same `{action, added, refused}`.
+    Q_INVOKABLE QVariantMap addAppsToStack(
+        const QString &stackId,
+        const QVariantList &urls,
+        int supportedActions,
+        const QStringList &formats,
+        const QStringList &taskUrls
+    );
     /// Removes one app from a stack and saves. Changes only the stack's `Apps` list: never the
     /// pinned launchers, the anchors or any installed app.
     Q_INVOKABLE bool removeAppFromStack(const QString &stackId, const QString &storageId);
@@ -243,6 +266,14 @@ private:
     /// Saves every stack to the KConfig store (upsert only: unpinned stacks keep their entry).
     /// Call after each mutation of `m_stackModel`. Returns false when the write failed.
     bool persistStacks();
+    /// Shared by `stackDropVerdict` and `addAppsToStack`.
+    [[nodiscard]] fluctus::quick::StackDropDecision decideStackDrop(
+        const QString &stackId,
+        const QVariantList &urls,
+        int supportedActions,
+        const QStringList &formats,
+        const QStringList &taskUrls
+    ) const;
 
     int m_glassEffectState{0};
     QString m_glassProvider;

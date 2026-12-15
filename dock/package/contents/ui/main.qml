@@ -354,6 +354,55 @@ PlasmoidItem {
         morphDurationMs: Math.max(0, Number(Plasmoid.configuration.popupMorphDurationMs ?? 220))
     }
 
+    // ── Dropping apps onto a stack tile ─────────────────────────────────────────────────────
+    // The stack delegate a drag is hovering over (null otherwise) and the action it would be
+    // answered with. Hit-tested against resting coordinates, so magnification never moves it.
+    property var stackDropTarget: null
+    property int stackDropAction: Qt.IgnoreAction
+
+    function stackItemAt(x, y) {
+        const slot = dockLayout.restingSlotAt(x, y);
+        if (slot < 0) {
+            return null;
+        }
+        const item = dockLayout.itemAtIndex(slot);
+        return item && item.isStack ? item : null;
+    }
+
+    function stackDropOffer(drag) {
+        const taskFormat = "text/x-orgkdeplasmataskmanager_taskurl";
+        const formats = Array.from(drag.formats ?? []);
+        const taskUrls = [];
+        if (!drag.hasUrls && formats.includes(taskFormat)) {
+            String(drag.getDataAsString(taskFormat)).split("\n").forEach(line => taskUrls.push(line));
+        }
+        return {
+            urls: drag.hasUrls ? Array.from(drag.urls) : [],
+            supported: drag.supportedActions,
+            formats: formats,
+            taskUrls: taskUrls
+        };
+    }
+
+    function setStackDropTarget(item, drag) {
+        if (item === stackDropTarget) {
+            return;
+        }
+        if (stackDropTarget) {
+            stackDropTarget.stackDropActive = false;
+        }
+        stackDropTarget = item;
+        stackDropAction = Qt.IgnoreAction;
+        if (item) {
+            // Judged once when the pointer arrives, not on every move: reading another
+            // program's drag data can stall.
+            const offer = stackDropOffer(drag);
+            const verdict = Plasmoid.stackDropVerdict(item.stackId, offer.urls, offer.supported, offer.formats, offer.taskUrls);
+            stackDropAction = verdict.action;
+            item.stackDropActive = verdict.added.length > 0;
+        }
+    }
+
     function activateTaskAtIndex(index) {
         if (index < 0 || index >= tasksModel.count) {
             return;
@@ -735,6 +784,19 @@ PlasmoidItem {
             anchors.fill: parent
             onPositionChanged: function(drag) {
                 dockLayout.updatePointer(drag.x, drag.y);
+
+                // Over a stack tile: the drag is a drop into that stack, never a pin or an
+                // insertion. Answer with the action the policy chose (never the proposed one).
+                const overStack = root.stackItemAt(drag.x, drag.y);
+                root.setStackDropTarget(overStack, drag);
+                if (overStack) {
+                    drag.accept(root.stackDropAction);
+                    root.activeDropIndex = -1;
+                    root.externalHoverIndex = -1;
+                    dropHoverTimer.stop();
+                    return;
+                }
+
                 const idx = dockLayout.restingInsertionIndex(drag.x, drag.y);
 
                 let hasDesktopUrls = false;
@@ -763,17 +825,35 @@ PlasmoidItem {
                 }
             }
             onExited: {
+                root.setStackDropTarget(null, null);
                 root.activeDropIndex = -1;
                 root.externalHoverIndex = -1;
                 dropHoverTimer.stop();
                 dockLayout.clearPointer();
             }
             onDropped: function(drop) {
-                const insertIdx = dockLayout.restingInsertionIndex(drop.x, drop.y);
+                const stackItem = root.stackItemAt(drop.x, drop.y);
+                root.setStackDropTarget(null, null);
                 root.activeDropIndex = -1;
                 root.externalHoverIndex = -1;
                 dropHoverTimer.stop();
                 dockLayout.clearPointer();
+                if (stackItem) {
+                    // Only the stack's app list changes; the policy decides the action, so a
+                    // source is never told "moved" for a file it could then delete.
+                    const offer = root.stackDropOffer(drop);
+                    const result = Plasmoid.addAppsToStack(stackItem.stackId, offer.urls, offer.supported,
+                                                           offer.formats, offer.taskUrls);
+                    if (result.added.length > 0) {
+                        drop.accept(result.action);
+                        stackItem.playStackBounce();
+                    } else {
+                        drop.accept(Qt.IgnoreAction);
+                        stackItem.playStackShake();
+                    }
+                    return;
+                }
+                const insertIdx = dockLayout.restingInsertionIndex(drop.x, drop.y);
                 if (!drop.hasUrls || drop.urls.length === 0) {
                     return;
                 }
