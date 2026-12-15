@@ -25,6 +25,8 @@ class QDBusServiceWatcher;
 namespace fluctus::quick {
 class StackListModel;
 class StackAppsModel;
+class StackEditor;
+class AppPickerModel;
 }
 
 namespace fluctus::storage {
@@ -88,6 +90,10 @@ class FluctusApplet final : public Plasma::Applet {
     /// Bumped when the application service database changes; stack tiles depend on it so a
     /// lookup that failed early (database still being built) is retried.
     Q_PROPERTY(int appServicesRevision READ appServicesRevision NOTIFY appServicesChanged)
+    /// What the Stacks settings page edits: `stackListModel` is the live list of this dock's
+    /// stacks, `stackEditor` applies create/rename/delete/apps changes and saves them at once.
+    Q_PROPERTY(QObject *stackEditor READ stackEditor CONSTANT)
+    Q_PROPERTY(QObject *stackListModel READ stackListModel CONSTANT)
 
 public:
     FluctusApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
@@ -182,6 +188,12 @@ public:
     /// List model (`display`, `decoration`, `storageId`) of one stack's apps for the popup grid.
     /// One model per stack id, owned by the applet; null for an unknown stack.
     Q_INVOKABLE QObject *stackAppsModel(const QString &stackId);
+    [[nodiscard]] QObject *stackEditor() const;
+    [[nodiscard]] QObject *stackListModel() const;
+    /// Searchable list of every installed app for the "add apps" picker of one stack; apps that
+    /// stack already holds come with `alreadyAdded` true and follow its changes. One model per
+    /// stack id, owned by the applet; null for an unknown stack.
+    Q_INVOKABLE QObject *appPickerModel(const QString &stackId);
     /// Starts one app of a stack. False when the stack does not hold that id or it does not
     /// resolve. Launches the app only; no launcher or anchor is touched.
     Q_INVOKABLE bool launchStackApp(const QString &stackId, const QString &storageId);
@@ -242,6 +254,11 @@ Q_SIGNALS:
     void hasDualGpuChanged();
     /// A missing stack anchor was rewritten at runtime.
     void stackAnchorHealed(const QString &stackId);
+    /// The settings page created a stack: `main.qml` pins this anchor through TasksModel (the
+    /// only writer of the launcher list).
+    void stackPinRequested(const QUrl &anchorUrl);
+    /// The settings page deleted a stack: `main.qml` unpins every launcher that is its anchor.
+    void stackUnpinRequested(const QString &stackId);
     void appServicesChanged();
 
 private:
@@ -313,6 +330,8 @@ private:
     fluctus::quick::StackListModel *m_stackModel{nullptr};
     std::unique_ptr<fluctus::core::StackStore> m_stackStore;
     QHash<QString, QPointer<fluctus::quick::StackAppsModel>> m_stackAppsModels;
+    fluctus::quick::StackEditor *m_stackEditor{nullptr};
+    QHash<QString, QPointer<fluctus::quick::AppPickerModel>> m_appPickerModels;
     fluctus::storage::StackAnchors m_stackAnchors;
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
     fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};
