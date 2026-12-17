@@ -28,6 +28,10 @@ namespace fluctus::updater::core {
 /// Parses `flatpak remote-ls --updates --app --columns=application,version,branch` lines.
 [[nodiscard]] std::vector<PendingPackage> parseFlatpakUpdateLines(std::string_view output);
 
+/// Returns the ID part of a Flatpak ref (`app/org.gimp.GIMP/x86_64/stable` -> `org.gimp.GIMP`),
+/// or an empty view when the ref has no ID.
+[[nodiscard]] std::string_view flatpakIdFromRef(std::string_view ref) noexcept;
+
 /// Enriches pending Arch packages with explicit/desktop/CLI/VIP flags and detected groups.
 void enrichPendingPackages(
     std::vector<PendingPackage> &packages,

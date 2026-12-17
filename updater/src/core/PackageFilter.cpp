@@ -161,6 +161,15 @@ std::vector<PendingPackage> parseArchUpdateLines(std::string_view output, Packag
     return out;
 }
 
+std::string_view flatpakIdFromRef(std::string_view ref) noexcept {
+    const std::size_t first = ref.find('/');
+    if (first == std::string_view::npos) {
+        return {};
+    }
+    const std::string_view rest = ref.substr(first + 1);
+    return rest.substr(0, rest.find('/'));
+}
+
 std::vector<PendingPackage> parseFlatpakUpdateLines(std::string_view output) {
     std::vector<PendingPackage> out;
     std::unordered_set<std::string> seen;

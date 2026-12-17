@@ -159,6 +159,17 @@ private Q_SLOTS:
         QVERIFY(sawPlasmaGroup);
     }
 
+    void testFlatpakIdFromRef() {
+        QCOMPARE(core::flatpakIdFromRef("app/org.gimp.GIMP/x86_64/stable"), std::string_view("org.gimp.GIMP"));
+        QCOMPARE(
+            core::flatpakIdFromRef("runtime/org.freedesktop.Platform.GL.default/x86_64/25.08-extra"),
+            std::string_view("org.freedesktop.Platform.GL.default")
+        );
+        QCOMPARE(core::flatpakIdFromRef("app/org.example.Partial"), std::string_view("org.example.Partial"));
+        QVERIFY(core::flatpakIdFromRef("appstream2").empty());
+        QVERIFY(core::flatpakIdFromRef("").empty());
+    }
+
     void testMoodStateMachineAndCircuitBreaker() {
         core::MoodThresholds t;
         const std::int64_t now = 1'800'000'000;
