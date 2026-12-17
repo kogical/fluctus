@@ -1,10 +1,19 @@
+<p align="center">
+  <img src="assets/branding/banners/fluctus-banner-links.svg" alt="Fluctus: a family of extensions for KDE Plasma" width="100%">
+</p>
+
+<p align="center">
+  A fluid dock, a battery widget, an update widget and real Liquid Glass for KDE Plasma 6.8+.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> |
+  <a href="#keeping-it-up-to-date">Updating</a> |
+  <a href="docs/README.md">Docs</a> |
+  <a href="#license">License</a>
+</p>
+
 <div align="center">
-
-<img src="assets/branding/logo.svg" alt="Fluctus" width="128" />
-
-# Fluctus
-
-**A fluid dock, a battery widget, an update widget and real Liquid Glass for KDE Plasma 6.8+**
 
 [![CI](https://github.com/kogical/fluctus/actions/workflows/ci.yml/badge.svg)](https://github.com/kogical/fluctus/actions/workflows/ci.yml)
 [![KDE Plasma](https://img.shields.io/badge/KDE%20Plasma-6.8%2B-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)

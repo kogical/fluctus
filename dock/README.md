@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="../assets/branding/logo.svg" alt="Fluctus Dock" width="112" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/branding/logos/fluctus-mark-on-dark.svg" />
+  <img src="../assets/branding/logos/fluctus-mark-on-light.svg" alt="Fluctus" width="112" />
+</picture>
 
 # Fluctus Dock
 
