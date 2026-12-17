@@ -3,7 +3,7 @@
 //
 // Explains how to get Fluctus Glass, the KWin effect behind real Liquid Glass, and what the
 // widget does meanwhile (Frosted, the pre-Liquid Glass look). Hidden once the effect runs.
-// Mirrors Fluctus Dock's notice; see docs/preferences-guidelines.md.
+// Mirrors Fluctus Dock's notice; see docs/ui/glass-fallback.md.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami

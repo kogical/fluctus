@@ -1,25 +1,17 @@
 # Kogical.LiquidGlass
 
-A reusable Qt Quick (Qt 6.8+) glass material: one QML item plus one fragment shader.
-No Plasma or KDE dependencies, so you can drop the folder into any CMake/Qt Quick project.
-Fluctus Dock uses it to draw its backgrounds.
+A Qt Quick (Qt 6.8+) glass material: one QML item and one fragment shader, with no Plasma or KDE dependency, so the folder drops into any CMake and Qt Quick project. Fluctus Dock draws its backgrounds with it.
 
-Use this when your app draws glass *itself*. To have the compositor refract other windows
-behind yours, ask [Fluctus Glass](../../glass/README.md) through the
-[glass client](../glassclient/README.md) instead.
+Use it when your app draws glass itself, over its own content. To refract other windows behind yours, ask [Fluctus Glass](../../glass/README.md) through the [glass client](../glassclient/README.md) instead.
 
 ![The materials side by side](docs/demo.png)
 
 ## Features
 
-- **Liquid Glass** — convex lens bezel, angle-dependent specular rim (key + fill light),
-  catch-light hairline, refraction darkening band, sheen, outside-only soft shadow.
-- **Backdrop mode** — give it the `Item` behind it and it does *real* refraction,
-  chromatic dispersion, blur ("frost") and saturation lift of that content.
-- **Overlay mode** — without a backdrop it draws only the glass layers, designed to sit
-  on top of compositor blur (KWin blur-behind, macOS vibrancy, etc.).
-- Material recipes: `liquid`, `frosted`, `acrylic` (with grain), `clear`, `solid`,
-  each with light/dark variants. Every parameter can be overridden.
+- **The Fluctus Glass optics.** The same lens bezel, colour fringing, opposing specular rims, sheen and outside-only shadow as the KWin effect, generated from the same shader source.
+- **Backdrop mode.** Give it the `Item` behind it and it refracts, fringes, frosts and saturates that content.
+- **Overlay mode.** Without a backdrop it draws only the glass layers, meant to sit on top of compositor blur (KWin blur-behind, for example).
+- **Recipes.** `liquid`, `frosted`, `acrylic` (with grain), `clear` and `solid`, each in light and dark. Every value can be overridden.
 
 ## Use
 
@@ -44,9 +36,7 @@ Item {
 }
 ```
 
-The module is a static, plugin-less QML module that installs its files under
-`qrc:/qt/qml/Kogical/LiquidGlass`, which is on Qt's default QML import path — linking the
-target is all that is needed.
+It's a static QML module without a plugin. Its files live under `qrc:/qt/qml/Kogical/LiquidGlass`, which is on Qt's default import path, so linking the target is all you need.
 
 ## Demo
 
@@ -70,5 +60,7 @@ cmake -S . -B build -G Ninja && cmake --build build
 | `edgeShade`, `grain` | Refraction darkening band, film grain |
 | `innerBorderColor`, `outerBorderColor`, `borderWidth` | Dual hairline |
 | `shadowColor`, `shadowBlur`, `shadowOffsetX/Y` | Outside-only drop shadow |
+
+How it's generated from the shared shader: [docs/liquidglass/engine.md](../../docs/liquidglass/engine.md).
 
 Licensed under [Apache-2.0](../../LICENSE).
