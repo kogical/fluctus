@@ -5,7 +5,7 @@ Fluctus is a monorepo of KDE Plasma 6.8+ extensions: a dock, a battery widget an
 - Keep this file minimal: only what nearly every agent working here needs. All technical detail goes in `docs/` (start at `docs/README.md`).
 - When you touch `docs/`, follow `docs/WRITING.md` (the `docs-upkeep` skill does this). When you change documented behaviour, update or delete the doc in the same commit.
 - `README.md` files are user-facing; follow `docs/dev/readme.md` and load the `copywriting` skill before changing their wording.
-- Before finishing: `just test`, plus `just test-san` after touching `dock/src/core/`, `dock/src/quick/`, `glass/src/` or `libs/`. CI runs `just ci` (docs check, tests, sanitizers, clang-tidy, clippy).
+- Before finishing: `just test`, plus `just test-san` after touching `dock/src/core/`, `dock/src/quick/`, `glass/src/` or `libs/`. CI runs `just ci` (tests, sanitizers, clang-tidy, clippy).
 
 ## Hard rules
 

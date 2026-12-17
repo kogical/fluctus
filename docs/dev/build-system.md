@@ -19,7 +19,7 @@ How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 
 ## CI
 
-`.github/workflows/ci.yml` has two jobs: `scintilla` builds and tests the crate on Ubuntu with minimal and all features, and `ci` installs the toolchain on Arch Linux and runs `just ci` (docs check, Rust tests, C++ tests in Release and under ASan + UBSan, clang-tidy and clippy). Run `just ci` locally before pushing.
+`.github/workflows/ci.yml` has two jobs: `scintilla` builds and tests the crate on Ubuntu with minimal and all features, and `ci` installs the toolchain on Arch Linux and runs `just ci` (Rust tests, C++ tests in Release and under ASan + UBSan, clang-tidy and clippy). Run `just ci` locally before pushing.
 
 ## Adding a component
 
