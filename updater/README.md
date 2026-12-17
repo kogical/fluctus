@@ -2,25 +2,35 @@
 
 *Weaponizing human compassion to keep your system up to date.*
 
-A compiled KDE Plasma 6 applet (`com.kogical.fluctus.updater`) for Arch Linux that tracks `pacman`, `paru` (AUR), and `flatpak` updates with zero root privileges, matches pending packages against the Arch Security Tracker, and reflects your update hygiene through an expressive mascot companion.
+A Plasma 6.8+ widget for Arch Linux that watches `pacman`, `paru` (AUR) and Flatpak updates without root, checks pending packages against the Arch Security Tracker, and shows how you're doing through a mascot whose mood follows your backlog.
 
 ## Highlights
 
-- **Event-driven, 0% idle CPU:** Watches `/var/lib/pacman/db.lck` and `/var/log/pacman.log` via Linux `inotify` (`QFileSystemWatcher`) and Flatpak updates via `systemd-journald` (`sd_journal_get_fd()` + `QSocketNotifier`).
-- **High-signal filtering:** Hides dependency libraries and `pkgrel`-only rebuilds, collapses `plasma-*` / `kf6-*` / `qt6-*` families, and automatically promotes *any* library with a verified CVE fix from `security.archlinux.org`.
-- **Importable mascot packs:** Ships with **Neko** (cat), **Edek** (animated sleepy tuxedo cat), **Bit** (robot), and **Minimal**. Import custom `.zip` or folder packs (`pack.json` mapping each state to any mix of SVG, PNG, GIF, or static/animated WebP sprites, plus optional custom headlines, quips, colors, and labels) directly from the widget settings.
-- **Procrastination circuit breaker:** Trips automatically when your backlog gets absurdly huge.
+- **Quiet until something happens.** It reacts to pacman's lock file and log and to Flatpak's journal entries instead of polling, and checks for new updates on a timer you set.
+- **Only what matters.** Dependency libraries and rebuild-only bumps stay hidden, `plasma-*`, `kf6-*` and `qt6-*` collapse into one line each, and any package with a known security fix moves to the top.
+- **Reboot reminders.** After a kernel or core library update, the mascot waits for a restart and the button offers one.
+- **Mascots.** Neko (a cat), Edek (an animated sleepy tuxedo cat), Bit (a robot) and Minimal come built in. Import your own from a folder or a `.zip` in the widget's settings.
+- **A circuit breaker.** Let the backlog get absurd, and the mascot gets dramatic.
 
-## Custom Mascot Pack Format
+## Install
 
-See [docs/mascot-packs.md](docs/mascot-packs.md) for the complete schema, state fallback rules, format/animation behavior, color/label overrides, and animated WebP authoring guide (ready for both humans and AI agents).
+```bash
+just updater install
+just updater preview   # the installed widget in its own window
+```
+
+Then right-click your panel, choose **Add Widgets…** and add **Fluctus Updater**. `just install` at the repository root installs it along with the rest of Fluctus.
+
+## Make your own mascot
+
+A pack is a `pack.json` and a folder of sprites in any mix of SVG, PNG, GIF and static or animated WebP. Missing moods fall back to the nearest one, so two sprites are enough to start:
 
 ```text
 my-mascot/
 ├── pack.json
 └── sprites/
-    ├── happy.webp        # Mix and match SVG, PNG, GIF, or static/animated WebP
-    └── sad.png           # Missing moods fall back gracefully!
+    ├── happy.webp
+    └── sad.png
 ```
 
 ```json
@@ -28,38 +38,21 @@ my-mascot/
   "id": "my-mascot",
   "name": "My Mascot",
   "author": "You",
-  "version": "1.0",
-  "description": "Custom companion pack",
-  "pixelArt": true,
   "sprites": {
-    "updating": "sprites/updating.webp",
-    "celebrating": "sprites/celebrating.webp",
     "happy": "sprites/happy.webp",
-    "curious": "sprites/curious.webp",
-    "bored": "sprites/bored.webp",
-    "sad": "sprites/sad.webp",
-    "dramatic": "sprites/dramatic.webp"
+    "sad": "sprites/sad.png"
   },
   "quips": {
-    "happy": ["All clean!"],
+    "happy": ["All clean."],
     "sad": ["Please run paru..."]
   }
 }
 ```
 
-## Development & Live Testing
+The full format (every mood, headlines, colours, labels, image tips and a recipe for animated WebP) is in [docs/updater/mascot-packs.md](../docs/updater/mascot-packs.md).
 
-```bash
-just updater test       # Pure C++ core + real inotify + KZip pack import tests
-just updater test-san   # ASan + UBSan
-just updater update     # Build, install, and restart plasmashell
-just updater preview    # Open in plasmawindowed
-```
+## Developing
 
-For interactive testing on an already up-to-date machine, override paths or commands via env vars:
+How the checker and the moods work, and how to fake updates on an up-to-date machine: [docs/updater/architecture.md](../docs/updater/architecture.md).
 
-```bash
-FLUCTUS_UPDATER_CHECKUPDATES_CMD="printf 'linux 6.12.1-1 -> 6.13.0-1\nfirefox 134.0-1 -> 135.0-1\n'" \
-FLUCTUS_UPDATER_SECURITY_URL="disabled" \
-plasmawindowed com.kogical.fluctus.updater
-```
+Licensed under [Apache-2.0](../LICENSE).

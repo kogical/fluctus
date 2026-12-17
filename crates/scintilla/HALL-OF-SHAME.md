@@ -1,12 +1,12 @@
-# Hall of Shame — Non-Standard Battery Protocols
+# Hall of Shame: non-standard battery protocols
 
 Reporting a battery level requires an unsigned integer (`0..=100`) and a charging state. Open, royalty-free standards for this have existed for decades:
 
-- **USB HID Usage Page `0x85` (Battery System)** — standardized in 1997.
-- **Bluetooth GATT Battery Service (`0x180F` / `0x2A19`)** — standardized in 2011, including native support for multiple cells.
-- **Bluetooth HFP `AT+BIEV`** — standardized by the Bluetooth SIG.
+- **USB HID Usage Page `0x85` (Battery System)**, standardized in 1997.
+- **Bluetooth GATT Battery Service (`0x180F` / `0x2A19`)**, standardized in 2011, with native support for multiple cells.
+- **Bluetooth HFP `AT+BIEV`**, standardized by the Bluetooth SIG.
 
-Every manufacturer listed below chose to ignore those standards on at least part of their product line, forcing Linux userspace tools to maintain reverse-engineered protocol drivers under `src/vendors/`.
+Every manufacturer listed below chose to ignore those standards on at least part of their product line, forcing Linux userspace tools to maintain reverse-engineered protocol drivers under `src/vendors/`. Adding one? Read [the vendor driver rules](../../docs/scintilla/vendors.md) first.
 
 > **Disclaimer:** Most vendor drivers in `scintilla` are best-effort implementations based on community reverse-engineering and public documentation, not tested on physical hardware. PRs with real-world fixes and captures are always welcome.
 
@@ -19,7 +19,7 @@ Every manufacturer listed below chose to ignore those standards on at least part
 - **What they could have done:** Exposed USB HID Usage Page `0x85`, Usage `0x66` (`RemainingCapacity`).
 - **Driver:** `src/vendors/razer.rs` (based on `OpenRazer`).
 
-### Apple — Audio Division (AirPods / Beats, Company ID `0x004C`)
+### Apple: Audio Division (AirPods / Beats, Company ID `0x004C`)
 - **What they do:** Omit Bluetooth GATT Battery Service (`0x180F`) entirely. Left, Right, and Case battery levels are instead sent over L2CAP PSM `0x1001` (Apple Accessory Protocol, AACP), after a handshake and a notification subscription, or broadcast inside proprietary BLE Continuity advertisements (`Company ID 0x004C`, type `0x07`) behind rotating MAC addresses.
 - **What they could have done:** Exposed standard GATT `0x180F` with three `0x2A19` characteristics.
 - **Driver:** `src/vendors/apple_airpods.rs` (AACP over L2CAP, from `LibrePods`; Continuity parsing as in `OpenPods` as a fallback).
@@ -35,23 +35,23 @@ Every manufacturer listed below chose to ignore those standards on at least part
 - **What they could have done:** Standard USB HID Usage Page `0x85` (a `hid-steelseries` series covering the Arctis lineup is under review upstream).
 - **Driver:** `src/vendors/steelseries.rs` (based on `HeadsetControl`; only known headset PIDs are probed).
 
-### Keychron — 2.4 GHz & Wired Mode (VID `0x3434`)
+### Keychron: 2.4 GHz & Wired Mode (VID `0x3434`)
 - **What they do:** Over Bluetooth, Keychron peripherals generally comply with GATT `0x180F`. Over USB-C or a Keychron receiver, however, they switch to undocumented vendor HID reports on a vendor collection (`0xFFC1`, or `0xFF0A` for 4K/8K mice), with several protocol generations: `B3 06` → `B4 06` (level in byte 20) on the Ultra-Link 8K, feature report `51 06` on wired 1K mice, and something else again on the Link-KM. The receivers ignore their interrupt OUT endpoint; requests must go out as `SET_REPORT` control transfers.
 - **What they could have done:** Exposed standard USB HID Usage Page `0x85` on the receiver just as they already expose GATT `0x180F` over BLE.
-- **Driver:** `src/vendors/keychron.rs` (from `keychron-battery-dkms`, `tailglow` and Keychron Launcher's web app). On a Link-KM (`3434:d029`) the paired-device lookup (`B5 03`) is verified and names the mouse (an M6, `3434:d060`), and that mouse ignored both `B3 06` and `51 06` for a long time before answering `B3 06` on 2026-11-29 (level in byte 20); why it sometimes stays silent is still unknown.
-- **Transport quirk:** during testing a Link-KM answered only interrupt OUT in one power cycle and only `SET_REPORT` in another, so `scintilla` tries both. Keychron's Launcher failed on this M6 with *"The driver cannot be used after the device enters sleep mode"* for the same reason `scintilla` did: in those sessions the mouse never answered `B3 06`. A `usbhid.quirks` boot parameter does **not** fix it.
+- **Driver:** `src/vendors/keychron.rs` (from `keychron-battery-dkms`, `tailglow` and Keychron Launcher's web app). On a Link-KM receiver (`3434:d029`) the paired-device lookup (`B5 03`) reliably names the mouse behind it; whether that mouse answers the battery request (`B3 06`, level in byte 20) varies between sessions, and nobody knows why yet.
+- **Transport quirk:** a Link-KM may answer only interrupt OUT writes in one power cycle and only `SET_REPORT` in another, so `scintilla` tries both. Keychron's own Launcher fails on the same mouse with *"The driver cannot be used after the device enters sleep mode"*. A `usbhid.quirks` boot parameter does not help.
 
 ### Logitech (VID `0x046D`)
 - **What they do:** Proprietary HID++ 1.0/2.0 protocol with three separate battery feature IDs (`0x1000` Battery Status, `0x1001` Battery Voltage, `0x1004` Unified Battery) requiring runtime feature-index discovery, plus Logitech G headsets that abandon HID++ for separate raw HID reports.
 - **Partial credit:** Linux's mainline `hid-logitech-hidpp` kernel driver covers a wide range of Unifying/Bolt/Lightspeed devices via `sysfs`, which `scintilla` prefers whenever available.
 - **Driver:** `src/vendors/logitech.rs` (userspace HID++ 2.0 fallback).
 
-### Sony — Audio Division (WH-1000XM / WF-1000XM)
+### Sony: Audio Division (WH-1000XM / WF-1000XM)
 - **What they do:** Refuse to report multi-cell (Left/Right/Case) battery telemetry over BLE GATT `0x180F`, requiring a custom escaped, acknowledged framed protocol over Classic Bluetooth RFCOMM (`96cc203e-…` for V1, a second service and new command codes for the XM5-era V2).
 - **Partial credit:** Sony's PlayStation team upstreamed an official Linux kernel driver (`hid-playstation`) for DualSense/DualShock controllers, which works out of the box via `sysfs`.
 - **Driver:** `src/vendors/sony_audio.rs` (framing and commands from Gadgetbridge).
 
-### Samsung — Galaxy Buds
+### Samsung: Galaxy Buds
 - **What they do:** Ignore BLE GATT `0x180F` for multi-cell telemetry and emit Left/Right/Case battery inside framed binary `0x61` (`MSG_ID_EXTENDED_STATUS_UPDATED`) packets over Classic Bluetooth RFCOMM/SPP.
 - **Driver:** `src/vendors/samsung_buds.rs` (based on `GalaxyBudsClient`).
 
