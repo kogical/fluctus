@@ -82,21 +82,27 @@ update restart="ask": (validate-restart restart) dock::install battery::install 
         "{{ root }}/tools/glass-skipped.sh" "{{ build_dir }}/CMakeCache.txt" "{{ state_dir }}"
     fi
 
-# Export the PNG logos (64 to 512 px) from assets/branding/logo.svg
+# Render the brand kit's app icons (64 to 512 px) and social preview to PNG in build/branding/
 branding:
     #!/usr/bin/env bash
     set -euo pipefail
-    cd "{{ root }}/assets/branding"
-    mkdir -p png
-    for size in 64 128 256 512; do
-        out="png/logo-${size}.png"
-        if command -v rsvg-convert >/dev/null; then rsvg-convert -w "$size" -h "$size" logo.svg -o "$out"
-        elif command -v resvg >/dev/null; then resvg -w "$size" -h "$size" logo.svg "$out"
-        elif command -v magick >/dev/null; then magick -background none -density 384 logo.svg -resize "${size}x${size}" "$out"
+    src="{{ root }}/assets/branding"
+    out="{{ root }}/build/branding"
+    mkdir -p "$out"
+    render() { # svg, png, width, height
+        if command -v rsvg-convert >/dev/null; then rsvg-convert -w "$3" -h "$4" "$1" -o "$2"
+        elif command -v resvg >/dev/null; then resvg -w "$3" -h "$4" "$1" "$2"
+        elif command -v magick >/dev/null; then magick -background none -density 384 "$1" -resize "${3}x${4}" "$2"
         else echo "Install rsvg-convert (librsvg), resvg or ImageMagick to render PNGs." >&2; exit 1
         fi
-        echo "Wrote assets/branding/$out"
+        echo "Wrote ${2#{{ root }}/}"
+    }
+    for shape in square rounded squircle; do
+        for size in 64 128 256 512; do
+            render "$src/logos/fluctus-app-icon-$shape.svg" "$out/fluctus-app-icon-$shape-$size.png" "$size" "$size"
+        done
     done
+    render "$src/social/fluctus-social-preview.svg" "$out/fluctus-social-preview-1280x640.png" 1280 640
 
 # Delete build output: the CMake trees in build/ and Cargo's target/ (install records are kept)
 clean:
