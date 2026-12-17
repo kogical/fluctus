@@ -90,7 +90,7 @@ jobs:
         run: |
           mkdir -p /var/cache/pacman/pkg
           pacman -Syu --noconfirm --needed \
-            just cmake ninja ccache lld clang rust \
+            just cmake ninja ccache lld clang rust python git \
             extra-cmake-modules qt6-base qt6-declarative qt6-imageformats qt6-shadertools qt6-svg \
             karchive kconfig kcoreaddons kguiaddons ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils \
             libplasma plasma-activities-stats plasma-workspace kwin kdecoration vulkan-headers
