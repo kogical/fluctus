@@ -1,0 +1,99 @@
+{
+  "color": {
+    "slate-deep": {
+      "oklab": "oklab(0.2126 -0.0013 -0.0065)",
+      "hex": "#17191c",
+      "role": "banner background (bottom right)"
+    },
+    "slate": {
+      "oklab": "oklab(0.2668 -0.0026 -0.0066)",
+      "hex": "#232629",
+      "role": "background, icon field bottom, wordmark on light"
+    },
+    "slate-raised": {
+      "oklab": "oklab(0.3301 -0.0042 -0.0104)",
+      "hex": "#31363b",
+      "role": "raised panels"
+    },
+    "slate-hi": {
+      "oklab": "oklab(0.3716 -0.0053 -0.0105)",
+      "hex": "#3b4146",
+      "role": "icon field top, highlights on slate"
+    },
+    "cloud": {
+      "oklab": "oklab(0.9719 -0.0017 -0.0019)",
+      "hex": "#f4f6f7",
+      "role": "wordmark on dark"
+    },
+    "ink": {
+      "oklab": "oklab(0.2668 -0.0026 -0.0066)",
+      "hex": "#232629",
+      "role": "wordmark on light"
+    },
+    "ink-soft": {
+      "oklab": "oklab(0.7309 -0.0055 -0.0136)",
+      "hex": "#a1a9b1",
+      "role": "links and meta text on dark"
+    },
+    "mint": {
+      "oklab": "oklab(0.8592 -0.0978 -0.0099)",
+      "hex": "#7fe6da",
+      "role": "mono taglines"
+    },
+    "updater": {
+      "oklab": "oklab(0.7015 0.1194 0.1421)",
+      "hex": "#f67400",
+      "role": "Fluctus Updater diamond (top)"
+    },
+    "battery": {
+      "oklab": "oklab(0.6629 -0.1420 0.0743)",
+      "hex": "#27ae60",
+      "role": "Fluctus Battery diamond (right)"
+    },
+    "dock": {
+      "oklab": "oklab(0.6643 -0.0645 -0.1538)",
+      "hex": "#1d99f3",
+      "role": "Fluctus Dock diamond (bottom)"
+    },
+    "glass": {
+      "oklab": "oklab(0.7115 -0.1304 0.0133)",
+      "hex": "#1abc9c",
+      "role": "Fluctus Glass diamond (left), glass tint"
+    },
+    "glass-light": {
+      "oklab": "oklab(0.8925 -0.1073 -0.0111)",
+      "hex": "#7ff3e6",
+      "role": "glass gradient top"
+    },
+    "glass-deep": {
+      "oklab": "oklab(0.5884 -0.0964 -0.0176)",
+      "hex": "#138f8a",
+      "role": "glass gradient bottom, glass rim on light"
+    },
+    "glass-pale": {
+      "oklab": "oklab(0.9151 -0.0753 -0.0088)",
+      "hex": "#a8f4eb",
+      "role": "the glass diamond in the 16, 22 and 32 px icons"
+    },
+    "glass-shade": {
+      "oklab": "oklab(0.3246 -0.0438 -0.0210)",
+      "hex": "#0d3b40",
+      "role": "shade inside the glass"
+    },
+    "fringe-rose": {
+      "oklab": "oklab(0.7511 0.1728 -0.0216)",
+      "hex": "#ff7ab8",
+      "role": "colour fringe, left edge of glass"
+    },
+    "fringe-azure": {
+      "oklab": "oklab(0.7273 -0.0320 -0.1391)",
+      "hex": "#6aa8ff",
+      "role": "colour fringe, right edge of glass"
+    }
+  },
+  "font": {
+    "display": "Fraunces 600 (opsz 72, SOFT 0, WONK 0)",
+    "sans": "IBM Plex Sans 400/500",
+    "mono": "JetBrains Mono 400/500"
+  }
+}

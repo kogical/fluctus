@@ -17,5 +17,5 @@ Rules for the user-facing `README.md` files at the root and in each component.
 - No internals. Layer diagrams, invariants, math and test commands belong in `docs/`; a README links there in one line ("How it works: docs/…").
 - Every claim must hold today. Resource numbers come from [glass/performance.md](../glass/performance.md) and say what was measured. No "coming soon" or roadmap lines; those are GitHub issues.
 - Commands in a README must run as written from the folder the README says.
-- Images live in `assets/branding/` (logos) or next to the component that owns them, never in `docs/`. `just branding` re-exports the logo PNGs.
+- Images live in `assets/branding/` (the brand kit, described in its `README.md`) or next to the component that owns them, never in `docs/`. The root README opens with `banners/fluctus-banner-links.svg`; component READMEs that show the mark use `logos/fluctus-mark-on-dark.svg` and `-on-light.svg` in a `<picture>` so it holds up on both GitHub themes. PNGs aren't committed: `just branding` renders them into `build/branding/`.
 - No AI tells: no "it's not X, it's Y", no negation lists, no em dashes in headings or taglines, no exclamation marks.
