@@ -137,7 +137,7 @@ public:
 
     [[nodiscard]] bool isChecking() const noexcept { return !m_previewMode && m_checker && m_checker->isRunning(); }
     [[nodiscard]] bool isUpdatingNow() const noexcept {
-        return m_previewMode ? (m_previewMood == core::Mood::Updating) : (m_watchers && m_watchers->isPacmanLocked());
+        return m_previewMode ? (m_previewMood == core::Mood::Updating) : liveUpdateInProgress();
     }
     [[nodiscard]] bool rebootRequired() const noexcept {
         return m_previewMode ? m_previewRebootRequired : (m_watchers && m_watchers->rebootStatus().required);
@@ -219,6 +219,13 @@ private:
     void updatePreviewInstallTimer();
     void advancePreviewInstallAnimation();
     void syncLiveInstallStates();
+    /// True while pacman holds its lock or a Flatpak update burst is still deploying refs.
+    [[nodiscard]] bool liveUpdateInProgress() const noexcept {
+        return m_flatpakUpdateActive || (m_watchers && m_watchers->isPacmanLocked());
+    }
+    void onFlatpakRefDeployed(const QString &ref);
+    void finishFlatpakUpdate();
+    [[nodiscard]] bool allPendingFlatpakAppsDeployed() const;
     void advanceLiveInstallingCursor();
     void recomputeMoodAndVisuals();
 
@@ -233,6 +240,7 @@ private:
     QTimer m_clockTimer;
     QTimer m_postUpdateCheckTimer;
     QTimer m_previewInstallTimer;
+    QTimer m_flatpakSettleTimer;
 
     core::MoodThresholds m_thresholds;
     core::FilterResult m_lastFilter;
@@ -252,6 +260,7 @@ private:
     std::unordered_set<std::string> m_liveInstalled;
     bool m_alpmTransactionActive{false};
     bool m_pendingCompletionRipple{false};
+    bool m_flatpakUpdateActive{false};
 
     QString m_activePackId{QStringLiteral("cat")};
     QString m_updateExecutable{QStringLiteral("paru")};

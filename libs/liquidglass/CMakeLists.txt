@@ -69,6 +69,19 @@ endif()
 
 target_link_libraries(kogical_liquidglass PUBLIC Qt6::Quick)
 
-# The module has no C++ sources, so AUTOMOC never creates the include dir Qt exports;
-# create it to keep consumers building cleanly with -Wmissing-include-dirs.
+# Consumers compile against the AUTOGEN include dir Qt exports, which AUTOGEN only creates when
+# it runs: create it now so they build cleanly with -Wmissing-include-dirs.
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/kogical_liquidglass_autogen/include")
+
+# Qt's internal *_resources_* object libraries inherit that include dir too, but do not wait for
+# AUTOGEN, so after a clean they compile before it exists. Qt creates some of them when it
+# finalizes the module at the end of this directory, hence the deferred call.
+function(_kogical_liquidglass_order_resources)
+    get_directory_property(_targets BUILDSYSTEM_TARGETS)
+    foreach(_target IN LISTS _targets)
+        if(_target MATCHES "^kogical_liquidglass_resources_[0-9]+$")
+            add_dependencies(${_target} kogical_liquidglass_autogen)
+        endif()
+    endforeach()
+endfunction()
+cmake_language(DEFER CALL _kogical_liquidglass_order_resources)
