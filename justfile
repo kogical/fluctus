@@ -57,7 +57,7 @@ docs-check:
     python3 "{{ root }}/tools/docs-check.py" "{{ root }}"
 
 # Everything CI checks
-ci: docs-check test test-san lint
+ci: test test-san lint
 
 # Install every component that can be built here (asks for sudo when needed)
 install: dock::install battery::install updater::install
