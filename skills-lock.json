@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "copywriting": {
+      "commit": "913b9028f33948979784d5fe012f604d42eb9b7c",
+      "computedHash": "2446a866518cae9503a96bb691c7233521bb99d0fc54b33a18d8bd8c4555609b",
+      "skillPath": "skills/copywriting/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "docs-rebuild": {
+      "commit": "ba0b59cb76895068021ef87a694916d585e5fee6",
+      "computedHash": "72957a88ef595faa62e672d7682f3c3028b14118083602e39037d4f7efa948c0",
+      "skillPath": "skills/docs-rebuild/SKILL.md",
+      "source": "kogical/skills",
+      "sourceType": "github"
+    },
+    "docs-upkeep": {
+      "commit": "ba0b59cb76895068021ef87a694916d585e5fee6",
+      "computedHash": "80d062fdd61b3d924d0581d62b0c27b8237e3eda137d7e4901f2e00c51f3f430",
+      "skillPath": "skills/docs-upkeep/SKILL.md",
+      "source": "kogical/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

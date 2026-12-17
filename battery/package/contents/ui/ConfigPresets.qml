@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Presets page: whole looks to start from, each with a live preview. Selecting only selects;
-// Apply writes it (see docs/preferences-guidelines.md).
+// Apply writes it (see docs/ui/settings-pages.md).
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts

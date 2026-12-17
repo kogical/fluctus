@@ -52,8 +52,12 @@ lint: build liquidglass::lint scintilla::lint
     # Qt adds this GCC-only flag to GCC builds; clang-tidy (always clang) rejects it.
     run-clang-tidy -quiet -removed-arg=-mno-direct-extern-access -p "{{ build_dir }}" '^{{ root }}/(dock/src|battery/src|updater/src|libs/glassclient|glass/(src|kcm))/.*\.cpp$'
 
+# Check docs/ against docs/WRITING.md: size limits, headers, links, index, stale docs
+docs-check:
+    python3 "{{ root }}/tools/docs-check.py" "{{ root }}"
+
 # Everything CI checks
-ci: test test-san lint
+ci: docs-check test test-san lint
 
 # Install every component that can be built here (asks for sudo when needed)
 install: dock::install battery::install updater::install
@@ -78,11 +82,11 @@ update restart="ask": (validate-restart restart) dock::install battery::install 
         "{{ root }}/tools/glass-skipped.sh" "{{ build_dir }}/CMakeCache.txt" "{{ state_dir }}"
     fi
 
-# Export the PNG logos (64 to 512 px) from docs/branding/logo.svg
+# Export the PNG logos (64 to 512 px) from assets/branding/logo.svg
 branding:
     #!/usr/bin/env bash
     set -euo pipefail
-    cd "{{ root }}/docs/branding"
+    cd "{{ root }}/assets/branding"
     mkdir -p png
     for size in 64 128 256 512; do
         out="png/logo-${size}.png"
@@ -91,7 +95,7 @@ branding:
         elif command -v magick >/dev/null; then magick -background none -density 384 logo.svg -resize "${size}x${size}" "$out"
         else echo "Install rsvg-convert (librsvg), resvg or ImageMagick to render PNGs." >&2; exit 1
         fi
-        echo "Wrote docs/branding/$out"
+        echo "Wrote assets/branding/$out"
     done
 
 # Delete build output: the CMake trees in build/ and Cargo's target/ (install records are kept)
