@@ -530,6 +530,78 @@ private Q_SLOTS:
             }
         }
     }
+    void testMagnifiedIconsFitAFixedLengthPanel() {
+        // A fixed-length panel too short for the dock: fitting must leave room for the zoom
+        // spread too, or the outer icons are pushed past the panel ends and clipped while hovered.
+        const double W = 420.0;
+        const double H = 120.0;
+        DockPhysicsEngine engine{};
+        DockConfig cfg{};
+        cfg.baseIconSize = 48.0;
+        cfg.iconSpacing = 6.0;
+        cfg.maxScale = 1.6;
+        cfg.clampToContainer = true;
+        engine.setConfig(cfg);
+        for (std::size_t i = 0; i < 8; ++i) {
+            engine.insertSlot(i, false);
+        }
+
+        const double base = engine.effectiveBaseIconSize(W, H);
+        QVERIFY2(base < 48.0, "a full dock must shrink its icons");
+        QCOMPARE(engine.settledBaseIconSize(W, H), base);
+
+        const DockFrame rest = engine.computeFrame(W, H);
+        for (const std::size_t target : {std::size_t{0}, std::size_t{1}, std::size_t{4}, std::size_t{6}, std::size_t{7}}) {
+            const double px = rest.items[target].primaryCenter;
+            engine.updatePointer(Vec2{px, H - 20.0}, W, H);
+            for (int i = 0; i < 180; ++i) {
+                engine.step(1.0 / 60.0, W, H);
+            }
+            const DockFrame frame = engine.computeFrame(W, H);
+            QVERIFY(frame.hoverAlpha > 0.99);
+            for (const auto &slot : frame.items) {
+                const double half = 0.5 * base * slot.scale * slot.weight;
+                QVERIFY2(slot.primaryCenter - half >= -0.5 && slot.primaryCenter + half <= W + 0.5,
+                         qPrintable(QStringLiteral("pointer %1: icon spans %2..%3 in a %4 px panel")
+                                        .arg(px).arg(slot.primaryCenter - half).arg(slot.primaryCenter + half).arg(W)));
+            }
+        }
+
+        // A panel that already has room (e.g. Fit Content asked for it) keeps full-size icons.
+        const double roomy = engine.computeFrame(2000.0, H).implicitPrimary;
+        QVERIFY(std::abs(engine.effectiveBaseIconSize(roomy, H) - 48.0) < 1e-6);
+    }
+
+    void testSettledMetricsIgnoreSpringsAndBoxSizeDrivesFrames() {
+        const double W = 420.0;
+        const double H = 120.0;
+        DockPhysicsEngine engine{};
+        DockConfig cfg{};
+        cfg.baseIconSize = 48.0;
+        cfg.maxScale = 1.6;
+        engine.setConfig(cfg);
+        for (std::size_t i = 0; i < 7; ++i) {
+            engine.insertSlot(i, false);
+        }
+        const double before = engine.settledBaseIconSize(W, H);
+
+        // An animated insert: the live size moves over many frames, the settled one at once.
+        engine.insertSlot(7, true);
+        const double settled = engine.settledBaseIconSize(W, H);
+        QVERIFY(settled < before);
+        QVERIFY(std::abs(engine.effectiveBaseIconSize(W, H) - before) < 1e-6);
+
+        // Frames scale delegates for the box they were given, so the visual size is right
+        // even while the box differs from the live metrics.
+        const double box = engine.settledDelegateLogicalSize(W, H);
+        engine.setDelegateBoxSize(box);
+        engine.step(1.0 / 60.0, W, H);
+        const double live = engine.effectiveBaseIconSize(W, H);
+        const DockFrame frame = engine.computeFrame(W, H);
+        const auto &first = frame.items.front();
+        QVERIFY(std::abs(first.delegateScale * box - live * first.scale * first.weight) < 1e-6);
+    }
+
     void testReducedMotionAndAnimationSpeed() {
         const double W = 500.0;
         const double H = 120.0;

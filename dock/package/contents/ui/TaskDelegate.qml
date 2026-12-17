@@ -265,12 +265,17 @@ Item {
             exactPixelSampling: false
         }
 
-        // Stack tile: a plain child item sized from the icon area; nothing here touches the
-        // delegate's own x/y/width/height/scale.
+        // Stack tile: a plain child item; nothing here touches the delegate's own
+        // x/y/width/height/scale. At rest it takes exactly the regular icon's box (restingIcon),
+        // and while magnifying the zoom icon's box (the whole icon area), so it is always the
+        // same size as the app icons next to it.
         StackTile {
             id: stackTile
             visible: delegateRoot.showStackTile
-            anchors.fill: parent
+            x: delegateRoot.isMagnifying ? 0 : restingIcon.x
+            y: delegateRoot.isMagnifying ? 0 : restingIcon.y
+            width: delegateRoot.isMagnifying ? iconHolder.width : restingIcon.width * restingIcon.scale
+            height: delegateRoot.isMagnifying ? iconHolder.height : restingIcon.height * restingIcon.scale
             icons: delegateRoot.stackPreviewIcons
             active: mouseArea.containsMouse
             dropActive: delegateRoot.stackDropActive
