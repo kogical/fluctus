@@ -5,7 +5,6 @@ import org.kde.plasma.components as PlasmaComponents3
 import org.kde.plasma.plasmoid
 import org.kde.pipewire as PipeWire
 import org.kde.taskmanager as TaskManager
-import org.kde.plasma.private.mpris as Mpris
 
 // Rich Plasma tooltip with live PipeWire window previews (single window OR grouped windows)
 // and MPRIS media controls.
@@ -142,7 +141,7 @@ Item {
     readonly property string mprisTrack: hasMpris ? String(mprisPlayer.track || "") : ""
     readonly property string mprisArtist: hasMpris ? String(mprisPlayer.artist || "") : ""
     readonly property string mprisArtUrl: hasMpris ? String(mprisPlayer.artUrl || "") : ""
-    readonly property bool mprisPlaying: hasMpris && mprisPlayer.playbackStatus === Mpris.PlaybackStatus.Playing
+    readonly property bool mprisPlaying: hasMpris && mprisPlayer.playbackStatus === MprisPlayer.PlaybackStatus.Playing
 
     readonly property string primaryTitle: toolTipRoot.appName.length > 0 ? toolTipRoot.appName : toolTipRoot.displayTitle
     readonly property string subtitleText: {
@@ -686,7 +685,7 @@ Item {
                 enabled: Boolean(toolTipRoot.mprisPlayer && toolTipRoot.mprisPlayer.canGoPrevious)
                 onClicked: {
                     if (toolTipRoot.mprisPlayer) {
-                        toolTipRoot.mprisPlayer.Previous();
+                        toolTipRoot.mprisPlayer.previous();
                     }
                 }
             }
@@ -699,9 +698,9 @@ Item {
                 onClicked: {
                     if (toolTipRoot.mprisPlayer) {
                         if (toolTipRoot.mprisPlaying) {
-                            toolTipRoot.mprisPlayer.Pause();
+                            toolTipRoot.mprisPlayer.pause();
                         } else {
-                            toolTipRoot.mprisPlayer.Play();
+                            toolTipRoot.mprisPlayer.play();
                         }
                     }
                 }
@@ -713,7 +712,7 @@ Item {
                 enabled: Boolean(toolTipRoot.mprisPlayer && toolTipRoot.mprisPlayer.canGoNext)
                 onClicked: {
                     if (toolTipRoot.mprisPlayer) {
-                        toolTipRoot.mprisPlayer.Next();
+                        toolTipRoot.mprisPlayer.next();
                     }
                 }
             }

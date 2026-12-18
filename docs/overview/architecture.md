@@ -13,6 +13,7 @@ What each part of the monorepo is, how the parts talk to each other, and which l
 | `updater/` | Fluctus Updater, Plasma applet `com.kogical.fluctus.updater`: pacman, paru and Flatpak updates with a mascot | Apache-2.0 |
 | `glass/` | Fluctus Glass, KWin effect `fluctusglass` plus its settings module `kwin_fluctusglass_config` | GPL-3.0-or-later |
 | `libs/glassclient/` | `Fluctus::GlassClient`, `Fluctus::GlassWidgets` and the `Kogical.FluctusGlass` QML module: the D-Bus client of the effect | Apache-2.0 |
+| `libs/mpris/` | `Fluctus::Mpris`: MPRIS media players on the session bus as a Qt model, used by the dock; see [mpris/client.md](../mpris/client.md) | Apache-2.0 |
 | `libs/liquidglass/` | `Kogical.LiquidGlass`, a Qt Quick glass material that draws in the app itself | Apache-2.0 |
 | `crates/liquidglass/` | Rust rendering engine the effect links (`gl` + `ffi` features) | Apache-2.0 |
 | `crates/scintilla/` | Standalone async Rust crate for device discovery and battery reading (`ffi` feature for C/C++) | Apache-2.0 OR MIT |
