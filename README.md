@@ -37,23 +37,21 @@ For developers there are also a [glass client library](libs/glassclient/README.m
 ## Showcase
 
 <p align="center">
-  <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="65%">
+  <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="55.3%">
   &nbsp;&nbsp;&nbsp;
-  <img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="29%">
+  <img src="dock/assets/fluctus-dock-ripple-demo.webp" alt="Fluctus Dock: a progress bar fills under the Dolphin icon and in its preview, and the preview's glass ripples when the copy is done" width="38.8%">
   <br>
-  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-caption.svg" alt="Fluctus Dock" width="65%"></a>
-  &nbsp;&nbsp;&nbsp;
-  <a href="updater/README.md"><img src="updater/assets/fluctus-updater-caption.svg" alt="Fluctus Updater" width="29%"></a>
+  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-caption.svg" alt="Fluctus Dock" width="96.5%"></a>
 </p>
 
 <p align="center">
-  <img src="dock/assets/fluctus-dock-ripple-demo.webp" alt="Fluctus Dock: a progress bar fills under the Dolphin icon and in its preview, and the preview's glass ripples when the copy is done" width="47%">
+  <img src="battery/assets/fluctus-battery-demo.webp" alt="Fluctus Battery showing a wireless mouse that gets plugged in and charges from 0% to 100%" width="22.1%">
   &nbsp;&nbsp;&nbsp;
-  <img src="battery/assets/fluctus-battery-demo.webp" alt="Fluctus Battery showing a wireless mouse that gets plugged in and charges from 0% to 100%" width="22%">
+  <img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="30%">
   <br>
-  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-ripple-caption.svg" alt="Fluctus Dock" width="47%"></a>
+  <a href="battery/README.md"><img src="battery/assets/fluctus-battery-caption.svg" alt="Fluctus Battery" width="22.1%"></a>
   &nbsp;&nbsp;&nbsp;
-  <a href="battery/README.md"><img src="battery/assets/fluctus-battery-caption.svg" alt="Fluctus Battery" width="22%"></a>
+  <a href="updater/README.md"><img src="updater/assets/fluctus-updater-caption.svg" alt="Fluctus Updater" width="30%"></a>
 </p>
 
 ## Install
