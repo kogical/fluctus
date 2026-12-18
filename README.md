@@ -47,9 +47,13 @@ For developers there are also a [glass client library](libs/glassclient/README.m
 </p>
 
 <p align="center">
-  <img src="battery/assets/fluctus-battery-demo.webp" alt="Fluctus Battery showing a wireless mouse that gets plugged in and charges from 0% to 100%" width="21.5%">
+  <img src="dock/assets/fluctus-dock-ripple-demo.webp" alt="Fluctus Dock: a progress bar fills under the Dolphin icon and in its preview, and the preview's glass ripples when the copy is done" width="47%">
+  &nbsp;&nbsp;&nbsp;
+  <img src="battery/assets/fluctus-battery-demo.webp" alt="Fluctus Battery showing a wireless mouse that gets plugged in and charges from 0% to 100%" width="22%">
   <br>
-  <a href="battery/README.md"><img src="battery/assets/fluctus-battery-caption.svg" alt="Fluctus Battery" width="21.5%"></a>
+  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-ripple-caption.svg" alt="Fluctus Dock" width="47%"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="battery/README.md"><img src="battery/assets/fluctus-battery-caption.svg" alt="Fluctus Battery" width="22%"></a>
 </p>
 
 ## Install
