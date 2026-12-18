@@ -27,10 +27,9 @@ Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that
 <p align="center">
   <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="67%">
   <img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="30%">
-</p>
-
-<p align="center">
-  <sub>Left: <a href="dock/README.md"><b>Fluctus Dock</b></a>, where icons swell under your pointer and hovering shows live window previews. Right: <a href="updater/README.md"><b>Fluctus Updater</b></a>, where Edek eats three updates, then naps.</sub>
+  <br>
+  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-label.svg" alt="Fluctus Dock" width="67%"></a>
+  <a href="updater/README.md"><img src="updater/assets/fluctus-updater-label.svg" alt="Fluctus Updater" width="30%"></a>
 </p>
 
 | | What you get | More |
