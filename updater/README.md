@@ -2,6 +2,10 @@
 
 *Weaponizing human compassion to keep your system up to date.*
 
+<p align="center">
+  <img src="assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="680">
+</p>
+
 A Plasma 6.8+ widget for Arch Linux that watches `pacman`, `paru` (AUR) and Flatpak updates without root, checks pending packages against the Arch Security Tracker, and shows how you're doing through a mascot whose mood follows your backlog.
 
 ## Highlights
