@@ -86,7 +86,14 @@ private:
     void watchDemoFile();
     void applyDemoFile();
 
-    std::unique_ptr<BatteryDeviceModel> m_model;
+    /// Deletes the model on the next event loop pass instead of now. Plasma destroys the applet
+    /// before its QML items, which still bind to the model; deleting it at once nulls every one
+    /// of those bindings while they tear down.
+    struct DeleteLater {
+        void operator()(QObject *object) const { object->deleteLater(); }
+    };
+
+    std::unique_ptr<BatteryDeviceModel, DeleteLater> m_model;
     std::unique_ptr<ScintillaBridge> m_bridge;
     QTimer m_debounceTimer;
     QTimer m_pollTimer;
