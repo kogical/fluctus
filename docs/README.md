@@ -24,6 +24,7 @@ Start here. Each file is short and covers one topic; the code is the full refere
 | Compare against Apple's Liquid Glass | [glass/apple-reference.md](glass/apple-reference.md) |
 | Measure or quote what glass costs | [glass/performance.md](glass/performance.md) |
 | Work on the Rust renderer or the Qt Quick material | [liquidglass/engine.md](liquidglass/engine.md) |
+| Read or control media players (MPRIS) | [mpris/client.md](mpris/client.md) |
 | Work on the battery widget | [battery/architecture.md](battery/architecture.md) |
 | Change discovery, correlation or watches in scintilla | [scintilla/architecture.md](scintilla/architecture.md) |
 | Add or fix a vendor battery driver | [scintilla/vendors.md](scintilla/vendors.md) |
@@ -40,6 +41,7 @@ Start here. Each file is short and covers one topic; the code is the full refere
 - dock/: [architecture.md](dock/architecture.md), [physics.md](dock/physics.md), [plasma-panel.md](dock/plasma-panel.md)
 - glass/: [effect.md](glass/effect.md), [optics.md](glass/optics.md), [apple-reference.md](glass/apple-reference.md), [performance.md](glass/performance.md)
 - liquidglass/: [engine.md](liquidglass/engine.md)
+- mpris/: [client.md](mpris/client.md)
 - battery/: [architecture.md](battery/architecture.md)
 - scintilla/: [architecture.md](scintilla/architecture.md), [vendors.md](scintilla/vendors.md), [permissions.md](scintilla/permissions.md)
 - updater/: [architecture.md](updater/architecture.md), [mascot-packs.md](updater/mascot-packs.md)

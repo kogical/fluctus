@@ -19,6 +19,8 @@ Choices that look odd without their reason, and options already ruled out, so no
 - **Layout in resting space.** Magnification maps resting positions through a closed-form integral, so the icon under the pointer never drifts; see [dock/physics.md](../dock/physics.md). Mapping the magnified row back to the pointer creates a feedback loop.
 - **Reuse Plasma's shortcut names.** `ShortcutManager` registers the stock `activate task manager entry N` actions under `plasmashell`, so existing Meta+1…9 bindings carry over. A separate global-shortcut component still conflicts, since only one owner gets the key.
 - **Never read `/dev/input`.** `FluctusApplet` learns that Meta is held from `KModifierKeyInfo`. Reading raw evdev, as an older Plasma dock did, works only for the `input` group and behaves like a keylogger.
+- **Our own MPRIS client.** The dock read players through `org.kde.plasma.private.mpris`, a private Plasma import like the task manager one that broke in 6.6, and `libkmpris` installs no headers. `libs/mpris` talks to the players over D-Bus instead.
+- **MPRIS types are registered per applet.** Each applet names `Fluctus::Mpris` in its own QML module with `QML_FOREIGN` (`dock/src/backend/MprisTypes.hpp`). A shared `Kogical.Mpris` module linked statically into several applets would register one URI twice inside plasmashell.
 - **Single row only, no PNG skins.** Multi-row ("stripes") layouts and skin packs from older Plasma docks were left out; the background is drawn by the glass materials instead.
 
 ## Glass

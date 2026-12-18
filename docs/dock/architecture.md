@@ -10,7 +10,7 @@ How Fluctus Dock is split into layers, who owns the delegates, and the rules tha
 | --- | --- | --- |
 | Core (`fluctus_core`) | `dock/src/core/` | Pure C++23 physics and layout: `DockPhysicsEngine`, `MagnificationCurves`, `DampedSpring`, `BouncePhysics`, `AxisGeometry`. No Qt Quick or KDE; tested headless by `test_dock_physics`. |
 | Qt Quick (`fluctus_quick`) | `dock/src/quick/` | `DockLayoutItem` (owns delegates, feeds the engine), `DockAnimationDriver` (the frame clock), `BlurRegionController` (KWindowEffects blur and contrast), `DockIconItem` (Lanczos-resampled icons at exact physical size). Tested by `test_dock_layout_item`. |
-| Backend | `dock/src/backend/` | `FluctusApplet` (the `Plasma::Applet`: panel window, opacity, glass detection, Meta state), `TaskBackend` (jump lists, places, recent documents), `SmartLauncherBackend` (badges, progress, urgency over D-Bus, one per process), `ShortcutManager` (Meta+1…9, one per process). |
+| Backend | `dock/src/backend/` | `FluctusApplet` (the `Plasma::Applet`: panel window, opacity, glass detection, Meta state), `TaskBackend` (jump lists, places, recent documents), `SmartLauncherBackend` (badges, progress, urgency over D-Bus, one per process), `ShortcutManager` (Meta+1…9, one per process), `MprisTypes.hpp` (exposes `libs/mpris` to QML as `MprisModel` and `MprisPlayer`). |
 | QML | `dock/package/contents/ui/` | A thin shell: `main.qml` (TasksModel, one passive `HoverHandler`, `DropArea`), `TaskDelegate.qml`, menus, tooltips, the group dialog and the `Config*.qml` pages. |
 
 ## Who owns what
@@ -39,4 +39,4 @@ How Fluctus Dock is split into layers, who owns the delegates, and the rules tha
 
 ## Tests
 
-`just dock test` runs `test_dock_physics` and `test_dock_layout_item` (CTest label `dock`); `just dock test-san` runs them under ASan + UBSan.
+`just dock test` runs `test_dock_physics`, `test_dock_layout_item` and `libs/mpris`'s `test_mpris` (CTest label `dock`); `just dock test-san` runs them under ASan + UBSan.
