@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="#showcase">Showcase</a> |
   <a href="#install">Install</a> |
   <a href="#keeping-it-up-to-date">Updating</a> |
   <a href="docs/README.md">Docs</a> |
@@ -24,14 +25,6 @@
 
 Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that moves smoothly and looks like it's made of glass. Icons swell under your pointer and settle back, the glass behind them bends the windows underneath, and once everything stops moving, nothing keeps running.
 
-<p align="center">
-  <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="67%">
-  <img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="30%">
-  <br>
-  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-label.svg" alt="Fluctus Dock" width="67%"></a>
-  <a href="updater/README.md"><img src="updater/assets/fluctus-updater-label.svg" alt="Fluctus Updater" width="30%"></a>
-</p>
-
 | | What you get | More |
 | --- | --- | --- |
 | **Fluctus Dock** | A task manager for your panel with macOS-style magnification, launch bounce, badges, window previews and glass backgrounds. | [dock/](dock/README.md) |
@@ -40,6 +33,18 @@ Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that
 | **Fluctus Glass** | A KWin effect that draws real Liquid Glass (refraction, lensing, colour fringing) behind the windows that ask for it, or in place of blur everywhere. | [glass/](glass/README.md) |
 
 For developers there are also a [glass client library](libs/glassclient/README.md) so any app can ask for glass, a [Qt Quick glass material](libs/liquidglass/README.md), the [Rust renderer](crates/liquidglass/README.md) behind Fluctus Glass, and [scintilla](crates/scintilla/README.md), a standalone Rust crate that finds devices and reads their batteries.
+
+## Showcase
+
+<p align="center">
+  <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="65%">
+  &nbsp;&nbsp;&nbsp;
+  <img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="29%">
+  <br>
+  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-label.svg" alt="Fluctus Dock" width="65%"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="updater/README.md"><img src="updater/assets/fluctus-updater-label.svg" alt="Fluctus Updater" width="29%"></a>
+</p>
 
 ## Install
 
