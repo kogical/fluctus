@@ -41,9 +41,9 @@ For developers there are also a [glass client library](libs/glassclient/README.m
   &nbsp;&nbsp;&nbsp;
   <img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="29%">
   <br>
-  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-label.svg" alt="Fluctus Dock" width="65%"></a>
+  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-caption.svg" alt="Fluctus Dock" width="65%"></a>
   &nbsp;&nbsp;&nbsp;
-  <a href="updater/README.md"><img src="updater/assets/fluctus-updater-label.svg" alt="Fluctus Updater" width="29%"></a>
+  <a href="updater/README.md"><img src="updater/assets/fluctus-updater-caption.svg" alt="Fluctus Updater" width="29%"></a>
 </p>
 
 ## Install
