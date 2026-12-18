@@ -50,7 +50,7 @@ test-san: (compile san_preset) (ctest san_preset)
 # Run clang-tidy and clippy
 lint: build liquidglass::lint scintilla::lint
     # Qt adds this GCC-only flag to GCC builds; clang-tidy (always clang) rejects it.
-    run-clang-tidy -quiet -removed-arg=-mno-direct-extern-access -p "{{ build_dir }}" '^{{ root }}/(dock/src|battery/src|updater/src|libs/glassclient|glass/(src|kcm))/.*\.cpp$'
+    run-clang-tidy -quiet -removed-arg=-mno-direct-extern-access -p "{{ build_dir }}" '^{{ root }}/(dock/src|battery/src|updater/src|libs/glassclient|libs/mpris|glass/(src|kcm))/.*\.cpp$'
 
 # Check docs/ against docs/WRITING.md: size limits, headers, links, index, stale docs
 docs-check:

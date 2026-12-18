@@ -69,7 +69,7 @@ const QString kFluctusGlassId = QStringLiteral("fluctusglass");
 
 BatteryApplet::BatteryApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args)
     : Plasma::Applet(parent, data, args)
-    , m_model(std::make_unique<BatteryDeviceModel>())
+    , m_model(new BatteryDeviceModel)
     , m_bridge(std::make_unique<ScintillaBridge>()) {
     m_debounceTimer.setSingleShot(true);
     m_debounceTimer.setInterval(400);

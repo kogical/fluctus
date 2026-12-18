@@ -4,7 +4,6 @@
 import QtQuick
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasmoid
-import org.kde.plasma.private.mpris as Mpris
 import org.kde.taskmanager as TaskManager
 
 // Native KDE Plasma context menu (wraps QMenu via PlasmaExtras.Menu)
@@ -174,12 +173,12 @@ PlasmaExtras.Menu {
         const items = [];
         const player = mprisPlayer;
         if (player && player.canControl) {
-            const playing = player.playbackStatus === Mpris.PlaybackStatus.Playing;
-            const stopped = player.playbackStatus === Mpris.PlaybackStatus.Stopped;
+            const playing = player.playbackStatus === MprisPlayer.PlaybackStatus.Playing;
+            const stopped = player.playbackStatus === MprisPlayer.PlaybackStatus.Stopped;
 
             items.push(createAction(i18n("Previous Track"), "media-skip-backward", function() {
                 if (menu.mprisPlayer) {
-                    menu.mprisPlayer.Previous();
+                    menu.mprisPlayer.previous();
                 }
             }, { enabled: Boolean(player.canGoPrevious) }));
 
@@ -189,9 +188,9 @@ PlasmaExtras.Menu {
                 function() {
                     if (menu.mprisPlayer) {
                         if (playing) {
-                            menu.mprisPlayer.Pause();
+                            menu.mprisPlayer.pause();
                         } else {
-                            menu.mprisPlayer.Play();
+                            menu.mprisPlayer.play();
                         }
                     }
                 },
@@ -200,13 +199,13 @@ PlasmaExtras.Menu {
 
             items.push(createAction(i18n("Next Track"), "media-skip-forward", function() {
                 if (menu.mprisPlayer) {
-                    menu.mprisPlayer.Next();
+                    menu.mprisPlayer.next();
                 }
             }, { enabled: Boolean(player.canGoNext) }));
 
             items.push(createAction(i18n("Stop"), "media-playback-stop", function() {
                 if (menu.mprisPlayer) {
-                    menu.mprisPlayer.Stop();
+                    menu.mprisPlayer.stop();
                 }
             }, { enabled: Boolean(player.canStop && !stopped) }));
         }

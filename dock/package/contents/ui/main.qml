@@ -5,7 +5,6 @@ import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.private.mpris as Mpris
 import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
@@ -292,7 +291,7 @@ PlasmoidItem {
         }
     }
 
-    Mpris.Mpris2Model {
+    MprisModel {
         id: mprisModel
         onRowsInserted: root.mprisRevision += 1
         onRowsRemoved: root.mprisRevision += 1

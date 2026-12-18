@@ -5,6 +5,7 @@
 #
 #   libs/liquidglass   Kogical.LiquidGlass Qt Quick material + shared GLSL core    (Apache-2.0)
 #   libs/glassclient   Qt client helper for requesting Fluctus Glass               (Apache-2.0)
+#   libs/mpris         MPRIS media player model over D-Bus                          (Apache-2.0)
 #   dock/              Fluctus Dock, a Plasma 6.8+ task manager applet             (Apache-2.0)
 #   battery/           Fluctus Battery, a Plasma 6.8+ battery applet               (Apache-2.0)
 #   updater/           Fluctus Updater, a Plasma 6.8+ mascot update applet         (Apache-2.0)
@@ -65,6 +66,7 @@ endif()
 # Shared libraries (Apache-2.0, never link GPL code)
 # -----------------------------------------------------------------------------
 add_subdirectory(libs/glassclient)
+add_subdirectory(libs/mpris)
 if(ECM_FOUND)
     add_subdirectory(libs/liquidglass)
 endif()
