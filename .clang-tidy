@@ -15,7 +15,7 @@ Checks: >
 # same container, and .at() would add bounds checks to the per-frame physics and layout paths.
 WarningsAsErrors: ''
 # clang-tidy matches this against absolute paths.
-HeaderFilterRegex: '.*/(dock/src|updater/src|libs/glassclient|glass/(src|kcm))/.*'
+HeaderFilterRegex: '.*/(dock/src|updater/src|libs/glassclient|libs/mpris|glass/(src|kcm))/.*'
 # Generated headers (KConfigXT, moc) live under build/ and are not ours to fix.
 ExcludeHeaderFilterRegex: '.*/build/.*'
 FormatStyle: none
