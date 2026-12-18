@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="#showcase">Showcase</a> |
   <a href="#install">Install</a> |
   <a href="#keeping-it-up-to-date">Updating</a> |
   <a href="docs/README.md">Docs</a> |
@@ -32,6 +33,18 @@ Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that
 | **Fluctus Glass** | A KWin effect that draws real Liquid Glass (refraction, lensing, colour fringing) behind the windows that ask for it, or in place of blur everywhere. | [glass/](glass/README.md) |
 
 For developers there are also a [glass client library](libs/glassclient/README.md) so any app can ask for glass, a [Qt Quick glass material](libs/liquidglass/README.md), the [Rust renderer](crates/liquidglass/README.md) behind Fluctus Glass, and [scintilla](crates/scintilla/README.md), a standalone Rust crate that finds devices and reads their batteries.
+
+## Showcase
+
+<p align="center">
+  <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="48.4%"><img src="assets/showcase/spacer.svg" alt="" width="3%"><img src="dock/assets/fluctus-dock-ripple-demo.webp" alt="Fluctus Dock: a progress bar fills under the Dolphin icon and in its preview, and the preview's glass ripples when the copy is done" width="48.4%"><br>
+  <a href="dock/README.md"><img src="dock/assets/fluctus-dock-caption.svg" alt="Fluctus Dock" width="99.8%"></a>
+</p>
+
+<p align="center">
+  <img src="battery/assets/fluctus-battery-demo.webp" alt="Fluctus Battery showing a wireless mouse that gets plugged in and charges from 0% to 100%" width="48.4%"><img src="assets/showcase/spacer.svg" alt="" width="3%"><img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="48.4%"><br>
+  <a href="battery/README.md"><img src="battery/assets/fluctus-battery-caption.svg" alt="Fluctus Battery" width="48.4%"></a><img src="assets/showcase/spacer.svg" alt="" width="3%"><a href="updater/README.md"><img src="updater/assets/fluctus-updater-caption.svg" alt="Fluctus Updater" width="48.4%"></a>
+</p>
 
 ## Install
 

@@ -8,6 +8,7 @@
 #include <Plasma/Applet>
 #include <QString>
 #include <QStringList>
+#include <QFileSystemWatcher>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -80,6 +81,10 @@ private Q_SLOTS:
 
 private:
     void connectSystemSignals();
+    /// Demo mode (FLUCTUS_BATTERY_DEMO=<file>): while the file exists, its JSON replaces
+    /// discovery, re-read on every change. Used to record README clips with fake devices.
+    void watchDemoFile();
+    void applyDemoFile();
 
     std::unique_ptr<BatteryDeviceModel> m_model;
     std::unique_ptr<ScintillaBridge> m_bridge;
@@ -87,6 +92,9 @@ private:
     QTimer m_pollTimer;
     std::unique_ptr<QDBusServiceWatcher> m_glassWatcher;
     int m_glassEffectState{0};
+    QString m_demoPath;
+    std::unique_ptr<QFileSystemWatcher> m_demoWatcher;
+    bool m_demoActive{false};
 };
 
 } // namespace fluctus::battery::backend
