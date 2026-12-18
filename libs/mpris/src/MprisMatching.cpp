@@ -126,7 +126,15 @@ bool desktopEntriesMatch(QStringView playerEntry, QStringView launcherEntry) {
     if (playerEntry.compare(launcherEntry, Qt::CaseInsensitive) == 0) {
         return true;
     }
-    return lastComponent(playerEntry).compare(lastComponent(launcherEntry), Qt::CaseInsensitive) == 0;
+    // Only a bare name matches the other side's last component: "firefox" matches
+    // "org.mozilla.firefox", but "org.kde.kdeconnect.app" must not match "com.example.app".
+    if (!playerEntry.contains(u'.')) {
+        return playerEntry.compare(lastComponent(launcherEntry), Qt::CaseInsensitive) == 0;
+    }
+    if (!launcherEntry.contains(u'.')) {
+        return launcherEntry.compare(lastComponent(playerEntry), Qt::CaseInsensitive) == 0;
+    }
+    return false;
 }
 
 uint parentPidFromProc(uint pid) {

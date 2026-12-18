@@ -52,8 +52,8 @@ struct TrackMetadata {
 
 /// True when a player's desktop entry (its `DesktopEntry` property, or the name from its bus name)
 /// names the same application as a launcher's desktop entry. Compares case-insensitively, as a
-/// whole or by the last reverse-DNS component, so "firefox" matches "org.mozilla.firefox" and
-/// "vlc" matches "org.videolan.VLC".
+/// whole, or a bare name against the other's last reverse-DNS component, so "firefox" matches
+/// "org.mozilla.firefox" but "org.kde.kdeconnect.app" does not match "com.example.app".
 [[nodiscard]] bool desktopEntriesMatch(QStringView playerEntry, QStringView launcherEntry);
 
 /// Parent process id of a process, or 0 when unknown.

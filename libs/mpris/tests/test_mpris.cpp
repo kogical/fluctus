@@ -199,7 +199,9 @@ private Q_SLOTS:
         QVERIFY(desktopEntriesMatch(u"org.kde.elisa", u"org.kde.elisa"));
         QVERIFY(desktopEntriesMatch(u"firefox", u"org.mozilla.firefox"));
         QVERIFY(desktopEntriesMatch(u"vlc", u"org.videolan.VLC"));
+        QVERIFY(desktopEntriesMatch(u"org.mozilla.firefox", u"firefox"));
         QVERIFY(!desktopEntriesMatch(u"vlc", u"org.kde.elisa"));
+        QVERIFY(!desktopEntriesMatch(u"org.kde.kdeconnect.app", u"com.example.app"));
         QVERIFY(!desktopEntriesMatch(u"", u"org.kde.elisa"));
     }
 

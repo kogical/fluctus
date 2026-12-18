@@ -17,7 +17,7 @@ Qt Core and Qt DBus only, so the library stays Apache-2.0 and usable outside Pla
 ## Behaviour worth knowing
 
 - A player becomes a row only after both `GetAll` replies and its pid lookup finish, so a row never appears half-filled. Code that resolves a player on `rowsInserted` (the dock's `mprisRevision`) relies on this.
-- `playerForLauncherUrl(url, pid)` tries, in order: the player's own pid, a player started by `pid` (walking `/proc/<pid>/stat` parents), then the launcher's desktop entry against the player's `DesktopEntry` or bus name. Desktop entries also match by their last reverse-DNS part, so `firefox` matches `org.mozilla.firefox`.
+- `playerForLauncherUrl(url, pid)` tries, in order: the player's own pid, a player started by `pid` (walking `/proc/<pid>/stat` parents), then the launcher's desktop entry against the player's `DesktopEntry` or bus name. A bare desktop entry also matches the other side's last reverse-DNS part, so `firefox` matches `org.mozilla.firefox`; two dotted ids must match whole, or every `*.app` would match `org.kde.kdeconnect.app`.
 - Flatpak players connect through `xdg-dbus-proxy`, so their pid is the proxy's; only the desktop-entry match finds them.
 - Capabilities follow the spec: every `can*` except `canRaise` and `canQuit` is false while `CanControl` is false. `canStop` is `canControl`, since MPRIS has no `CanStop`.
 - MPRIS never signals `Position` while playing. `position` is the last reported value; `currentPosition()` extrapolates it with the rate, and the player asks again after a track, status or rate change.
