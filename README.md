@@ -46,6 +46,12 @@ For developers there are also a [glass client library](libs/glassclient/README.m
   <a href="updater/README.md"><img src="updater/assets/fluctus-updater-caption.svg" alt="Fluctus Updater" width="29%"></a>
 </p>
 
+<p align="center">
+  <img src="battery/assets/fluctus-battery-demo.webp" alt="Fluctus Battery showing a wireless mouse that gets plugged in and charges from 0% to 100%" width="21.5%">
+  <br>
+  <a href="battery/README.md"><img src="battery/assets/fluctus-battery-caption.svg" alt="Fluctus Battery" width="21.5%"></a>
+</p>
+
 ## Install
 
 You need Plasma 6.8+, Qt 6.8+, CMake, Ninja, a C++23 compiler, Rust and [`just`](https://github.com/casey/just). On Arch Linux:
