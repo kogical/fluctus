@@ -11,6 +11,10 @@
 
 </div>
 
+<p align="center">
+  <img src="assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="100%">
+</p>
+
 Fluctus Dock replaces the task manager in your panel. Icons swell as your pointer glides over them, bounce when an app launches or wants attention, and settle back. Once the dock is still, it stops animating and uses no CPU. It's a compiled Plasma applet, so pinning, grouping, jump lists and Meta+1…9 work the way they do in Plasma's own task manager.
 
 ## Features

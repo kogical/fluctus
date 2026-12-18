@@ -24,6 +24,10 @@
 
 Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that moves smoothly and looks like it's made of glass. Icons swell under your pointer and settle back, the glass behind them bends the windows underneath, and once everything stops moving, nothing keeps running.
 
+<p align="center">
+  <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="100%">
+</p>
+
 | | What you get | More |
 | --- | --- | --- |
 | **Fluctus Dock** | A task manager for your panel with macOS-style magnification, launch bounce, badges, window previews and glass backgrounds. | [dock/](dock/README.md) |
