@@ -4,9 +4,10 @@
 #
 # Plays a scripted scene with a fake device in the installed Fluctus Battery, for recording
 # README clips. Run it through `just battery demo <action>`:
-#   start   restart plasmashell in demo mode, showing only the fake mouse at 12%
-#   play    reset to 12%, then after a countdown (default 3 s, `just battery demo play 0` for
-#           none) plug the mouse in and charge it smoothly to 63%. Run it again to replay.
+#   start   restart plasmashell in demo mode, showing only the fake mouse at 0%
+#   reset   put the mouse back at 0% without playing, ready for the next take
+#   play    reset to 0%, then after a countdown (default 3 s, `just battery demo play 0` for
+#           none) plug the mouse in and charge it smoothly to 100%. Run it again to replay.
 #   loop    the same, replayed every few seconds until Ctrl+C
 #   stop    remove the scene; the widget goes back to real devices
 set -euo pipefail
@@ -14,6 +15,8 @@ set -euo pipefail
 dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/fluctus"
 scene="$dir/battery-demo.json"
 fps=30
+low=0
+high=100
 
 frame() { # percentage charging-state
     printf '[{"id":"demo-mouse","name":"Keychron M6","vendor":"Keychron","model":"M6","category":"mouse","transport":"wireless_dongle","available":true,"source":"demo","cells":[{"role":"primary","percentage":%s,"charging":"%s"}]}]\n' "$1" "$2" >"$scene.tmp"
@@ -31,9 +34,10 @@ rise() {
 }
 
 scene_once() {
-    frame 12 discharging; sleep 1.5
-    frame 12 charging; sleep 0.6
-    rise 12 63 3
+    frame "$low" discharging; sleep 1.5
+    frame "$low" charging; sleep 0.6
+    rise "$low" "$high" 4
+    frame "$high" full
 }
 
 countdown="${2:-3}"
@@ -41,7 +45,7 @@ countdown="${2:-3}"
 case "${1:-play}" in
 start)
     mkdir -p "$dir"
-    frame 12 discharging
+    frame "$low" discharging
     if systemctl --user is-active --quiet plasma-plasmashell.service 2>/dev/null; then
         systemctl --user set-environment FLUCTUS_BATTERY_DEMO="$scene"
         systemctl --user restart plasma-plasmashell.service
@@ -53,27 +57,32 @@ start)
     fi
     echo "Demo mode on: Fluctus Battery shows only a fake Keychron M6. Next: just battery demo play"
     ;;
+reset)
+    [[ -d "$dir" ]] || { echo "Run 'just battery demo start' first." >&2; exit 1; }
+    frame "$low" discharging
+    echo "Ready at ${low}%. Play with: just battery demo play"
+    ;;
 play | loop)
     [[ -f "$scene" ]] || { echo "Run 'just battery demo start' first." >&2; exit 1; }
-    frame 12 discharging
+    frame "$low" discharging
     if [[ "$countdown" != 0 ]]; then
         echo "Start recording; the scene plays in $countdown seconds."
         sleep "$countdown"
     else
-        sleep 0.5 # let the ring settle back to 12%
+        sleep 0.5 # let the ring settle back to the start
     fi
     if [[ "$1" == loop ]]; then
-        while true; do scene_once; sleep 2; frame 12 discharging; sleep 0.5; done
+        while true; do scene_once; sleep 2; frame "$low" discharging; sleep 0.5; done
     fi
     scene_once
-    echo "Done, holding at 63%. Replay with 'just battery demo play', or 'just battery demo stop'."
+    echo "Done, holding at ${high}%. Replay with 'just battery demo play', or 'just battery demo stop'."
     ;;
 stop)
     rm -f "$scene" "$scene.tmp"
     echo "Demo scene removed: the widget is back to real devices. Restart plasmashell to leave demo mode entirely."
     ;;
 *)
-    echo "usage: just battery demo start|play|loop|stop [countdown seconds]" >&2
+    echo "usage: just battery demo start|reset|play|loop|stop [countdown seconds]" >&2
     exit 1
     ;;
 esac

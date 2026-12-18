@@ -2,6 +2,10 @@
 
 **Every battery you own in one Plasma widget, on Liquid Glass**
 
+<p align="center">
+  <img src="assets/fluctus-battery-demo.webp" alt="Fluctus Battery showing a wireless mouse that gets plugged in and charges from 0% to 100%" width="258">
+</p>
+
 Fluctus Battery shows your laptop, phone, earbuds, mice, keyboards and controllers side by side, including devices with several cells, like earbuds with a left bud, a right bud and a case. It reads them through the kernel, UPower, Bluetooth, KDE Connect and, for receivers that skip the standards, the vendor's own protocol, all through [scintilla](../crates/scintilla/README.md). Requires KDE Plasma 6.8+.
 
 ## Styles
