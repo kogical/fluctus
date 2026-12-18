@@ -33,3 +33,7 @@ update restart="ask": (validate-restart restart) install (restart-plasmashell re
 # Open the installed battery widget in its own window
 preview:
     plasmawindowed {{ applet }}
+
+# Play a fake-device scene in the installed widget for recording demos (start|play|loop|stop)
+demo action="play" countdown="3":
+    tools/demo.sh {{ action }} {{ countdown }}
