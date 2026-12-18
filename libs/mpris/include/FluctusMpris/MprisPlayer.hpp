@@ -14,8 +14,6 @@
 #include <QUrl>
 #include <QVariantMap>
 
-#include <cstdint>
-
 namespace fluctus::mpris {
 
 class MprisPlayer : public QObject {
@@ -54,7 +52,7 @@ class MprisPlayer : public QObject {
     Q_PROPERTY(double volume READ volume NOTIFY volumeChanged)
 
 public:
-    enum class PlaybackStatus : std::uint8_t { Stopped, Playing, Paused };
+    enum class PlaybackStatus : quint8 { Stopped, Playing, Paused };
     Q_ENUM(PlaybackStatus)
 
     /// Starts reading the player's properties; ready() fires once they and its pid are known.
