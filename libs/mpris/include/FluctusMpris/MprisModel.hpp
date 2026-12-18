@@ -17,7 +17,6 @@
 #include <QPointer>
 #include <QUrl>
 
-#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -30,7 +29,7 @@ class MprisModel : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    enum class Role : std::uint16_t {
+    enum class Role : quint16 {
         PlayerRole = Qt::UserRole + 1,
         BusNameRole,
         IdentityRole,
