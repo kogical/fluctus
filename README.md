@@ -24,16 +24,14 @@
 
 Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that moves smoothly and looks like it's made of glass. Icons swell under your pointer and settle back, the glass behind them bends the windows underneath, and once everything stops moving, nothing keeps running.
 
-<table align="center">
-  <tr>
-    <td><img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="539"></td>
-    <td><img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="241"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><a href="dock/README.md"><b>Fluctus Dock</b></a> · icons swell under your pointer, and hovering shows live window previews</sub></td>
-    <td align="center"><sub><a href="updater/README.md"><b>Fluctus Updater</b></a> · Edek eats three updates, then naps</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="dock/assets/fluctus-dock-demo.webp" alt="Fluctus Dock on a Plasma panel: icons swell under the pointer and show live window previews" width="67%">
+  <img src="updater/assets/fluctus-updater-demo.webp" alt="Fluctus Updater installing three pacman updates while Edek the cat munches through them, then goes to sleep" width="30%">
+</p>
+
+<p align="center">
+  <sub>Left: <a href="dock/README.md"><b>Fluctus Dock</b></a>, where icons swell under your pointer and hovering shows live window previews. Right: <a href="updater/README.md"><b>Fluctus Updater</b></a>, where Edek eats three updates, then naps.</sub>
+</p>
 
 | | What you get | More |
 | --- | --- | --- |
