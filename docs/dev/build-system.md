@@ -1,6 +1,6 @@
 # Build system, CI and adding a component
 
-Verified: 2026-12-17 · Covers: `CMakeLists.txt`, `CMakePresets.json`, `cmake`, `Cargo.toml`, `justfile`, `tools/common.just`, `.github/workflows/ci.yml`
+Verified: 2026-12-17 · Covers: `CMakeLists.txt`, `CMakePresets.json`, `cmake`, `Cargo.toml`, `justfile`, `scripts/just/common.just`, `.github/workflows/ci.yml`
 
 How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 
@@ -13,7 +13,7 @@ How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 
 ## Justfile conventions
 
-- Every justfile imports `tools/common.just`, which defines `root`, `prefix`, `preset`, `build_dir` and the private helpers (`configure`, `compile`, `ctest`, `install-component`, `uninstall-component`).
+- Every justfile imports `scripts/just/common.just`, which defines `root`, `prefix`, `preset`, `build_dir` and the private helpers (`configure`, `compile`, `ctest`, `install-component`, `uninstall-component`).
 - Components share the verbs `build`, `test`, `test-san`, `install`, `uninstall`, `update`; the root verbs run them for every component.
 - CTest tests carry their component as a label (`dock`, `battery`, `media`, `updater`, `glass`), and `just <component> test` runs only that label.
 
@@ -23,9 +23,9 @@ How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 
 ## Adding a component
 
-1. Create `<name>/` with a `CMakeLists.txt`. Link the shared targets (`fluctus_warnings`, `Fluctus::GlassClient`, …) and call `fluctus_allow_sanitizer_undefs()` on loadable plugins.
+1. Create `extensions/<name>/` with a `CMakeLists.txt`. Link the shared targets (`fluctus_warnings`, `Fluctus::GlassClient`, …) and call `fluctus_allow_sanitizer_undefs()` on loadable plugins.
 2. In the root `CMakeLists.txt`, add `option(FLUCTUS_BUILD_<NAME> …)` and an `add_subdirectory` with its own `CMAKE_INSTALL_DEFAULT_COMPONENT_NAME`.
 3. Label its tests: `set_tests_properties(… PROPERTIES LABELS <name>)`.
-4. Add `<name>/justfile` importing `../tools/common.just`, then `mod <name>` in the root justfile and the component in the root `install`, `uninstall` and `update`.
+4. Add `scripts/just/<name>.just` importing `common.just`, then `mod <name> 'scripts/just/<name>.just'` in the root justfile and the component in the root `install`, `uninstall` and `update`.
 5. Write a user-facing `<name>/README.md`, and a `docs/<name>/` folder listed in `docs/README.md`.
 6. A Rust crate goes in `crates/<name>/` and joins the workspace by itself.

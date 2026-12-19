@@ -1,6 +1,6 @@
 # Media widget architecture
 
-Verified: 2026-12-19 · Covers: `media/src`, `media/package`, `media/CMakeLists.txt`, `media/tests`
+Verified: 2026-12-19 · Covers: `extensions/media/src`, `extensions/media/package`, `extensions/media/CMakeLists.txt`, `extensions/media/tests`
 
 How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and where its layout, colour and volume come from.
 
@@ -8,10 +8,10 @@ How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and 
 
 | Layer | Path | What it holds |
 | --- | --- | --- |
-| Core | `media/src/core/MediaLogic` | Headless logic: which source is best, card or list (`viewKind`), source keys and kinds, block lists and presets, `fitCard`, `dominantColor`. Tested by `test_media_core`. |
-| Model | `media/src/backend/MediaSources` | A list model over `Fluctus::Mpris`'s `MprisModel` with exclusions, pinning and a best source. Built as `fluctus_media_model` so the test can link it without Plasma. |
-| Backend | `media/src/backend/` | `MediaApplet` (the `Plasma::Applet`: glass state, invokables over the core), `AudioStreams` (per-app volume), `CoverPalette` (cover colour), `MprisTypes.hpp` (QML_FOREIGN registration for types built outside the applet). |
-| QML | `media/package/contents/ui/` | `main.qml`, `FullView.qml` (desktop and popup), `CompactView.qml` (panel strip), the card, list and settings pages. |
+| Core | `extensions/media/src/core/MediaLogic` | Headless logic: which source is best, card or list (`viewKind`), source keys and kinds, block lists and presets, `fitCard`, `dominantColor`. Tested by `test_media_core`. |
+| Model | `extensions/media/src/backend/MediaSources` | A list model over `Fluctus::Mpris`'s `MprisModel` with exclusions, pinning and a best source. Built as `fluctus_media_model` so the test can link it without Plasma. |
+| Backend | `extensions/media/src/backend/` | `MediaApplet` (the `Plasma::Applet`: glass state, invokables over the core), `AudioStreams` (per-app volume), `CoverPalette` (cover colour), `MprisTypes.hpp` (QML_FOREIGN registration for types built outside the applet). |
+| QML | `extensions/media/package/contents/ui/` | `main.qml`, `FullView.qml` (desktop and popup), `CompactView.qml` (panel strip), the card, list and settings pages. |
 
 ## Choosing what to show
 

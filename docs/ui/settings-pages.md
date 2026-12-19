@@ -1,6 +1,6 @@
 # Settings pages
 
-Verified: 2026-12-17 · Covers: `dock/package/contents/config`, `dock/package/contents/ui/ConfigPresets.qml`, `dock/package/contents/ui/ConfigHint.qml`, `dock/package/contents/ui/ConfigSlider.qml`, `battery/package/contents/ui`, `media/package/contents/ui`, `updater/package/contents/ui`
+Verified: 2026-12-17 · Covers: `extensions/dock/package/contents/config`, `extensions/dock/package/contents/ui/ConfigPresets.qml`, `extensions/dock/package/contents/ui/ConfigHint.qml`, `extensions/dock/package/contents/ui/ConfigSlider.qml`, `extensions/battery/package/contents/ui`, `extensions/media/package/contents/ui`, `extensions/updater/package/contents/ui`
 
 How every Fluctus settings page is organized, worded and previewed. The dock's `Config*.qml` pages are the reference; when a page and this doc disagree, fix one of them.
 
@@ -18,7 +18,7 @@ How every Fluctus settings page is organized, worded and previewed. The dock's `
 - Sections are `Kirigami.Separator { Kirigami.FormData.isSection: true }` with a Title Case label. Three to six per page; split the page beyond that.
 - One idea per row: a label, one control, at most one hint. Related checkboxes share one label and stack.
 - Layout is `KCM.SimpleKCM` with a `Kirigami.FormLayout`. Sliders and hints are capped at 22 grid units wide.
-- A page that edits several ordered lists (Fluctus Media's Layout page) puts one tab per list in the page header, and each tab holds a drag-handle list (`Kirigami.ListItemDragHandle`) with a checkbox per item, presets and Reset; see `media/package/contents/ui/BlockEditor.qml`.
+- A page that edits several ordered lists (Fluctus Media's Layout page) puts one tab per list in the page header, and each tab holds a drag-handle list (`Kirigami.ListItemDragHandle`) with a checkbox per item, presets and Reset; see `extensions/media/package/contents/ui/BlockEditor.qml`.
 
 ## Presets
 

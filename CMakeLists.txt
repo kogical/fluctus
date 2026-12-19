@@ -3,18 +3,18 @@
 #
 # Fluctus — a family of KDE Plasma extensions built from one source tree.
 #
-#   libs/liquidglass   Kogical.LiquidGlass Qt Quick material + shared GLSL core    (Apache-2.0)
-#   libs/glassclient   Qt client helper for requesting Fluctus Glass               (Apache-2.0)
-#   libs/mpris         MPRIS media player model over D-Bus                          (Apache-2.0)
-#   dock/              Fluctus Dock, a Plasma 6.8+ task manager applet             (Apache-2.0)
-#   battery/           Fluctus Battery, a Plasma 6.8+ battery applet               (Apache-2.0)
-#   updater/           Fluctus Updater, a Plasma 6.8+ mascot update applet         (Apache-2.0)
-#   media/             Fluctus Media, a Plasma 6.8+ now-playing applet             (Apache-2.0)
-#   glass/             Fluctus Glass, a KWin compositor effect                      (GPL-3.0-or-later)
+#   libs/liquidglass-qml  Kogical.LiquidGlass Qt Quick material + shared GLSL core  (Apache-2.0)
+#   libs/glassclient      Qt client helper for requesting Fluctus Glass             (Apache-2.0)
+#   libs/mpris            MPRIS media player model over D-Bus                        (Apache-2.0)
+#   extensions/dock       Fluctus Dock, a Plasma 6.8+ task manager applet           (Apache-2.0)
+#   extensions/battery    Fluctus Battery, a Plasma 6.8+ battery applet             (Apache-2.0)
+#   extensions/updater    Fluctus Updater, a Plasma 6.8+ mascot update applet       (Apache-2.0)
+#   extensions/media      Fluctus Media, a Plasma 6.8+ now-playing applet           (Apache-2.0)
+#   extensions/glass      Fluctus Glass, a KWin compositor effect                    (GPL-3.0-or-later)
 #
 # Dependencies are discovered once here and shared by every component. Each component installs
-# under its own CMake install component, so `cmake --install <build> --component dock` (used
-# by dock/justfile) touches only that component's files. Rust crates live in the Cargo
+# under its own CMake install component, so `cmake --install <build> --component dock` (used by
+# `just dock install`) touches only that component's files. Rust crates live in the Cargo
 # workspace next to this file and share its target/ directory.
 cmake_minimum_required(VERSION 3.29)
 
@@ -70,7 +70,7 @@ endif()
 add_subdirectory(libs/glassclient)
 add_subdirectory(libs/mpris)
 if(ECM_FOUND)
-    add_subdirectory(libs/liquidglass)
+    add_subdirectory(libs/liquidglass-qml)
 endif()
 
 # -----------------------------------------------------------------------------
@@ -78,27 +78,27 @@ endif()
 # -----------------------------------------------------------------------------
 if(FLUCTUS_BUILD_DOCK)
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME dock)
-    add_subdirectory(dock)
+    add_subdirectory(extensions/dock)
 endif()
 
 if(FLUCTUS_BUILD_BATTERY)
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME battery)
-    add_subdirectory(battery)
+    add_subdirectory(extensions/battery)
 endif()
 
 if(FLUCTUS_BUILD_UPDATER)
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME updater)
-    add_subdirectory(updater)
+    add_subdirectory(extensions/updater)
 endif()
 
 if(FLUCTUS_BUILD_MEDIA)
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME media)
-    add_subdirectory(media)
+    add_subdirectory(extensions/media)
 endif()
 
 if(FLUCTUS_BUILD_GLASS)
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME glass)
-    add_subdirectory(glass)
+    add_subdirectory(extensions/glass)
 endif()
 
 unset(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME)

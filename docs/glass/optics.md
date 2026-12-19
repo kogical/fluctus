@@ -25,7 +25,7 @@ Every length is in one pixel space with y pointing down: logical pixels in Qt Qu
 
 ## Presets
 
-`crates/liquidglass/src/core.rs` defines the named materials clients ask for (for example `liquid` and `crystal`, a sharp thick slab with no interior blur). `libs/liquidglass/GlassMaterials.qml` has the Qt Quick recipes (`liquid`, `frosted`, `acrylic`, `clear`, `solid`).
+`crates/liquidglass/src/core.rs` defines the named materials clients ask for (for example `liquid` and `crystal`, a sharp thick slab with no interior blur). `libs/liquidglass-qml/GlassMaterials.qml` has the Qt Quick recipes (`liquid`, `frosted`, `acrylic`, `clear`, `solid`).
 
 ## Gotchas
 

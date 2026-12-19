@@ -1,8 +1,8 @@
 # liquidglass
 
-The Rust engine that renders Liquid Glass for [Fluctus Glass](../../glass/README.md). It knows nothing about KWin or Qt: hand it a backdrop texture, a target and a description of the glass, and it draws.
+The Rust engine that renders Liquid Glass for [Fluctus Glass](../../extensions/glass/README.md). It knows nothing about KWin or Qt: hand it a backdrop texture, a target and a description of the glass, and it draws.
 
-- **One shader source.** The look is written once in WGSL (`shaders/optics.wgsl`). At build time `naga` turns it into GLSL 330 core and GLSL ES 3.00 for the OpenGL backend, and into the GLSL that the Qt Quick module in `libs/liquidglass` commits.
+- **One shader source.** The look is written once in WGSL (`shaders/optics.wgsl`). At build time `naga` turns it into GLSL 330 core and GLSL ES 3.00 for the OpenGL backend, and into the GLSL that the Qt Quick module in `libs/liquidglass-qml` commits.
 - **Zero-copy OpenGL backend** (`gl` feature). It borrows the host's GL context, textures and framebuffer; the KWin effect uses it this way.
 - **wgpu backend** (`wgpu` feature). Cross-platform rendering, used by the headless GPU tests.
 - **C ABI** (`ffi` feature). An allocation-free API with a generated header, [include/liquidglass.h](include/liquidglass.h).

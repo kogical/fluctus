@@ -1,6 +1,6 @@
 # The liquidglass engine and Qt Quick material
 
-Verified: 2026-12-17 · Covers: `crates/liquidglass`, `libs/liquidglass`
+Verified: 2026-12-17 · Covers: `crates/liquidglass`, `libs/liquidglass-qml`
 
 How the Rust rendering engine and the `Kogical.LiquidGlass` Qt Quick module are built from one shader source.
 
@@ -23,12 +23,12 @@ The effect links the `gl` + `ffi` build as a static library from the `release-ff
 
 1. It assembles each WGSL entry shader from `shaders/`, splicing shared files at `// #include "<file>"` lines.
 2. It validates the result and emits WGSL (wgpu), GLSL 330 core and GLSL ES 3.00 (KWin), plus the reflected uniform and sampler names `gl_backend.rs` binds.
-3. It lowers `shaders/optics.wgsl` to GLSL for the Qt Quick module; the committed copy is `libs/liquidglass/shaders/liquidglass_core.glsl`, and `cargo test` fails when it differs (`just liquidglass qt-core` rewrites it).
+3. It lowers `shaders/optics.wgsl` to GLSL for the Qt Quick module; the committed copy is `libs/liquidglass-qml/shaders/liquidglass_core.glsl`, and `cargo test` fails when it differs (`just liquidglass qt-core` rewrites it).
 4. With `ffi`, it regenerates `include/liquidglass.h`.
 
 The Kawase blur shaders (`kawase_*.wgsl`) feed the frost; the optics themselves are described in [glass/optics.md](../glass/optics.md).
 
-## libs/liquidglass
+## libs/liquidglass-qml
 
 - A static QML module without a plugin (`kogical_liquidglass`): one item, `LiquidGlass.qml`, the recipes in `GlassMaterials.qml`, and `shaders/liquidglass.frag`, which includes the generated core GLSL.
 - Its files land under `qrc:/qt/qml/Kogical/LiquidGlass`, on Qt's default import path, so linking the target is all an app needs. No Plasma or KDE dependency.

@@ -79,5 +79,5 @@ package() {
     cd "$srcdir/$_repo"
     DESTDIR="$pkgdir" cmake --install build
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-    install -Dm644 glass/LICENSE "$pkgdir/usr/share/licenses/$pkgname/glass/LICENSE"
+    install -Dm644 extensions/glass/LICENSE "$pkgdir/usr/share/licenses/$pkgname/glass/LICENSE"
 }

@@ -7,25 +7,25 @@
 #   just test         run every test
 #   just dock update  rebuild and reinstall only the dock, then restart plasmashell
 #
-# Each component has its own justfile (dock/, glass/, crates/liquidglass/); all of them share one
-# CMake build tree and one Cargo target/ directory. Settings: see tools/common.just.
+# Each component has its own justfile (scripts/just/); all of them share one
+# CMake build tree and one Cargo target/ directory. Settings: see scripts/just/common.just.
 
-import 'tools/common.just'
+import 'scripts/just/common.just'
 
 # Fluctus Dock, the Plasma task manager applet
-mod dock
+mod dock 'scripts/just/dock.just'
 # Fluctus Battery, the adaptive Liquid Glass battery applet
-mod battery
+mod battery 'scripts/just/battery.just'
 # Fluctus Updater, weaponizing human compassion to keep your system up to date
-mod updater
+mod updater 'scripts/just/updater.just'
 # Fluctus Media, now playing from every media app
-mod media
+mod media 'scripts/just/media.just'
 # Fluctus Glass, the KWin Liquid Glass effect
-mod glass
+mod glass 'scripts/just/glass.just'
 # liquidglass, the Rust rendering engine behind Fluctus Glass
-mod liquidglass 'crates/liquidglass'
+mod liquidglass 'scripts/just/liquidglass.just'
 # scintilla, the standalone async device discovery and battery crate
-mod scintilla 'crates/scintilla'
+mod scintilla 'scripts/just/scintilla.just'
 
 # List every recipe
 [private]
@@ -52,7 +52,7 @@ test-san: (compile san_preset) (ctest san_preset)
 # Run clang-tidy and clippy
 lint: build liquidglass::lint scintilla::lint
     # Qt adds this GCC-only flag to GCC builds; clang-tidy (always clang) rejects it.
-    run-clang-tidy -quiet -removed-arg=-mno-direct-extern-access -p "{{ build_dir }}" '^{{ root }}/(dock/src|battery/src|updater/src|media/src|libs/glassclient|libs/mpris|glass/(src|kcm))/.*\.cpp$'
+    run-clang-tidy -quiet -removed-arg=-mno-direct-extern-access -p "{{ build_dir }}" '^{{ root }}/(extensions/(dock|battery|updater|media)/src|libs/glassclient|libs/mpris|extensions/glass/(src|kcm))/.*\.cpp$'
 
 # Check docs/ against docs/WRITING.md: size limits, headers, links, index, stale docs
 docs-check:

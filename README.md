@@ -27,13 +27,13 @@ Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that
 
 | | What you get | More |
 | --- | --- | --- |
-| **Fluctus Dock** | A task manager for your panel with macOS-style magnification, launch bounce, badges, window previews and glass backgrounds. | [dock/](dock/README.md) |
-| **Fluctus Battery** | Your laptop, phone, earbuds (left, right and case), mice, keyboards and controllers in one widget. | [battery/](battery/README.md) |
-| **Fluctus Media** | What's playing in any app, as a card that reshapes to fit, or a list when several are playing. | [media/](media/README.md) |
-| **Fluctus Updater** | `pacman`, `paru` and Flatpak updates on Arch Linux, with security tracking and a mascot who takes your backlog personally. | [updater/](updater/README.md) |
-| **Fluctus Glass** | A KWin effect that draws real Liquid Glass (refraction, lensing, colour fringing) behind the windows that ask for it, or in place of blur everywhere. | [glass/](glass/README.md) |
+| **Fluctus Dock** | A task manager for your panel with macOS-style magnification, launch bounce, badges, window previews and glass backgrounds. | [dock/](extensions/dock/README.md) |
+| **Fluctus Battery** | Your laptop, phone, earbuds (left, right and case), mice, keyboards and controllers in one widget. | [battery/](extensions/battery/README.md) |
+| **Fluctus Media** | What's playing in any app, as a card that reshapes to fit, or a list when several are playing. | [media/](extensions/media/README.md) |
+| **Fluctus Updater** | `pacman`, `paru` and Flatpak updates on Arch Linux, with security tracking and a mascot who takes your backlog personally. | [updater/](extensions/updater/README.md) |
+| **Fluctus Glass** | A KWin effect that draws real Liquid Glass (refraction, lensing, colour fringing) behind the windows that ask for it, or in place of blur everywhere. | [glass/](extensions/glass/README.md) |
 
-For developers there are also a [glass client library](libs/glassclient/README.md) so any app can ask for glass, a [Qt Quick glass material](libs/liquidglass/README.md), the [Rust renderer](crates/liquidglass/README.md) behind Fluctus Glass, and [scintilla](crates/scintilla/README.md), a standalone Rust crate that finds devices and reads their batteries.
+For developers there are also a [glass client library](libs/glassclient/README.md) so any app can ask for glass, a [Qt Quick glass material](libs/liquidglass-qml/README.md), the [Rust renderer](crates/liquidglass/README.md) behind Fluctus Glass, and [scintilla](crates/scintilla/README.md), a standalone Rust crate that finds devices and reads their batteries.
 
 ## Showcase
 
@@ -70,7 +70,7 @@ Right-click your panel, choose **Add Widgets…**, and add **Fluctus Dock**, **F
 
 Something missing? `just doctor` checks your tools and libraries, prints the `pacman`, `apt` or `dnf` command for whatever is missing, and notices a Fluctus Glass left behind by a KWin upgrade. Without KWin's development files, `just install` still installs the four widgets and tells you why it skipped the glass effect.
 
-`just install` also adds a udev rule so Fluctus Battery can read receivers from vendors that skip the standard battery interfaces ([details](battery/README.md#receivers-that-need-permission)).
+`just install` also adds a udev rule so Fluctus Battery can read receivers from vendors that skip the standard battery interfaces ([details](extensions/battery/README.md#receivers-that-need-permission)).
 
 Arch users can build a package instead with `cd packaging/arch && makepkg -si`; Nix users can run `nix build`.
 
@@ -89,4 +89,4 @@ The developer docs start at [docs/README.md](docs/README.md). Agents read [AGENT
 
 ## License
 
-Everything is [Apache-2.0](LICENSE), except Fluctus Glass (`glass/`), which is [GPL-3.0-or-later](glass/LICENSE) because it links KWin, and scintilla (`crates/scintilla/`), which is Apache-2.0 OR MIT. The glass client and the renderer stay Apache-2.0, so any app can use them.
+Everything is [Apache-2.0](LICENSE), except Fluctus Glass (`extensions/glass/`), which is [GPL-3.0-or-later](extensions/glass/LICENSE) because it links KWin, and scintilla (`crates/scintilla/`), which is Apache-2.0 OR MIT. The glass client and the renderer stay Apache-2.0, so any app can use them.

@@ -1,6 +1,6 @@
 # Setup and the everyday loop
 
-Verified: 2026-12-17 · Covers: `justfile`, `tools/common.just`, `tools/doctor.sh`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
+Verified: 2026-12-17 · Covers: `justfile`, `scripts/just/common.just`, `tools/doctor.sh`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
 
 How to get a machine building Fluctus, and the commands used every day.
 
@@ -13,7 +13,7 @@ How to get a machine building Fluctus, and the commands used every day.
 
 ## Everyday commands
 
-Run from the root; `just` lists every recipe, grouped by component. Component recipes work both as `just dock test` and as `cd dock && just test`.
+Run from the root; `just` lists every recipe, grouped by component. Component recipes live in `scripts/just/<component>.just` and run as `just dock test`.
 
 | Task | Command |
 | --- | --- |
@@ -29,11 +29,11 @@ Run from the root; `just` lists every recipe, grouped by component. Component re
 | The fresh effect in a throwaway nested KWin | `just glass nested` |
 | Re-run CMake after adding files or options | `just reconfigure` |
 
-Run `just test`, and `just test-san` after touching `dock/src/core/`, `dock/src/quick/`, `glass/src/` or `libs/`, before calling a change done.
+Run `just test`, and `just test-san` after touching `extensions/dock/src/core/`, `extensions/dock/src/quick/`, `extensions/glass/src/` or `libs/`, before calling a change done.
 
 ## Settings
 
-- `FLUCTUS_PREFIX` (default `/usr`) and `FLUCTUS_PRESET` (default `release`; also `debug`, `debug-asan-ubsan`) come from the environment; see `tools/common.just`.
+- `FLUCTUS_PREFIX` (default `/usr`) and `FLUCTUS_PRESET` (default `release`; also `debug`, `debug-asan-ubsan`) come from the environment; see `scripts/just/common.just`.
 - Never build as root. Install steps use `sudo` only when the prefix isn't writable.
 
 ## Installing over a running session
