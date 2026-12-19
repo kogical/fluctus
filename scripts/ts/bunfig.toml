@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 Kogical
+# SPDX-License-Identifier: Apache-2.0
+#
+# One file configures how the scripts are installed, formatted (`bun fmt`), linted (`bun lint`)
+# and tested (`bun test`). `just scripts-lint` and `just scripts-test` run them; see
+# docs/dev/scripts.md.
+
+[install]
+exact = true
+
+[lint]
+typeAware = true
+ignorePatterns = ["node_modules/"]
+
+[lint.categories]
+suspicious = "error"
+perf = "error"
+
+[lint.rules]
+"typescript/no-explicit-any" = "error"
+"typescript/no-floating-promises" = "error"
+"typescript/no-require-imports" = "error"
+"typescript/consistent-type-imports" = "error"
+"typescript/array-type" = "error"
+"eqeqeq" = ["error", "smart"]
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-template" = "error"
+"no-else-return" = "error"
+"object-shorthand" = "error"
+"import/no-duplicates" = "error"
+"unicorn/prefer-node-protocol" = "error"
+"no-await-in-loop" = "off"
+
+# Prettier's defaults; recorded bench results stay as the bench wrote them.
+[fmt]
+ignorePatterns = ["src/glass/bench/results/"]
+
+[test]
+root = "src"

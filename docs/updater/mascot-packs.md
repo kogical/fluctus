@@ -1,8 +1,8 @@
 # Mascot packs
 
-Verified: 2026-12-17 · Covers: `updater/src/core/MascotPack.cpp`, `updater/src/core/MascotPack.hpp`, `updater/src/backend/PackManager.cpp`, `updater/package/contents/ui/MascotView.qml`, `updater/packs`
+Verified: 2026-12-17 · Covers: `extensions/updater/src/core/MascotPack.cpp`, `extensions/updater/src/core/MascotPack.hpp`, `extensions/updater/src/backend/PackManager.cpp`, `extensions/updater/package/contents/ui/MascotView.qml`, `extensions/updater/packs`
 
-The format of a Fluctus Updater mascot pack, so a person or an agent can make one that imports on the first try. `updater/packs/edek/pack.json` is a complete real example.
+The format of a Fluctus Updater mascot pack, so a person or an agent can make one that imports on the first try. `extensions/updater/packs/edek/pack.json` is a complete real example.
 
 ## Layout
 

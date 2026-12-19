@@ -6,45 +6,29 @@ on:
   pull_request:
     branches: [ main ]
 
+# Caches: only pushes to main save them. A cache saved by a pull request is visible to that pull
+# request alone, so saving there would only fill the 10 GB quota and evict main's caches; every
+# pull request restores main's instead.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  scintilla:
-    name: scintilla (standalone Rust crate)
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Cache Cargo registry and target
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}
-          restore-keys: scintilla-
-
-      - name: Check minimal features
-        run: cargo check --locked -p scintilla --no-default-features
-
-      - name: Test default and all features
-        run: |
-          cargo test --locked -p scintilla
-          cargo test --locked -p scintilla --all-features
-
-      - name: Clippy
-        run: |
-          cargo clippy --locked -p scintilla --no-default-features -- -D warnings
-          cargo clippy --locked -p scintilla --all-targets --all-features -- -D warnings
-
+  # The two halves of `just ci`, in parallel: `just lint test` and `just test-san`.
   ci:
-    name: just ci (Rust + C++ Release + ASan/UBSan + lint)
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lint + test (scripts, docs, clang-tidy, clippy, Rust, C++ Release)
+            id: check
+            recipes: lint test
+          - name: sanitizers (C++ under ASan + UBSan)
+            id: san
+            recipes: test-san
     container:
       image: archlinux:base-devel
       options: --security-opt seccomp=unconfined
@@ -54,7 +38,7 @@ jobs:
       CXX: clang++
       CARGO_HOME: ${{ github.workspace }}/.cargo-home
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 500M
+      CCACHE_MAXSIZE: 2G
       CCACHE_COMPRESS: "true"
       CCACHE_COMPRESSLEVEL: "6"
       CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_ctime,include_file_mtime
@@ -64,48 +48,72 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache pacman packages
-        uses: actions/cache@v4
+      - name: Restore pacman packages
+        uses: actions/cache/restore@v4
         with:
           path: /var/cache/pacman/pkg
-          key: arch-pacman-${{ hashFiles('.github/workflows/ci.yml') }}
+          key: arch-pacman-${{ github.run_id }}
           restore-keys: arch-pacman-
 
-      - name: Cache ccache, CMake trees and Cargo
-        uses: actions/cache@v4
+      # The CMake trees aren't cached: a fresh checkout makes every source newer than its object,
+      # so Ninja would rebuild them all anyway. ccache turns those rebuilds into cache hits.
+      - name: Restore ccache and Cargo
+        uses: actions/cache/restore@v4
         with:
           path: |
             .ccache
             .cargo-home/registry
             .cargo-home/git
             target
-            build/release
-            build/debug-asan-ubsan
-          key: arch-build-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json', 'Cargo.lock') }}-${{ github.sha }}
+          key: arch-${{ matrix.id }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
           restore-keys: |
-            arch-build-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json', 'Cargo.lock') }}-
-            arch-build-
+            arch-${{ matrix.id }}-${{ hashFiles('Cargo.lock') }}-
+            arch-${{ matrix.id }}-
 
       - name: Install KDE Plasma 6, Qt 6 and the toolchain
         run: |
           mkdir -p /var/cache/pacman/pkg
           pacman -Syu --noconfirm --needed \
-            just cmake ninja ccache lld clang rust python git \
+            just cmake ninja ccache lld clang rust git unzip \
             extra-cmake-modules qt6-base qt6-declarative qt6-imageformats qt6-shadertools qt6-svg \
             karchive kconfig kcoreaddons kguiaddons ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils \
             libplasma plasma-activities-stats plasma-workspace kwin kdecoration vulkan-headers pulseaudio-qt
 
+      - name: Install Bun (runs every just recipe)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: scripts/ts/package.json
+
       - name: Zero ccache stats
         run: ccache -z
 
-      - name: just ci
-        run: just ci
+      - name: just ${{ matrix.recipes }}
+        run: just ${{ matrix.recipes }}
 
       - name: Print ccache statistics
         if: always()
         run: ccache -s
 
+      - name: Save pacman packages
+        if: always() && github.event_name == 'push' && matrix.id == 'check'
+        uses: actions/cache/save@v4
+        with:
+          path: /var/cache/pacman/pkg
+          key: arch-pacman-${{ github.run_id }}
+
+      - name: Save ccache and Cargo
+        if: always() && github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .ccache
+            .cargo-home/registry
+            .cargo-home/git
+            target
+          key: arch-${{ matrix.id }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+
       - name: Upload compiled plugins
+        if: matrix.id == 'check'
         uses: actions/upload-artifact@v4
         with:
           name: fluctus-plugins-linux-x86_64

@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Kogical"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Weaponizing human compassion to keep your system up to date",
+        "Icon": "system-software-update",
+        "License": "Apache-2.0",
+        "Name": "Fluctus Updater",
+        "Version": "0.3.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

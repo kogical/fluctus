@@ -1,6 +1,6 @@
 # What is known about Apple's Liquid Glass
 
-Verified: 2026-12-17 · Covers: `crates/liquidglass/shaders/optics.wgsl`, `glass/tools/verify-glass-parity.py`
+Verified: 2026-12-17 · Covers: `crates/liquidglass/shaders/optics.wgsl`, `scripts/ts/src/glass/parity`
 
 What is known about Apple's Liquid Glass (macOS 26 Tahoe, iOS 26), how sure we are of each part, and where Fluctus follows it. Apple publishes no equations or shader code; read every number here with its source.
 
@@ -44,4 +44,4 @@ What is known about Apple's Liquid Glass (macOS 26 Tahoe, iOS 26), how sure we a
 
 ## Reference images
 
-The parity test compares against Apple's Newsroom captures from 9 June 2025 (macOS Tahoe Control Center, lock screen and hero; the Liquid Glass hero; iOS 26 home screens). They can't be redistributed: download them into `$FLUCTUS_PARITY_REFS`, under the file names `glass/tools/verify-glass-parity.py` expects.
+The parity test compares against Apple's Newsroom captures from 9 June 2025 (macOS Tahoe Control Center, lock screen and hero; the Liquid Glass hero; iOS 26 home screens). They can't be redistributed: download them into `$FLUCTUS_PARITY_REFS`, under the file names `scripts/ts/src/glass/parity/parity.ts` expects.
