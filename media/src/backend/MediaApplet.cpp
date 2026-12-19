@@ -18,6 +18,7 @@
 #include <QGuiApplication>
 
 #include <algorithm>
+#include <cmath>
 
 namespace fluctus::media::backend {
 
@@ -108,6 +109,13 @@ void MediaApplet::setFluctusGlassEnabled(bool enabled) {
         enabled ? QStringLiteral("loadEffect") : QStringLiteral("unloadEffect")
     );
     message << kFluctusGlassId;
+    QDBusConnection::sessionBus().asyncCall(message);
+}
+
+void MediaApplet::showVolumeOsd(double volume, const QString &name, const QString &iconName) const {
+    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/org/kde/osdService"),
+                                                  QStringLiteral("org.kde.osdService"), QStringLiteral("mediaPlayerVolumeChanged"));
+    message << static_cast<int>(std::lround(std::clamp(volume, 0.0, 1.0) * 100.0)) << name << iconName;
     QDBusConnection::sessionBus().asyncCall(message);
 }
 

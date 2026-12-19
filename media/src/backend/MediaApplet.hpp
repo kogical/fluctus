@@ -44,6 +44,9 @@ public:
     Q_INVOKABLE void refreshGlassEffectState();
     Q_INVOKABLE void setFluctusGlassEnabled(bool enabled);
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
+    /// Shows Plasma's own volume popup for one app, as Plasma's audio applet does for a player.
+    /// Fire and forget: without plasmashell's OSD service nothing happens.
+    Q_INVOKABLE void showVolumeOsd(double volume, const QString &name, const QString &iconName) const;
 
     /// "empty", "card" or "list" for mode 0 = Auto, 1 = Best, 2 = List.
     [[nodiscard]] Q_INVOKABLE QString viewKind(int mode, int sourceCount, int playingCount) const;
