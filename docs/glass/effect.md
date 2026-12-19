@@ -1,6 +1,6 @@
 # The Fluctus Glass effect
 
-Verified: 2026-12-17 · Covers: `extensions/glass/src`, `extensions/glass/kcm`, `extensions/glass/tests`, `scripts/ts/src/glass`, `scripts/just/glass.just`, `libs/glassclient`
+Verified: 2026-12-19 · Covers: `extensions/glass/src`, `extensions/glass/kcm`, `extensions/glass/tests`, `scripts/ts/src/glass`, `scripts/just/glass.just`, `libs/glassclient`
 
 How the KWin effect decides what gets glass, how clients talk to it, and how to test it without breaking your session.
 
@@ -14,7 +14,7 @@ How the KWin effect decides what gets glass, how clients talk to it, and how to 
 | `extensions/glass/src/material.*` | Parses a material (glass, plain blur or none) from the D-Bus parameters or the global settings. Pure Qt, unit-tested. |
 | `extensions/glass/src/fluctusglass.kcfg` | The effect's settings; `extensions/glass/kcm/` is its page in Desktop Effects. |
 | `extensions/glass/src/shaders/` | KWin-side GLSL for the blur chain and plain blur; the glass itself is drawn by the Rust engine. |
-| `libs/glassclient/` | The client side: `GlassRequest` (C++), `GlassArea` and `GlassSettingsDialog` (QML), `GlassProfile`; the protocol is `include/FluctusGlass/GlassProtocol.hpp`. |
+| `libs/glassclient/` | The client side: `GlassRequest` (C++), `GlassArea` and `GlassSettingsDialog` (QML), the same dialog and `GlassMaterialWidget` for Qt Widgets apps (`Fluctus::GlassWidgets`), `GlassProfile`; the protocol is `include/FluctusGlass/GlassProtocol.hpp`. |
 
 ## Two ways to get glass
 

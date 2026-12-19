@@ -1,6 +1,6 @@
 # What is known about Apple's Liquid Glass
 
-Verified: 2026-12-17 · Covers: `crates/liquidglass/shaders/optics.wgsl`, `scripts/ts/src/glass/parity`
+Verified: 2026-12-19 · Covers: `crates/liquidglass/shaders/optics.wgsl`, `scripts/ts/src/glass/parity`
 
 What is known about Apple's Liquid Glass (macOS 26 Tahoe, iOS 26), how sure we are of each part, and where Fluctus follows it. Apple publishes no equations or shader code; read every number here with its source.
 

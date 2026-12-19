@@ -1,6 +1,6 @@
 # Architecture
 
-Verified: 2026-12-17 · Covers: `CMakeLists.txt`, `Cargo.toml`, `extensions/dock/src`, `extensions/battery/src`, `extensions/media/src`, `extensions/updater/src`, `extensions/glass/src`, `libs`, `crates`
+Verified: 2026-12-19 · Covers: `CMakeLists.txt`, `Cargo.toml`, `extensions/dock/src`, `extensions/battery/src`, `extensions/media/src`, `extensions/updater/src`, `extensions/glass/src`, `libs`, `crates`
 
 What each part of the monorepo is, how the parts talk to each other, and which license each one carries.
 
@@ -19,7 +19,7 @@ What each part of the monorepo is, how the parts talk to each other, and which l
 | `crates/liquidglass/` | Rust rendering engine the effect links (`gl` + `ffi` features) | Apache-2.0 |
 | `crates/scintilla/` | Standalone async Rust crate for device discovery and battery reading (`ffi` feature for C/C++) | Apache-2.0 OR MIT |
 
-All four applets are compiled `Plasma::Applet` plugins (`plasma_add_applet`) with a thin QML package. Each one keeps its logic in a headless `src/core/` that its tests use without Plasma, and its Plasma/KDE integration in `src/backend/`. The dock adds a Qt Quick layer, `src/quick/`.
+All four applets are compiled `Plasma::Applet` plugins (`plasma_add_applet`) with a thin QML package. Each one keeps its logic in a headless `src/core/` that its tests use without Plasma, and its Plasma/KDE integration in `src/backend/`. The dock adds a Qt Quick layer, `src/quick/`, and stack persistence, `src/storage/`.
 
 ## How glass gets on screen
 
