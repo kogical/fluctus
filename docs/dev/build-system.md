@@ -21,9 +21,9 @@ How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 
 ## CI
 
-`.github/workflows/ci.yml` has one job, `ci`: it installs the toolchain and Bun on Arch Linux and runs `just ci` (the scripts' checks, `docs-check`, clang-tidy, clippy, Rust tests, and C++ tests in Release and under ASan + UBSan). Run `just fmt && just ci` locally before pushing; the pull request template asks for it.
+`.github/workflows/ci.yml` installs the toolchain and Bun on Arch Linux and runs `just ci` as two parallel jobs: `just lint test` (the scripts' checks, `docs-check`, clang-tidy, clippy, Rust tests, C++ tests in Release) and `just test-san` (the C++ tests under ASan + UBSan). Run `just fmt && just ci` locally before pushing; the pull request template asks for it.
 
-Only pushes to `main` save caches (ccache, Cargo, pacman); pull requests restore `main`'s. A cache a pull request saved would be visible to that pull request only and would push `main`'s out of the 10 GB quota. The CMake trees aren't cached: a fresh checkout makes every source newer than its object file, so ccache does the work instead.
+Only pushes to `main` save caches (ccache and Cargo per job, pacman once); pull requests restore `main`'s. A cache a pull request saved would be visible to that pull request only and would push `main`'s out of the 10 GB quota. The CMake trees aren't cached: a fresh checkout makes every source newer than its object file, so ccache does the work instead.
 
 ## Adding a component
 
