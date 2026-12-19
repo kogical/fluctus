@@ -1,8 +1,8 @@
 # Versions, channels and releases
 
-Verified: 2026-12-19 · Covers: `scripts/ts/src/release`, `scripts/ts/src/install/channel.ts`, `CHANGELOG.md`, `packaging/arch`
+Verified: 2026-12-19 · Covers: `scripts/ts/src/release`, `scripts/ts/src/install/channel.ts`, `CHANGELOG.md`, `packaging/arch`, `compat`, `scripts/ts/src/compat`, `.github/workflows/compat.yml`
 
-How Fluctus is versioned, how `just update` picks what to build, and how to cut a release.
+How Fluctus is versioned, how `just update` picks what to build, how to cut a release, and which Plasma releases it was tested on.
 
 ## One version
 
@@ -28,3 +28,10 @@ How Fluctus is versioned, how `just update` picks what to build, and how to cut 
 
 - `packaging/arch/fluctus` builds the release tag named by its `pkgver`; `packaging/arch/fluctus-git` builds `main`, with `pkgver()` derived from `git describe`.
 - Before the first tag, `fluctus-git` reports `0.2.0.r<commits>.g<sha>`, the scheme it used before releases existed, so pacman never sees a downgrade.
+
+## Plasma compatibility
+
+- `compat/plasma.json` lists each Plasma release someone ran Fluctus on, newest first: `status` (`works` or `broken`), the Fluctus version tested, the date and notes. `just lint` validates it and fails on `untested`.
+- Every 6 hours `.github/workflows/compat.yml` runs `just compat propose`: when the newest stable Plasma (from plasma-workspace's tags; patch .80 and up are betas) isn't listed, it opens one pull request from `bot/plasma-compat` adding it as `untested`. A person tests it, fills in the entry and merges.
+- A newer release replaces that pull request instead of opening a second, so releases nobody got to are never recorded. It leaves a release alone once its pull request was closed without merging, or while its open pull request already proposes it.
+- Pull requests opened with the workflow's token don't start CI; pushing the filled-in entry does. The repository must allow GitHub Actions to create pull requests (Settings → Actions → General).

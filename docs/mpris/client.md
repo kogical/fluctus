@@ -1,6 +1,6 @@
 # MPRIS client
 
-Verified: 2026-12-18 · Covers: `libs/mpris`, `extensions/dock/src/backend/MprisTypes.hpp`, `extensions/media/src/backend/MprisTypes.hpp`
+Verified: 2026-12-19 · Covers: `libs/mpris`, `extensions/dock/src/backend/MprisTypes.hpp`, `extensions/media/src/backend/MprisTypes.hpp`
 
 How `Fluctus::Mpris` finds media players on the session bus, matches them to tasks, and how to use it from an applet.
 

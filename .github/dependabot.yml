@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Kogical
+# SPDX-License-Identifier: Apache-2.0
+#
+# One weekly pull request with every version update: the pinned actions (SHA and version comment),
+# the Rust toolchain, the Cargo workspace and the scripts' Bun packages.
+
+version: 2
+
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+      day: monday
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: rust-toolchain
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: cargo
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: bun
+    directory: /scripts/ts
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    commit-message:
+      prefix: "chore(deps)"

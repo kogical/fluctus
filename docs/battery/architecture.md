@@ -1,6 +1,6 @@
 # Battery widget architecture
 
-Verified: 2026-12-18 · Covers: `extensions/battery/src`, `extensions/battery/package`, `extensions/battery/CMakeLists.txt`, `extensions/battery/tests`, `scripts/ts/src/demo/battery.ts`
+Verified: 2026-12-19 · Covers: `extensions/battery/src`, `extensions/battery/package`, `extensions/battery/CMakeLists.txt`, `extensions/battery/tests`, `scripts/ts/src/demo/battery.ts`
 
 How Fluctus Battery gets device data from `scintilla` and turns it into a panel indicator and a popup.
 
