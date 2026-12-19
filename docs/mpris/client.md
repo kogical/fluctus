@@ -1,6 +1,6 @@
 # MPRIS client
 
-Verified: 2026-12-18 · Covers: `libs/mpris`, `dock/src/backend/MprisTypes.hpp`, `media/src/backend/MprisTypes.hpp`
+Verified: 2026-12-18 · Covers: `libs/mpris`, `extensions/dock/src/backend/MprisTypes.hpp`, `extensions/media/src/backend/MprisTypes.hpp`
 
 How `Fluctus::Mpris` finds media players on the session bus, matches them to tasks, and how to use it from an applet.
 
@@ -25,7 +25,7 @@ Qt Core and Qt DBus only, so the library stays Apache-2.0 and usable outside Pla
 
 ## Using it from an applet
 
-Link `Fluctus::Mpris` and add a header like `dock/src/backend/MprisTypes.hpp` (or Fluctus Media's, which also registers its own `MediaSources`) to the applet's sources, which names the types in the applet's own QML module with `QML_FOREIGN`; [decisions.md](../overview/decisions.md) says why. The header's folder must be on the target's include path, because qmltyperegistrar includes it by file name.
+Link `Fluctus::Mpris` and add a header like `extensions/dock/src/backend/MprisTypes.hpp` (or Fluctus Media's, which also registers its own `MediaSources`) to the applet's sources, which names the types in the applet's own QML module with `QML_FOREIGN`; [decisions.md](../overview/decisions.md) says why. The header's folder must be on the target's include path, because qmltyperegistrar includes it by file name.
 
 ## Tests
 

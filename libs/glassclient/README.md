@@ -1,6 +1,6 @@
 # Fluctus Glass client
 
-A small Apache-2.0 library that lets any Qt app ask [Fluctus Glass](../../glass/README.md) for Liquid Glass behind parts of its own windows. It talks to the effect over D-Bus and links no GPL code, so you can embed it anywhere.
+A small Apache-2.0 library that lets any Qt app ask [Fluctus Glass](../../extensions/glass/README.md) for Liquid Glass behind parts of its own windows. It talks to the effect over D-Bus and links no GPL code, so you can embed it anywhere.
 
 | Piece | For | Installed |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Window {
 | `pointerLight`, `pointerBulge`, `pointerRadius` | How the glass reacts to the pointer |
 | `available`, `active` | Read-only: the effect is running, and it is rendering this area |
 
-The complete list is in [GlassArea.hpp](qml/GlassArea.hpp); runnable demos are in [glass/examples](../../glass/examples/).
+The complete list is in [GlassArea.hpp](qml/GlassArea.hpp); runnable demos are in [examples/](examples/).
 
 ## Let users tune the glass
 

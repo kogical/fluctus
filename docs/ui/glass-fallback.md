@@ -1,6 +1,6 @@
 # Problems and the glass fallback
 
-Verified: 2026-12-17 · Covers: `dock/package/contents/ui/GlassEffectNotice.qml`, `dock/package/contents/ui/PopupGlassBackdrop.qml`, `battery/package/contents/ui/WidgetSurface.qml`, `media/package/contents/ui/WidgetSurface.qml`, `updater/package/contents/ui/WidgetSurface.qml`, `dock/src/backend/FluctusApplet.cpp`
+Verified: 2026-12-17 · Covers: `extensions/dock/package/contents/ui/GlassEffectNotice.qml`, `extensions/dock/package/contents/ui/PopupGlassBackdrop.qml`, `extensions/battery/package/contents/ui/WidgetSurface.qml`, `extensions/media/package/contents/ui/WidgetSurface.qml`, `extensions/updater/package/contents/ui/WidgetSurface.qml`, `extensions/dock/src/backend/FluctusApplet.cpp`
 
 How widgets report missing pieces, and how they keep working when Fluctus Glass isn't there.
 

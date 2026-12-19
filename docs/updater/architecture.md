@@ -1,6 +1,6 @@
 # Updater architecture
 
-Verified: 2026-12-17 · Covers: `updater/src`, `updater/package`, `updater/packs`, `updater/tests`
+Verified: 2026-12-17 · Covers: `extensions/updater/src`, `extensions/updater/package`, `extensions/updater/packs`, `extensions/updater/tests`
 
 How Fluctus Updater finds pending updates without root, decides what's worth showing, and picks the mascot's mood.
 
@@ -8,10 +8,10 @@ How Fluctus Updater finds pending updates without root, decides what's worth sho
 
 | Layer | Path | What it holds |
 | --- | --- | --- |
-| Core | `updater/src/core/` | Headless logic: `ArchVersion` (ALPM `vercmp`), `PacmanLogParser` (last upgrade, installs in progress, reboot detection), `PackageFilter` (what's notable), `MoodEngine` (mood, staleness, circuit breaker), `MascotPack` (pack model and sprite fallback). Tested by `test_updater_core`. |
-| Backend | `updater/src/backend/` | `UpdaterApplet`, `UpdateChecker` (runs the check commands, fetches the security feed), `SystemWatchers` (file and journal watchers), `UpdateListModel`, `PackManager` (built-in and imported packs). |
-| QML | `updater/package/contents/ui/` | Compact and full views, `MascotView`, update rows and the settings pages, including a Preview page that plays every mood. |
-| Packs | `updater/packs/` | The built-in mascot packs (`cat`, `edek`, `robot`, `minimal`), embedded through `packs.qrc`. |
+| Core | `extensions/updater/src/core/` | Headless logic: `ArchVersion` (ALPM `vercmp`), `PacmanLogParser` (last upgrade, installs in progress, reboot detection), `PackageFilter` (what's notable), `MoodEngine` (mood, staleness, circuit breaker), `MascotPack` (pack model and sprite fallback). Tested by `test_updater_core`. |
+| Backend | `extensions/updater/src/backend/` | `UpdaterApplet`, `UpdateChecker` (runs the check commands, fetches the security feed), `SystemWatchers` (file and journal watchers), `UpdateListModel`, `PackManager` (built-in and imported packs). |
+| QML | `extensions/updater/package/contents/ui/` | Compact and full views, `MascotView`, update rows and the settings pages, including a Preview page that plays every mood. |
+| Packs | `extensions/updater/packs/` | The built-in mascot packs (`cat`, `edek`, `robot`, `minimal`), embedded through `packs.qrc`. |
 
 ## Finding updates
 

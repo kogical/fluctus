@@ -3,8 +3,8 @@
 //
 // Liquid Glass optical core: the one copy of the glass math, shared by both hosts.
 //   - crates/liquidglass: `build.rs` splices this file into `liquidglass.wgsl` (KWin, wgpu, glow).
-//   - libs/liquidglass:   `build.rs` lowers it with naga to GLSL and the result is committed as
-//     `libs/liquidglass/shaders/liquidglass_core.glsl` (Qt Quick). Regenerate it with
+//   - libs/liquidglass-qml:   `build.rs` lowers it with naga to GLSL and the result is committed as
+//     `libs/liquidglass-qml/shaders/liquidglass_core.glsl` (Qt Quick). Regenerate it with
 //     `just liquidglass qt-core`; `cargo test` fails while the committed copy is stale.
 //
 // Pure functions only: no bindings, no entry points. Hosts fill `LgParams` from their uniforms.

@@ -37,7 +37,7 @@ pub mod gles300 {
     pub const LIQUIDGLASS_FRAG: &str = include_str!(concat!(env!("OUT_DIR"), "/liquidglass.gles300.frag"));
 }
 
-/// The optics functions lowered to GLSL for the Qt Quick module (`libs/liquidglass`), which
+/// The optics functions lowered to GLSL for the Qt Quick module (`libs/liquidglass-qml`), which
 /// commits a copy as `shaders/liquidglass_core.glsl`.
 pub const QT_CORE_GLSL: &str = include_str!(concat!(env!("OUT_DIR"), "/liquidglass_core.glsl"));
 
@@ -97,7 +97,7 @@ mod tests {
     /// that copy is stale; `just liquidglass qt-core` (LIQUIDGLASS_BLESS=1) rewrites it.
     #[test]
     fn qt_core_glsl_is_up_to_date() {
-        let qt_module = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../libs/liquidglass");
+        let qt_module = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../libs/liquidglass-qml");
         if !qt_module.join("CMakeLists.txt").is_file() {
             // Built outside the Fluctus tree (e.g. from a crate tarball): nothing to compare.
             return;
