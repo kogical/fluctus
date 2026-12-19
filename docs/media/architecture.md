@@ -42,6 +42,7 @@ How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and 
 ## Panel
 
 - `CompactView.qml` draws the strip blocks in a horizontal panel and only the cover in a vertical or short one. Middle-click plays or pauses; the wheel changes volume, seeks, or does nothing (`panelWheel`).
+- Scrolling to change the volume shows Plasma's own per-player volume popup (`osdService.mediaPlayerVolumeChanged` over D-Bus, `MediaApplet::showVolumeOsd`).
 - With nothing playing it hides (`panelEmpty`) or shows a placeholder, and it always shows in Edit Mode so it can still be found.
 
 ## Tests

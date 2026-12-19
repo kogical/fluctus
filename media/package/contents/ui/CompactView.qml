@@ -80,10 +80,17 @@ MouseArea {
             }
             return;
         }
+        let level = -1;
         if (app) {
-            app.volume = Math.max(0, Math.min(1, app.volume + steps * 0.05));
+            level = Math.max(0, Math.min(1, app.volume + steps * 0.05));
+            app.volume = level;
         } else if (player.canControl) {
-            player.setVolume(Math.max(0, Math.min(1, player.volume + steps * 0.05)));
+            level = Math.max(0, Math.min(1, player.volume + steps * 0.05));
+            player.setVolume(level);
+        }
+        // Plasma's own volume popup, named after the player, as its audio applet shows it.
+        if (level >= 0) {
+            Plasmoid.showVolumeOsd(level, player.identity, sources ? sources.iconFor(player) : "audio-volume-high");
         }
     }
 
