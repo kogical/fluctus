@@ -18,6 +18,7 @@ import 'scripts/just/install.just'
 import 'scripts/just/release.just'
 import 'scripts/just/docs.just'
 import 'scripts/just/scripts.just'
+import 'scripts/just/compat.just'
 
 # Fluctus Dock, the Plasma task manager applet
 mod dock 'scripts/just/dock.just'

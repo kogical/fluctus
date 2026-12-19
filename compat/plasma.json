@@ -1,0 +1,10 @@
+{
+  "plasma": [
+    {
+      "plasma": "6.8.4",
+      "status": "works",
+      "fluctus": "0.3.0",
+      "tested": "2026-12-19"
+    }
+  ]
+}
