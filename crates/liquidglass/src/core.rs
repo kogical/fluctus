@@ -54,7 +54,12 @@ pub struct LgColor {
 }
 
 impl LgColor {
-    pub const TRANSPARENT: Self = Self { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+    pub const TRANSPARENT: Self = Self {
+        r: 0.0,
+        g: 0.0,
+        b: 0.0,
+        a: 0.0,
+    };
 
     #[inline]
     pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
@@ -80,7 +85,12 @@ pub struct LgRect {
 impl LgRect {
     #[inline]
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     #[inline]
@@ -271,9 +281,8 @@ impl LgMaterial {
     pub fn draw_margin(&self) -> f32 {
         let mut margin = self.border_width + 2.0;
         if self.shadow_color.a > 0.001 {
-            margin = margin.max(
-                self.shadow_blur + self.shadow_offset_x.abs().max(self.shadow_offset_y.abs()),
-            );
+            margin = margin
+                .max(self.shadow_blur + self.shadow_offset_x.abs().max(self.shadow_offset_y.abs()));
         }
         margin.ceil()
     }
@@ -537,10 +546,26 @@ struct KawaseLevel {
 }
 
 const KAWASE_LEVELS: [KawaseLevel; 4] = [
-    KawaseLevel { min_offset: 1.0, max_offset: 2.0, expand_size: 10 },
-    KawaseLevel { min_offset: 2.0, max_offset: 3.0, expand_size: 20 },
-    KawaseLevel { min_offset: 2.0, max_offset: 5.0, expand_size: 50 },
-    KawaseLevel { min_offset: 3.0, max_offset: 8.0, expand_size: 150 },
+    KawaseLevel {
+        min_offset: 1.0,
+        max_offset: 2.0,
+        expand_size: 10,
+    },
+    KawaseLevel {
+        min_offset: 2.0,
+        max_offset: 3.0,
+        expand_size: 20,
+    },
+    KawaseLevel {
+        min_offset: 2.0,
+        max_offset: 5.0,
+        expand_size: 50,
+    },
+    KawaseLevel {
+        min_offset: 3.0,
+        max_offset: 8.0,
+        expand_size: 150,
+    },
 ];
 
 /// Maps `frost` (`0..1`) to KWin blur strength (`0` = sharp, `1..=15`).
@@ -557,11 +582,20 @@ pub fn strength_for_frost(frost: f32) -> u32 {
 #[must_use]
 pub fn kawase_for_strength(strength: u32, scale: f32) -> KawaseStep {
     if strength == 0 {
-        return KawaseStep { iterations: 0, offset: 0.0 };
+        return KawaseStep {
+            iterations: 0,
+            offset: 0.0,
+        };
     }
     const STEPS: i32 = 15;
-    let sum: f32 = KAWASE_LEVELS.iter().map(|l| l.max_offset - l.min_offset).sum();
-    let mut table = [KawaseStep { iterations: 1, offset: 1.0 }; 15];
+    let sum: f32 = KAWASE_LEVELS
+        .iter()
+        .map(|l| l.max_offset - l.min_offset)
+        .sum();
+    let mut table = [KawaseStep {
+        iterations: 1,
+        offset: 1.0,
+    }; 15];
     let mut idx = 0usize;
     let mut remaining = STEPS;
     for (i, level) in KAWASE_LEVELS.iter().enumerate() {
@@ -631,10 +665,22 @@ pub fn ortho_projection(width: f32, height: f32, y_origin: LgYOrigin) -> [f32; 1
     //  places row 0 at the top of the screen when blitted!)
     let _ = y_origin;
     [
-        2.0 / w, 0.0,      0.0, 0.0,
-        0.0,    -2.0 / h,  0.0, 0.0,
-        0.0,     0.0,      1.0, 0.0,
-        -1.0,    1.0,      0.0, 1.0,
+        2.0 / w,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -2.0 / h,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -1.0,
+        1.0,
+        0.0,
+        1.0,
     ]
 }
 
@@ -728,7 +774,12 @@ impl GlassUniforms {
 
         Self {
             projection,
-            glass_rect: [shape.rect.x, shape.rect.y, shape.rect.width, shape.rect.height],
+            glass_rect: [
+                shape.rect.x,
+                shape.rect.y,
+                shape.rect.width,
+                shape.rect.height,
+            ],
             uv_rect,
             uv_clamp,
             tint: m.tint.to_array(),
@@ -736,19 +787,9 @@ impl GlassUniforms {
             outer_border: m.outer_border.to_array(),
             shadow_color: m.shadow_color.to_array(),
             tex_and_blur: [tw, th, bhx, bhy],
-            optics_a: [
-                shape.radius,
-                clamped_bezel,
-                m.refraction * s,
-                m.dispersion,
-            ],
+            optics_a: [shape.radius, clamped_bezel, m.refraction * s, m.dispersion],
             optics_b: [m.magnify, m.edge_bend, m.saturation, m.brightness],
-            rim_params: [
-                m.highlight,
-                m.highlight_width * s,
-                angle.cos(),
-                angle.sin(),
-            ],
+            rim_params: [m.highlight, m.highlight_width * s, angle.cos(), angle.sin()],
             surface_a: [m.edge_shade, m.sheen, m.border_width * s, m.grain],
             shadow_a: [
                 m.shadow_blur * s,
@@ -770,8 +811,16 @@ impl GlassUniforms {
             ],
             misc: [
                 blur_offset,
-                if backdrop.y_origin == LgYOrigin::BottomLeft { 1.0 } else { 0.0 },
-                if target.premultiplied_output != 0 { 1.0 } else { 0.0 },
+                if backdrop.y_origin == LgYOrigin::BottomLeft {
+                    1.0
+                } else {
+                    0.0
+                },
+                if target.premultiplied_output != 0 {
+                    1.0
+                } else {
+                    0.0
+                },
                 0.0,
             ],
             white_ref: [ref_white[0], ref_white[1], ref_white[2], 0.0],
@@ -855,10 +904,23 @@ mod tests {
     fn sdf_circle_is_exact_and_rect_is_continuous() {
         // Full circle (r == minHalf) must relax to n=2.0 -> exact Euclidean distance
         let d_45 = sd_round_rect([48.0 * 0.70710678, 48.0 * 0.70710678], [48.0, 48.0], 48.0);
-        assert!(d_45.abs() < 0.05, "circle SDF at 45deg should be ~0, got {d_45}");
+        assert!(
+            d_45.abs() < 0.05,
+            "circle SDF at 45deg should be ~0, got {d_45}"
+        );
         // Rounded rect (r < minHalf) uses n=2.2 -> slightly fuller than circular arc at 45deg
-        let d_rect_corner = sd_round_rect([200.0 - 50.0 + 50.0 * 0.70710678, 150.0 - 50.0 + 50.0 * 0.70710678], [200.0, 150.0], 50.0);
-        assert!(d_rect_corner < -1.0, "continuous n=2.2 corner should bulge slightly outward, got {d_rect_corner}");
+        let d_rect_corner = sd_round_rect(
+            [
+                200.0 - 50.0 + 50.0 * 0.70710678,
+                150.0 - 50.0 + 50.0 * 0.70710678,
+            ],
+            [200.0, 150.0],
+            50.0,
+        );
+        assert!(
+            d_rect_corner < -1.0,
+            "continuous n=2.2 corner should bulge slightly outward, got {d_rect_corner}"
+        );
     }
 
     #[test]

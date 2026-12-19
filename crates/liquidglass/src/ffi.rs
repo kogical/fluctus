@@ -8,11 +8,11 @@
 use core::ffi::{c_char, c_void};
 
 #[cfg(feature = "gl")]
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::core::{
-    expand_for_iterations, kawase_for_strength, strength_for_frost, LgEffectsState, LgKawaseStep,
-    LgMaterial,
+    LgEffectsState, LgKawaseStep, LgMaterial, expand_for_iterations, kawase_for_strength,
+    strength_for_frost,
 };
 #[cfg(feature = "gl")]
 use crate::core::{LgRenderParams, LgStatus};
@@ -32,7 +32,8 @@ pub struct LgGlRenderer {
 
 /// Host callback resolving OpenGL function pointers by null-terminated symbol name
 /// (e.g. `eglGetProcAddress` or `glXGetProcAddress`).
-pub type LgGlProcAddr = Option<unsafe extern "C" fn(name: *const c_char, user_data: *mut c_void) -> *const c_void>;
+pub type LgGlProcAddr =
+    Option<unsafe extern "C" fn(name: *const c_char, user_data: *mut c_void) -> *const c_void>;
 
 /// Returns the default Apple-accurate Liquid Glass material parameters.
 #[unsafe(no_mangle)]
@@ -127,7 +128,10 @@ pub extern "C" fn lg_strength_for_frost(frost: f32) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn lg_kawase_for_strength(strength: u32, scale: f32) -> LgKawaseStep {
     let step = kawase_for_strength(strength, scale);
-    LgKawaseStep { iterations: step.iterations as u32, offset: step.offset }
+    LgKawaseStep {
+        iterations: step.iterations as u32,
+        offset: step.offset,
+    }
 }
 
 /// Minimum backdrop expansion (device px) that `iterations` Dual Kawase passes sample beyond a rect.

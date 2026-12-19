@@ -12,8 +12,8 @@ use std::num::NonZeroU32;
 use glow::HasContext;
 
 use crate::core::{
-    kawase_for_strength, push_clipped_quad_verts, strength_for_frost, GlassUniforms,
-    KawaseUniforms, LgPixelFormat, LgRect, LgRenderParams, LgShape, LgStatus, LgYOrigin,
+    GlassUniforms, KawaseUniforms, LgPixelFormat, LgRect, LgRenderParams, LgShape, LgStatus,
+    LgYOrigin, kawase_for_strength, push_clipped_quad_verts, strength_for_frost,
 };
 use crate::shaders::{gl_reflection, gles300, glsl330};
 
@@ -34,19 +34,42 @@ struct GlBlurLevel {
 impl GlBlurLevel {
     /// Allocates one linear, edge-clamped render target. A host pixel-unpack buffer is unbound
     /// around the allocation so `glTexImage2D(.., NULL)` never reads from it.
-    unsafe fn new(gl: &glow::Context, width: u32, height: u32, format: LgPixelFormat) -> Result<Self, LgStatus> {
+    unsafe fn new(
+        gl: &glow::Context,
+        width: u32,
+        height: u32,
+        format: LgPixelFormat,
+    ) -> Result<Self, LgStatus> {
         let (internal_fmt, data_fmt, data_ty) = gl_format_tuple(format);
         unsafe {
             let unpack = gl.get_parameter_i32(glow::PIXEL_UNPACK_BUFFER_BINDING);
             if unpack != 0 {
                 gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
             }
-            let texture = gl.create_texture().map_err(|_| LgStatus::GlFramebufferError)?;
+            let texture = gl
+                .create_texture()
+                .map_err(|_| LgStatus::GlFramebufferError)?;
             gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MIN_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MAG_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_S,
+                glow::CLAMP_TO_EDGE as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_T,
+                glow::CLAMP_TO_EDGE as i32,
+            );
             gl.tex_image_2d(
                 glow::TEXTURE_2D,
                 0,
@@ -59,7 +82,10 @@ impl GlBlurLevel {
                 glow::PixelUnpackData::Slice(None),
             );
             if unpack != 0 {
-                gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, NonZeroU32::new(unpack as u32).map(glow::NativeBuffer));
+                gl.bind_buffer(
+                    glow::PIXEL_UNPACK_BUFFER,
+                    NonZeroU32::new(unpack as u32).map(glow::NativeBuffer),
+                );
             }
             let fbo = match gl.create_framebuffer() {
                 Ok(fbo) => fbo,
@@ -69,13 +95,24 @@ impl GlBlurLevel {
                 }
             };
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), 0);
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(texture),
+                0,
+            );
             if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
                 gl.delete_framebuffer(fbo);
                 gl.delete_texture(texture);
                 return Err(LgStatus::GlFramebufferError);
             }
-            Ok(Self { texture, fbo, width, height })
+            Ok(Self {
+                texture,
+                fbo,
+                width,
+                height,
+            })
         }
     }
 
@@ -99,8 +136,14 @@ struct GlBlurChain {
 }
 
 impl GlBlurChain {
-    unsafe fn new(gl: &glow::Context, base_size: [u32; 2], iterations: usize, format: LgPixelFormat) -> Result<Self, LgStatus> {
-        let full = unsafe { GlBlurLevel::new(gl, base_size[0].max(1), base_size[1].max(1), format)? };
+    unsafe fn new(
+        gl: &glow::Context,
+        base_size: [u32; 2],
+        iterations: usize,
+        format: LgPixelFormat,
+    ) -> Result<Self, LgStatus> {
+        let full =
+            unsafe { GlBlurLevel::new(gl, base_size[0].max(1), base_size[1].max(1), format)? };
         let mut levels: Vec<GlBlurLevel> = Vec::with_capacity(iterations);
         for i in 1..=iterations {
             let w = (base_size[0] >> i).max(1);
@@ -118,7 +161,13 @@ impl GlBlurChain {
                 }
             }
         }
-        Ok(Self { base_size, format, levels, full, last_used: 0 })
+        Ok(Self {
+            base_size,
+            format,
+            levels,
+            full,
+            last_used: 0,
+        })
     }
 
     unsafe fn delete(self, gl: &glow::Context) {
@@ -143,7 +192,10 @@ impl GlBlurPool {
     const MAX_CHAINS: usize = 6;
 
     fn new() -> Self {
-        Self { chains: Vec::new(), clock: 0 }
+        Self {
+            chains: Vec::new(),
+            clock: 0,
+        }
     }
 
     unsafe fn clear(&mut self, gl: &glow::Context) {
@@ -162,11 +214,9 @@ impl GlBlurPool {
         format: LgPixelFormat,
     ) -> Result<usize, LgStatus> {
         self.clock += 1;
-        if let Some(idx) = self
-            .chains
-            .iter()
-            .position(|c| c.base_size == base_size && c.format == format && c.levels.len() == iterations)
-        {
+        if let Some(idx) = self.chains.iter().position(|c| {
+            c.base_size == base_size && c.format == format && c.levels.len() == iterations
+        }) {
             self.chains[idx].last_used = self.clock;
             return Ok(idx);
         }
@@ -307,9 +357,19 @@ impl SavedGlState {
         unsafe {
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, to_native_fbo(self.draw_fbo as u32));
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, to_native_fbo(self.read_fbo as u32));
-            gl.viewport(self.viewport[0], self.viewport[1], self.viewport[2], self.viewport[3]);
+            gl.viewport(
+                self.viewport[0],
+                self.viewport[1],
+                self.viewport[2],
+                self.viewport[3],
+            );
             set_cap(gl, glow::SCISSOR_TEST, self.scissor_enabled);
-            gl.scissor(self.scissor_box[0], self.scissor_box[1], self.scissor_box[2], self.scissor_box[3]);
+            gl.scissor(
+                self.scissor_box[0],
+                self.scissor_box[1],
+                self.scissor_box[2],
+                self.scissor_box[3],
+            );
             set_cap(gl, glow::BLEND, self.blend_enabled);
             gl.blend_func_separate(
                 self.blend_src_rgb as u32,
@@ -324,19 +384,46 @@ impl SavedGlState {
             if !self.is_gles {
                 set_cap(gl, glow::FRAMEBUFFER_SRGB, self.srgb_enabled);
             }
-            gl.color_mask(self.color_mask[0], self.color_mask[1], self.color_mask[2], self.color_mask[3]);
+            gl.color_mask(
+                self.color_mask[0],
+                self.color_mask[1],
+                self.color_mask[2],
+                self.color_mask[3],
+            );
             gl.use_program(NonZeroU32::new(self.program as u32).map(glow::NativeProgram));
             gl.bind_vertex_array(NonZeroU32::new(self.vao as u32).map(glow::NativeVertexArray));
-            gl.bind_buffer(glow::ARRAY_BUFFER, NonZeroU32::new(self.array_buf as u32).map(glow::NativeBuffer));
+            gl.bind_buffer(
+                glow::ARRAY_BUFFER,
+                NonZeroU32::new(self.array_buf as u32).map(glow::NativeBuffer),
+            );
             // Indexed first: glBindBufferBase also rebinds the generic UNIFORM_BUFFER target.
-            gl.bind_buffer_base(glow::UNIFORM_BUFFER, 0, NonZeroU32::new(self.ubo_binding0 as u32).map(glow::NativeBuffer));
-            gl.bind_buffer(glow::UNIFORM_BUFFER, NonZeroU32::new(self.ubo_binding as u32).map(glow::NativeBuffer));
+            gl.bind_buffer_base(
+                glow::UNIFORM_BUFFER,
+                0,
+                NonZeroU32::new(self.ubo_binding0 as u32).map(glow::NativeBuffer),
+            );
+            gl.bind_buffer(
+                glow::UNIFORM_BUFFER,
+                NonZeroU32::new(self.ubo_binding as u32).map(glow::NativeBuffer),
+            );
             gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, NonZeroU32::new(self.tex0 as u32).map(glow::NativeTexture));
-            gl.bind_sampler(0, NonZeroU32::new(self.sampler0 as u32).map(glow::NativeSampler));
+            gl.bind_texture(
+                glow::TEXTURE_2D,
+                NonZeroU32::new(self.tex0 as u32).map(glow::NativeTexture),
+            );
+            gl.bind_sampler(
+                0,
+                NonZeroU32::new(self.sampler0 as u32).map(glow::NativeSampler),
+            );
             gl.active_texture(glow::TEXTURE1);
-            gl.bind_texture(glow::TEXTURE_2D, NonZeroU32::new(self.tex1 as u32).map(glow::NativeTexture));
-            gl.bind_sampler(1, NonZeroU32::new(self.sampler1 as u32).map(glow::NativeSampler));
+            gl.bind_texture(
+                glow::TEXTURE_2D,
+                NonZeroU32::new(self.tex1 as u32).map(glow::NativeTexture),
+            );
+            gl.bind_sampler(
+                1,
+                NonZeroU32::new(self.sampler1 as u32).map(glow::NativeSampler),
+            );
             gl.active_texture(self.active_tex as u32);
         }
     }
@@ -372,7 +459,9 @@ unsafe fn compile_program(
     tex1_name: Option<&str>,
 ) -> Result<GlProgram, LgStatus> {
     unsafe {
-        let vs = gl.create_shader(glow::VERTEX_SHADER).map_err(|_| LgStatus::GlCompileError)?;
+        let vs = gl
+            .create_shader(glow::VERTEX_SHADER)
+            .map_err(|_| LgStatus::GlCompileError)?;
         gl.shader_source(vs, vert_src);
         gl.compile_shader(vs);
         if !gl.get_shader_compile_status(vs) {
@@ -426,7 +515,12 @@ unsafe fn compile_program(
             gl.uniform_1_i32(Some(loc), 1);
         }
 
-        Ok(GlProgram { program, ubo_binding_ok, loc_tex0, loc_tex1 })
+        Ok(GlProgram {
+            program,
+            ubo_binding_ok,
+            loc_tex0,
+            loc_tex1,
+        })
     }
 }
 
@@ -465,8 +559,18 @@ impl GlRenderer {
         let saved = unsafe { SavedGlState::capture(&gl, is_gles) };
         let init_res = unsafe { Self::init_resources(&gl, is_gles) };
         unsafe { saved.restore(&gl) };
-        let (prog_down, prog_up, prog_glass, sampler, empty_vao, glass_vao, vbo, vbo_capacity, kawase_ubo, glass_ubo) =
-            init_res?;
+        let (
+            prog_down,
+            prog_up,
+            prog_glass,
+            sampler,
+            empty_vao,
+            glass_vao,
+            vbo,
+            vbo_capacity,
+            kawase_ubo,
+            glass_ubo,
+        ) = init_res?;
 
         Ok(Self {
             gl,
@@ -591,8 +695,10 @@ impl GlRenderer {
             gl.sampler_parameter_i32(sampler, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
         }
 
-        let empty_vao = unsafe { gl.create_vertex_array() }.map_err(|_| LgStatus::GlCompileError)?;
-        let glass_vao = unsafe { gl.create_vertex_array() }.map_err(|_| LgStatus::GlCompileError)?;
+        let empty_vao =
+            unsafe { gl.create_vertex_array() }.map_err(|_| LgStatus::GlCompileError)?;
+        let glass_vao =
+            unsafe { gl.create_vertex_array() }.map_err(|_| LgStatus::GlCompileError)?;
         let vbo = unsafe { gl.create_buffer() }.map_err(|_| LgStatus::GlCompileError)?;
         let kawase_ubo = unsafe { gl.create_buffer() }.map_err(|_| LgStatus::GlCompileError)?;
         let glass_ubo = unsafe { gl.create_buffer() }.map_err(|_| LgStatus::GlCompileError)?;
@@ -630,8 +736,24 @@ impl GlRenderer {
             );
         }
 
-        let _ = (&prog_down.loc_tex0, &prog_up.loc_tex0, &prog_glass.loc_tex0, &prog_glass.loc_tex1);
-        Ok((prog_down, prog_up, prog_glass, sampler, empty_vao, glass_vao, vbo, vbo_capacity, kawase_ubo, glass_ubo))
+        let _ = (
+            &prog_down.loc_tex0,
+            &prog_up.loc_tex0,
+            &prog_glass.loc_tex0,
+            &prog_glass.loc_tex1,
+        );
+        Ok((
+            prog_down,
+            prog_up,
+            prog_glass,
+            sampler,
+            empty_vao,
+            glass_vao,
+            vbo,
+            vbo_capacity,
+            kawase_ubo,
+            glass_ubo,
+        ))
     }
 
     /// Releases pooled internal scratch blur textures/FBOs (e.g. when a display output is removed).
@@ -662,9 +784,12 @@ impl GlRenderer {
         if backdrop.texture_id == 0 || backdrop.width == 0 || backdrop.height == 0 {
             return LgStatus::InvalidArgument;
         }
-        let shapes = unsafe { core::slice::from_raw_parts(params.shapes, params.shape_count as usize) };
+        let shapes =
+            unsafe { core::slice::from_raw_parts(params.shapes, params.shape_count as usize) };
         let clips: &[LgRect] = if target.clip_rect_count > 0 && !target.clip_rects.is_null() {
-            unsafe { core::slice::from_raw_parts(target.clip_rects, target.clip_rect_count as usize) }
+            unsafe {
+                core::slice::from_raw_parts(target.clip_rects, target.clip_rect_count as usize)
+            }
         } else {
             &[]
         };
@@ -708,7 +833,14 @@ impl GlRenderer {
         }
         let step = kawase_for_strength(max_strength, max_scale);
         let chain_idx = if step.iterations > 0 {
-            match unsafe { self.blur_pool.ensure(gl, [backdrop.width, backdrop.height], step.iterations, backdrop.format) } {
+            match unsafe {
+                self.blur_pool.ensure(
+                    gl,
+                    [backdrop.width, backdrop.height],
+                    step.iterations,
+                    backdrop.format,
+                )
+            } {
                 Ok(idx) => Some(idx),
                 Err(err) => return err,
             }
@@ -722,9 +854,15 @@ impl GlRenderer {
         //    finishing with one upsample back to backdrop resolution.
         if let Some(idx) = chain_idx {
             let chain = &self.blur_pool.chains[idx];
-            let kawase_pass = |src: Option<glow::Texture>, src_size: [u32; 2], dst: &GlBlurLevel, flip_y: bool| unsafe {
+            let kawase_pass = |src: Option<glow::Texture>,
+                               src_size: [u32; 2],
+                               dst: &GlBlurLevel,
+                               flip_y: bool| unsafe {
                 let ubo = KawaseUniforms {
-                    halfpixel: [0.5 / src_size[0].max(1) as f32, 0.5 / src_size[1].max(1) as f32],
+                    halfpixel: [
+                        0.5 / src_size[0].max(1) as f32,
+                        0.5 / src_size[1].max(1) as f32,
+                    ],
                     offset: step.offset,
                     flip_y: if flip_y { 1.0 } else { 0.0 },
                 };
@@ -751,14 +889,24 @@ impl GlRenderer {
                         let prev = &chain.levels[i - 1];
                         (Some(prev.texture), [prev.width, prev.height])
                     };
-                    kawase_pass(src_tex, src_size, &chain.levels[i], i == 0 && backdrop.y_origin == LgYOrigin::TopLeft);
+                    kawase_pass(
+                        src_tex,
+                        src_size,
+                        &chain.levels[i],
+                        i == 0 && backdrop.y_origin == LgYOrigin::TopLeft,
+                    );
                 }
 
                 // Upsample chain back to level 0 (half resolution), then to full resolution.
                 gl.use_program(Some(self.prog_up.program));
                 for i in (1..n).rev() {
                     let src = &chain.levels[i];
-                    kawase_pass(Some(src.texture), [src.width, src.height], &chain.levels[i - 1], false);
+                    kawase_pass(
+                        Some(src.texture),
+                        [src.width, src.height],
+                        &chain.levels[i - 1],
+                        false,
+                    );
                 }
                 let l0 = &chain.levels[0];
                 kawase_pass(Some(l0.texture), [l0.width, l0.height], &chain.full, false);
@@ -784,7 +932,12 @@ impl GlRenderer {
                     target.viewport.height,
                 );
             } else {
-                gl.viewport(guard.viewport[0], guard.viewport[1], guard.viewport[2], guard.viewport[3]);
+                gl.viewport(
+                    guard.viewport[0],
+                    guard.viewport[1],
+                    guard.viewport[2],
+                    guard.viewport[3],
+                );
             }
 
             gl.enable(glow::BLEND);
@@ -829,8 +982,16 @@ impl GlRenderer {
                 );
 
                 // Only frosted shapes read the blur; a frost-0 shape next to a frosted one stays sharp.
-                let shape_blur = chain_idx.is_some() && strength_for_frost(shape.material.frost) > 0;
-                let ubo = GlassUniforms::pack(shape, backdrop, target, shape_blur, blur_size, step.offset);
+                let shape_blur =
+                    chain_idx.is_some() && strength_for_frost(shape.material.frost) > 0;
+                let ubo = GlassUniforms::pack(
+                    shape,
+                    backdrop,
+                    target,
+                    shape_blur,
+                    blur_size,
+                    step.offset,
+                );
                 gl.bind_buffer(glow::UNIFORM_BUFFER, Some(self.glass_ubo));
                 gl.buffer_sub_data_u8_slice(glow::UNIFORM_BUFFER, 0, bytemuck::bytes_of(&ubo));
 
