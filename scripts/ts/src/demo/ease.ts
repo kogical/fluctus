@@ -5,4 +5,5 @@
 export const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 
 /** `from` to `to`, eased, at t in 0..1. */
-export const ease = (from: number, to: number, t: number): number => from + (to - from) * smoothstep(t);
+export const ease = (from: number, to: number, t: number): number =>
+  from + (to - from) * smoothstep(t);

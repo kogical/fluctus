@@ -1,6 +1,6 @@
 # Build system, CI and adding a component
 
-Verified: 2026-12-19 · Covers: `CMakeLists.txt`, `CMakePresets.json`, `cmake`, `Cargo.toml`, `justfile`, `scripts/just`, `scripts/ts/src/lib/components.ts`, `.github/workflows/ci.yml`
+Verified: 2026-12-19 · Covers: `CMakeLists.txt`, `CMakePresets.json`, `cmake`, `Cargo.toml`, `justfile`, `scripts/just`, `scripts/ts/src/lib/components.ts`, `.github/workflows/ci.yml`, `.github/pull_request_template.md`
 
 How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 
@@ -13,19 +13,21 @@ How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 
 ## Justfile conventions
 
-- Recipes only run a script: `{{ bun }} {{ ts }}/<area>/<script>.ts`, with both variables from `scripts/just/common.just`. The logic, and the list of components with their CMake targets and tests (`scripts/ts/src/lib/components.ts`), live in the scripts; see [scripts.md](scripts.md).
+- The root `justfile` holds settings, `import`s of the topic files in `scripts/just/` (`build`, `install`, `release`, `docs`, `scripts`) and a `mod` per component and crate, so component recipes run as `just dock test`.
+- Every recipe has a comment and a `[group(…)]`, runs from the repository root (modules set `working-directory`), and is one call: `bun scripts/ts/src/<area>/<script>.ts`. The logic, and the list of components with their CMake targets and tests (`scripts/ts/src/lib/components.ts`), live in the scripts; see [scripts.md](scripts.md).
+- The entry points are `fmt`, `lint` (formatting, lints and types; warnings are errors), `test` and `ci` (`lint`, `test`, `test-san`).
 - Components share the verbs `build`, `test`, `test-san`, `install`, `uninstall`, `update`; the root verbs run them for every component.
 - CTest tests carry their component as a label (`dock`, `battery`, `media`, `updater`, `glass`), and `just <component> test` runs only that label.
 
 ## CI
 
-`.github/workflows/ci.yml` has two jobs: `scintilla` builds and tests the crate on Ubuntu with minimal and all features, and `ci` installs the toolchain and Bun on Arch Linux and runs `just ci` (Rust tests, C++ tests in Release and under ASan + UBSan, clang-tidy, clippy, and the scripts' format, lint, type and test checks). Run `just ci` locally before pushing.
+`.github/workflows/ci.yml` has two jobs: `scintilla` builds and tests the crate on Ubuntu with minimal and all features, and `ci` installs the toolchain and Bun on Arch Linux and runs `just ci` (the scripts' checks, `docs-check`, clang-tidy, clippy, Rust tests, and C++ tests in Release and under ASan + UBSan). Run `just fmt && just ci` locally before pushing; the pull request template asks for it.
 
 ## Adding a component
 
 1. Create `extensions/<name>/` with a `CMakeLists.txt`. Link the shared targets (`fluctus_warnings`, `Fluctus::GlassClient`, …) and call `fluctus_allow_sanitizer_undefs()` on loadable plugins.
 2. In the root `CMakeLists.txt`, add `option(FLUCTUS_BUILD_<NAME> …)` and an `add_subdirectory` with its own `CMAKE_INSTALL_DEFAULT_COMPONENT_NAME`.
 3. Label its tests: `set_tests_properties(… PROPERTIES LABELS <name>)`.
-4. Add it to `COMPONENTS` in `scripts/ts/src/lib/components.ts` (the root `install`, `uninstall` and `update` follow), then add `scripts/just/<name>.just` and `mod <name> 'scripts/just/<name>.just'` in the root justfile.
+4. Add it to `COMPONENTS` in `scripts/ts/src/lib/components.ts` (the root `install`, `uninstall` and `update` follow), then copy `scripts/just/media.just` to `scripts/just/<name>.just` and add `mod <name> 'scripts/just/<name>.just'` to the root justfile.
 5. Write a user-facing `<name>/README.md`, and a `docs/<name>/` folder listed in `docs/README.md`.
 6. A Rust crate goes in `crates/<name>/` and joins the workspace by itself.

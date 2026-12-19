@@ -2,7 +2,7 @@
 
 Verified: 2026-12-19 · Covers: `scripts/ts/src/docs/check.ts`
 
-Rules for everything under `docs/`. `just docs-check` (run by hand, not part of `just ci`) enforces the mechanical ones.
+Rules for everything under `docs/`. `just docs-check` (part of `just lint` and so `just ci`) enforces the mechanical ones: errors fail it, stale docs are warnings.
 
 ## What the docs are for
 

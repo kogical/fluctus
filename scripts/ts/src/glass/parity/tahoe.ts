@@ -3,9 +3,9 @@
 //
 // Case 1: our Tahoe card against Apple's. Pixel, optical, dispersion, rim-angle and clarity
 // metrics over the glass only (Apple's UI masked out), plus a diagnostic montage.
-import path from 'node:path';
+import path from "node:path";
 
-import { blank, crop, load, paste, resize, type Rgb, save } from './image.ts';
+import { blank, crop, load, paste, resize, type Rgb, save } from "./image.ts";
 import {
   corr,
   gradMag,
@@ -19,7 +19,7 @@ import {
   sdRoundRect,
   ssim,
   std,
-} from './metrics.ts';
+} from "./metrics.ts";
 
 export interface TahoeMetrics {
   glass_rmse: number;
@@ -29,8 +29,8 @@ export interface TahoeMetrics {
   bezel_rmse: number;
   bezel_ssim: number;
   rim_angular_corr: number;
-  rim_corners_ours: Record<'TL' | 'BR' | 'TR' | 'BL', number>;
-  rim_corners_apple: Record<'TL' | 'BR' | 'TR' | 'BL', number>;
+  rim_corners_ours: Record<"TL" | "BR" | "TR" | "BL", number>;
+  rim_corners_apple: Record<"TL" | "BR" | "TR" | "BL", number>;
   dispersion_corr: number;
   dispersion_std_ours: number;
   dispersion_std_apple: number;
@@ -76,7 +76,8 @@ export async function evaluateTahoeCard(
   const [cx, cy] = [x0 + w * 0.5, y0 + h * 0.5];
   const d = new Float32Array(N);
   for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) d[y * W + x] = sdRoundRect(x, y, cx, cy, w * 0.5, h * 0.5, R, 2.2);
+    for (let x = 0; x < W; x++)
+      d[y * W + x] = sdRoundRect(x, y, cx, cy, w * 0.5, h * 0.5, R, 2.2);
   const depth = (i: number) => Math.max(-(d[i] ?? 0), 0);
   const xs = (i: number) => i % W;
   const ys = (i: number) => Math.floor(i / W);
@@ -84,14 +85,21 @@ export async function evaluateTahoeCard(
   const ui = new Uint8Array(N);
   for (const [r0, r1, c0, c1] of APPLE_UI) {
     for (let y = Math.trunc(r0 * scale); y < Math.trunc(r1 * scale); y++) {
-      for (let x = Math.trunc(c0 * scale); x < Math.trunc(c1 * scale); x++) ui[y * W + x] = 1;
+      for (let x = Math.trunc(c0 * scale); x < Math.trunc(c1 * scale); x++)
+        ui[y * W + x] = 1;
     }
   }
   const inside = (i: number) => (d[i] ?? 0) < 0;
   const clean = mask(N, (i) => inside(i) && !ui[i]);
   const cleanInt = mask(N, (i) => Boolean(clean[i]) && depth(i) > 38);
-  const cleanBez = mask(N, (i) => Boolean(clean[i]) && depth(i) <= 38 && depth(i) > 2);
-  const shadowBand = mask(N, (i) => !inside(i) && (d[i] ?? 0) > 2 && (d[i] ?? 0) < 40 && ys(i) > cy);
+  const cleanBez = mask(
+    N,
+    (i) => Boolean(clean[i]) && depth(i) <= 38 && depth(i) > 2,
+  );
+  const shadowBand = mask(
+    N,
+    (i) => !inside(i) && (d[i] ?? 0) > 2 && (d[i] ?? 0) < 40 && ys(i) > cy,
+  );
 
   // 1. Core RMSE and SSIM.
   const metrics = {
@@ -109,13 +117,18 @@ export async function evaluateTahoeCard(
   const dLumOurs = lo.map((v, i) => v - (lg[i] ?? 0));
   const dLumRef = lr.map((v, i) => v - (lg[i] ?? 0));
   const rim = mask(N, (i) => depth(i) >= 0.5 && depth(i) <= 4.5);
-  const bins = Array.from({ length: 73 }, (_, k) => -Math.PI + (2 * Math.PI * k) / 72);
+  const bins = Array.from(
+    { length: 73 },
+    (_, k) => -Math.PI + (2 * Math.PI * k) / 72,
+  );
   const profOurs: number[] = [];
   const profRef: number[] = [];
   const rimIdx = [...rim.keys()].filter((i) => rim[i]);
   const angle = (i: number) => Math.atan2(ys(i) - cy, xs(i) - cx);
   for (let k = 0; k < 72; k++) {
-    const sel = rimIdx.filter((i) => angle(i) >= (bins[k] ?? 0) && angle(i) < (bins[k + 1] ?? 0));
+    const sel = rimIdx.filter(
+      (i) => angle(i) >= (bins[k] ?? 0) && angle(i) < (bins[k + 1] ?? 0),
+    );
     if (sel.length === 0) continue;
     profOurs.push(
       percentile(
@@ -134,7 +147,9 @@ export async function evaluateTahoeCard(
 
   // Directional rim modulation: (TL + BR) against (TR + BL) corner boost.
   const cornerRim = (dl: Float32Array, sx: number, sy: number) => {
-    const sel = rimIdx.filter((i) => (xs(i) - cx) * sx > w * 0.25 && (ys(i) - cy) * sy > h * 0.25);
+    const sel = rimIdx.filter(
+      (i) => (xs(i) - cx) * sx > w * 0.25 && (ys(i) - cy) * sy > h * 0.25,
+    );
     return sel.length > 10
       ? percentile(
           sel.map((i) => dl[i] ?? 0),
@@ -150,7 +165,10 @@ export async function evaluateTahoeCard(
   });
 
   // 3. Chromatic dispersion in the right bezel: R - G deviation from the bare wallpaper.
-  const rightBez = mask(N, (i) => Boolean(cleanBez[i]) && xs(i) > cx + w * 0.15);
+  const rightBez = mask(
+    N,
+    (i) => Boolean(cleanBez[i]) && xs(i) > cx + w * 0.15,
+  );
   const rg = (img: Rgb) =>
     Float32Array.from({ length: N }, (_, i) => {
       const own = (img.data[i * 3] ?? 0) - (img.data[i * 3 + 1] ?? 0);
@@ -168,7 +186,9 @@ export async function evaluateTahoeCard(
   const err = blank(W, H);
   for (let i = 0; i < N; i++) {
     for (let ch = 0; ch < 3; ch++) {
-      const e = Math.abs((ours.data[i * 3 + ch] ?? 0) - (ref.data[i * 3 + ch] ?? 0)) * 3;
+      const e =
+        Math.abs((ours.data[i * 3 + ch] ?? 0) - (ref.data[i * 3 + ch] ?? 0)) *
+        3;
       err.data[i * 3 + ch] = clean[i] ? e : e * 0.25;
     }
   }
@@ -189,17 +209,27 @@ export async function evaluateTahoeCard(
   const diag = blank(tw * 3, th + Math.floor(cw / 2));
   paste(diag, top, 0, 0);
   for (const [k, box] of boxes.entries()) {
-    paste(diag, await resize(crop(ours, ...box), square, square, 'bilinear'), k * cw, th);
-    paste(diag, await resize(crop(ref, ...box), square, square, 'bilinear'), k * cw + square + 2, th);
+    paste(
+      diag,
+      await resize(crop(ours, ...box), square, square, "bilinear"),
+      k * cw,
+      th,
+    );
+    paste(
+      diag,
+      await resize(crop(ref, ...box), square, square, "bilinear"),
+      k * cw + square + 2,
+      th,
+    );
   }
-  const diagPath = path.join(outDir, 'case1_tahoe_diagnostic.png');
+  const diagPath = path.join(outDir, "case1_tahoe_diagnostic.png");
   await save(diag, diagPath);
 
   // A full-size side by side (ours | Apple) for looking at by eye.
   const sbs = blank(sw * 2, sh);
   paste(sbs, ours, 0, 0);
   paste(sbs, ref, sw, 0);
-  await save(sbs, path.join(outDir, 'case1_side_by_side.png'));
+  await save(sbs, path.join(outDir, "case1_side_by_side.png"));
 
   return {
     glass_rmse: round(metrics.glass_rmse, 2),

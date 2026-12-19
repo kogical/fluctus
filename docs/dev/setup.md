@@ -1,26 +1,28 @@
 # Setup and the everyday loop
 
-Verified: 2026-12-19 · Covers: `justfile`, `scripts/just/common.just`, `scripts/ts/src/doctor`, `scripts/ts/src/install`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
+Verified: 2026-12-19 · Covers: `justfile`, `scripts/bash/setup.sh`, `scripts/ts/src/doctor`, `scripts/ts/src/install`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
 
 How to get a machine building Fluctus, and the commands used every day.
 
 ## Machine
 
 - You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024), `just` and Bun 1.5+ (every recipe runs a TypeScript script; see [scripts.md](scripts.md)). The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
+- On a fresh machine, `scripts/bash/setup.sh` checks the tools needed before anything else runs (`--install` installs them).
 - `just doctor` (`scripts/ts/src/doctor/cli.ts`) checks tools and libraries, prints the `pacman`, `apt` or `dnf` line for anything missing, and spots a Fluctus Glass left stale by a KWin upgrade.
 - Without KWin development files, `just install` still installs the applets and says why the effect was skipped.
 - Nix: `nix build` (`flake.nix`). Arch packages: `makepkg -si` in `packaging/arch/fluctus` (latest release) or `packaging/arch/fluctus-git` (`main`).
 
 ## Everyday commands
 
-Run from the root; `just` lists every recipe, grouped by component. Component recipes live in `scripts/just/<component>.just` and run as `just dock test`.
+Run from anywhere in the repository; `just` lists every recipe by topic, and `just help <recipe>` says what one does before running it. Component recipes run as `just dock test`.
 
 | Task | Command |
 | --- | --- |
 | Build everything | `just build` |
-| Run every test (Rust, then C++) | `just test` |
+| Format | `just fmt` |
+| Run every test (scripts, Rust, then C++) | `just test` |
 | C++ tests under ASan + UBSan | `just test-san` |
-| clang-tidy + clippy | `just lint` |
+| Formatting, lints and types (scripts, `docs/`, clang-tidy, clippy) | `just lint` |
 | Check `docs/` | `just docs-check` |
 | What CI runs | `just ci` |
 | Move to the newest release, rebuild, reinstall, restart plasmashell | `just update` (`channel=stable` or `main`, `restart=ask`, `yes` or `no`; see [releases.md](releases.md)) |
@@ -29,7 +31,7 @@ Run from the root; `just` lists every recipe, grouped by component. Component re
 | The fresh effect in a throwaway nested KWin | `just glass nested` |
 | Re-run CMake after adding files or options | `just reconfigure` |
 
-Run `just test`, and `just test-san` after touching `extensions/dock/src/core/`, `extensions/dock/src/quick/`, `extensions/glass/src/` or `libs/`, before calling a change done.
+Run `just fmt && just test`, and `just test-san` after touching `extensions/dock/src/core/`, `extensions/dock/src/quick/`, `extensions/glass/src/` or `libs/`, before calling a change done.
 
 ## Settings
 

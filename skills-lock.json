@@ -36,6 +36,20 @@
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
+    },
+    "kogical-structure": {
+      "commit": "9e6e75b63562cf5e011a3c7ef332de3c496a388a",
+      "computedHash": "462af09fffb0d8a88ea7bca6bd4b2860d3ca27551e7137faa87a37f077181168",
+      "skillPath": "skills/kogical-structure/SKILL.md",
+      "source": "kogical/skills",
+      "sourceType": "github"
+    },
+    "kogical-typescript": {
+      "commit": "9e6e75b63562cf5e011a3c7ef332de3c496a388a",
+      "computedHash": "c578942e753eb24d1b8feaa44a2d2c6083639e0156e981ba376dd5b2e05b4ce8",
+      "skillPath": "skills/kogical-typescript/SKILL.md",
+      "source": "kogical/skills",
+      "sourceType": "github"
     }
   },
   "version": 2

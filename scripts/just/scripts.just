@@ -1,28 +1,22 @@
 # SPDX-FileCopyrightText: 2026 Kogical
 # SPDX-License-Identifier: Apache-2.0
 #
-# The TypeScript scripts behind every recipe. Run `just scripts <recipe>` from the repository root.
-
-import 'common.just'
-
-set working-directory := '../ts'
-
-# List the scripts recipes
-[private]
-default:
-    @just --list scripts
-
-# Install the scripts' type definitions (needed by `check`)
-install:
-    {{ bun }} install --frozen-lockfile
+# Checks for the TypeScript scripts in scripts/ts themselves.
 
 # Format the scripts
-fmt:
-    {{ bun }} fmt
+[group('scripts')]
+scripts-fmt:
+    cd scripts/ts && bun fmt
 
-# Check formatting, lint and types, then run the tests
-check: install
-    {{ bun }} fmt --check
-    {{ bun }} lint --type-aware
-    {{ bun }} check
-    {{ bun }} test
+# Check the scripts' formatting, lint them, and type-check them
+[group('scripts')]
+scripts-lint:
+    cd scripts/ts && bun install --frozen-lockfile --silent
+    cd scripts/ts && bun fmt --check
+    cd scripts/ts && bun lint --max-warnings=0
+    cd scripts/ts && bun check
+
+# Run the scripts' tests
+[group('scripts')]
+scripts-test:
+    cd scripts/ts && bun test

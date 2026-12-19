@@ -5,14 +5,21 @@
 // $XDG_STATE_HOME/fluctus/<component>.manifest. Reinstalling deletes those files first:
 // plasmashell and KWin keep their plugins memory-mapped, and unlinking (rather than overwriting)
 // them keeps the running session from crashing.
-import { accessSync, constants, lstatSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
-import path from 'node:path';
+import {
+  accessSync,
+  constants,
+  lstatSync,
+  readdirSync,
+  rmdirSync,
+  unlinkSync,
+} from "node:fs";
+import path from "node:path";
 
-import { $ } from 'bun';
+import { $ } from "bun";
 
 /** Only directories named after us are ever pruned, never shared system directories. */
 export function ours(dir: string): boolean {
-  return dir.includes('/com.kogical.') || /\/Kogical(\/|$)/.test(dir);
+  return dir.includes("/com.kogical.") || /\/Kogical(\/|$)/.test(dir);
 }
 
 export function writable(dir: string): boolean {
@@ -35,7 +42,7 @@ function present(file: string): boolean {
 
 /** The paths a manifest lists (CMake omits the final newline). */
 export function parseManifest(text: string): string[] {
-  return text.split('\n').filter((line) => line.length > 0);
+  return text.split("\n").filter((line) => line.length > 0);
 }
 
 /**
@@ -45,9 +52,12 @@ export function parseManifest(text: string): string[] {
 export function prunable(files: readonly string[]): string[] {
   const dirs = new Set<string>();
   for (const file of files) {
-    for (let dir = path.dirname(file); ours(dir); dir = path.dirname(dir)) dirs.add(dir);
+    for (let dir = path.dirname(file); ours(dir); dir = path.dirname(dir))
+      dirs.add(dir);
   }
-  return [...dirs].toSorted((a, b) => b.split('/').length - a.split('/').length || b.localeCompare(a));
+  return [...dirs].toSorted(
+    (a, b) => b.split("/").length - a.split("/").length || b.localeCompare(a),
+  );
 }
 
 /**
@@ -70,7 +80,8 @@ export async function removeManifest(manifest: string): Promise<boolean> {
     if (!writable(path.dirname(dir))) rootDirs.push(dir);
     else if (readdirSync(dir).length === 0) rmdirSync(dir);
   }
-  if (rootDirs.length > 0) await $`sudo rmdir --ignore-fail-on-non-empty -- ${rootDirs}`.nothrow();
+  if (rootDirs.length > 0)
+    await $`sudo rmdir --ignore-fail-on-non-empty -- ${rootDirs}`.nothrow();
 
   await record.delete();
   console.log(`Removed the files listed in ${manifest}.`);

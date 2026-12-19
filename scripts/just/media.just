@@ -3,7 +3,8 @@
 #
 # Fluctus Media. Run `just media <recipe>` from the repository root.
 
-import 'common.just'
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set working-directory := '../..'
 
 # List the media recipes
 [private]
@@ -11,30 +12,37 @@ default:
     @just --list media
 
 # Build the media applet
+[group('media')]
 build:
-    @{{ bun }} {{ ts }}/build/cli.ts build media
+    @bun scripts/ts/src/build/cli.ts build media
 
 # Build and run the media unit tests
+[group('media')]
 test:
-    @{{ bun }} {{ ts }}/build/cli.ts test media
+    @bun scripts/ts/src/build/cli.ts test media
 
 # Same tests under AddressSanitizer + UndefinedBehaviorSanitizer
+[group('media')]
 test-san:
-    @{{ bun }} {{ ts }}/build/cli.ts test-san media
+    @bun scripts/ts/src/build/cli.ts test-san media
 
 # Install the media applet (asks for sudo when the prefix is not writable)
+[group('media')]
 install:
-    @{{ bun }} {{ ts }}/install/cli.ts install media
+    @bun scripts/ts/src/install/cli.ts install media
 
 # Remove the installed media applet
+[group('media')]
 uninstall:
-    @{{ bun }} {{ ts }}/install/cli.ts uninstall media
+    @bun scripts/ts/src/install/cli.ts uninstall media
 
 # Reinstall and optionally restart plasmashell (restart=ask|yes|no)
+[group('media')]
 [positional-arguments]
 update *args:
-    @{{ bun }} {{ ts }}/install/cli.ts update media "$@"
+    @bun scripts/ts/src/install/cli.ts update media "$@"
 
 # Open the installed media applet in its own window, outside any panel
+[group('media')]
 preview:
-    @{{ bun }} {{ ts }}/plasma/preview.ts media
+    @bun scripts/ts/src/plasma/preview.ts media

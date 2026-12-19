@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The statistics the parity report uses, over masked pixels of RGB images.
-import type { Rgb } from './image.ts';
+import type { Rgb } from "./image.ts";
 
 /** A per-pixel mask: 1 where the pixel counts. */
 export type Mask = Uint8Array;
@@ -24,7 +24,11 @@ export function sdRoundRect(
     const s = ((qx / r) ** n + (qy / r) ** n) ** (1 / n);
     return (s - 1) * r;
   }
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  return (
+    Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) +
+    Math.min(Math.max(qx, qy), 0) -
+    r
+  );
 }
 
 export const mean = (v: ArrayLike<number>): number => {
@@ -63,7 +67,9 @@ export function percentile(v: ArrayLike<number>, q: number): number {
   const at = (q / 100) * (sorted.length - 1);
   const lo = Math.floor(at);
   const hi = Math.min(lo + 1, sorted.length - 1);
-  return (sorted[lo] ?? 0) + ((sorted[hi] ?? 0) - (sorted[lo] ?? 0)) * (at - lo);
+  return (
+    (sorted[lo] ?? 0) + ((sorted[hi] ?? 0) - (sorted[lo] ?? 0)) * (at - lo)
+  );
 }
 
 /** Values of a single-channel plane where `mask` is set. */
@@ -88,7 +94,9 @@ export function lum(img: Rgb): Float32Array {
   const out = new Float32Array(img.width * img.height);
   for (let i = 0; i < out.length; i++) {
     out[i] =
-      0.2126 * (img.data[i * 3] ?? 0) + 0.7152 * (img.data[i * 3 + 1] ?? 0) + 0.0722 * (img.data[i * 3 + 2] ?? 0);
+      0.2126 * (img.data[i * 3] ?? 0) +
+      0.7152 * (img.data[i * 3 + 1] ?? 0) +
+      0.0722 * (img.data[i * 3 + 2] ?? 0);
   }
   return out;
 }
@@ -99,7 +107,8 @@ export function rmse(a: Rgb, b: Rgb, mask: Mask): number {
   let n = 0;
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue;
-    for (let ch = 0; ch < 3; ch++) sum += ((a.data[i * 3 + ch] ?? 0) - (b.data[i * 3 + ch] ?? 0)) ** 2;
+    for (let ch = 0; ch < 3; ch++)
+      sum += ((a.data[i * 3 + ch] ?? 0) - (b.data[i * 3 + ch] ?? 0)) ** 2;
     n += 3;
   }
   return Math.sqrt(sum / n);
@@ -115,9 +124,12 @@ export function ssim(a: Rgb, b: Rgb, mask: Mask): number {
     const y = pick(channel(b, ch), mask);
     const [mx, my] = [mean(x), mean(y)];
     let cov = 0;
-    for (let i = 0; i < x.length; i++) cov += ((x[i] ?? 0) - mx) * ((y[i] ?? 0) - my);
+    for (let i = 0; i < x.length; i++)
+      cov += ((x[i] ?? 0) - mx) * ((y[i] ?? 0) - my);
     cov /= x.length;
-    total += ((2 * mx * my + c1) * (2 * cov + c2)) / ((mx * mx + my * my + c1) * (variance(x) + variance(y) + c2));
+    total +=
+      ((2 * mx * my + c1) * (2 * cov + c2)) /
+      ((mx * mx + my * my + c1) * (variance(x) + variance(y) + c2));
   }
   return total / 3;
 }
@@ -139,4 +151,5 @@ export function gradMag(img: Rgb): Float32Array {
 }
 
 /** `n` decimal places, as a number. */
-export const round = (value: number, n: number): number => Number(value.toFixed(n));
+export const round = (value: number, n: number): number =>
+  Number(value.toFixed(n));
