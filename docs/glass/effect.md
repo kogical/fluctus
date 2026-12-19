@@ -1,6 +1,6 @@
 # The Fluctus Glass effect
 
-Verified: 2026-12-17 · Covers: `extensions/glass/src`, `extensions/glass/kcm`, `extensions/glass/tools`, `extensions/glass/tests`, `scripts/just/glass.just`, `libs/glassclient`
+Verified: 2026-12-17 · Covers: `extensions/glass/src`, `extensions/glass/kcm`, `extensions/glass/tests`, `scripts/ts/src/glass`, `scripts/just/glass.just`, `libs/glassclient`
 
 How the KWin effect decides what gets glass, how clients talk to it, and how to test it without breaking your session.
 
@@ -32,9 +32,9 @@ How the KWin effect decides what gets glass, how clients talk to it, and how to 
 ## Testing
 
 - `just glass test` builds `test_glass_logic` (shapes, materials, service; CTest label `glass`). It needs KWin's development files to configure.
-- `just glass nested` runs the fresh build in an isolated nested KWin with its own D-Bus session and config (`extensions/glass/tools/run-nested.sh`; `--screenshot`, `--global`, `--seconds`, `--windowed`). This is the only way to see a new build without logging out.
-- `just glass parity` scores renders against Apple reference images with `extensions/glass/tools/verify-glass-parity.py`. The images aren't redistributable: put them in `$FLUCTUS_PARITY_REFS` (default `~/.cache/fluctus/parity-refs`).
-- `just glass bench` A/B-measures the effect loaded in your session against stock blur (`extensions/glass/tools/bench/bench.py`).
+- `just glass nested` runs the fresh build in an isolated nested KWin with its own D-Bus session and config (`scripts/ts/src/glass/nested.ts`; `just glass nested --help` lists its options). This is the only way to see a new build without logging out.
+- `just glass parity` scores renders against Apple reference images with `scripts/ts/src/glass/parity/`. The images aren't redistributable: put them in `$FLUCTUS_PARITY_REFS` (default `~/.cache/fluctus/parity-refs`).
+- `just glass bench` A/B-measures the effect loaded in your session against stock blur (`scripts/ts/src/glass/bench/`).
 - Demos for clients are in `libs/glassclient/examples/`.
 
 ## Gotchas

@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Kogical
+# SPDX-License-Identifier: Apache-2.0
+#
+# One file configures how the scripts are formatted (`bun fmt`), linted (`bun lint`) and tested
+# (`bun test`). `just scripts-lint` and `just scripts-test` run them; see docs/dev/scripts.md.
+
+[fmt]
+printWidth = 120
+tabWidth = 2
+singleQuote = true
+sortImports = true
+ignorePatterns = ["src/glass/bench/results/"]
+
+[lint]
+ignorePatterns = ["node_modules/"]
+
+[lint.categories]
+suspicious = "error"
+perf = "error"
+
+[lint.rules]
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/consistent-type-imports" = "error"
+"@typescript-eslint/array-type" = "error"
+"eqeqeq" = ["error", "smart"]
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-template" = "error"
+"no-else-return" = "error"
+"object-shorthand" = "error"
+"import/no-duplicates" = "error"
+"unicorn/prefer-node-protocol" = "error"
+"no-await-in-loop" = "off"
+
+[test]
+root = "src"

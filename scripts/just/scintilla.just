@@ -1,34 +1,27 @@
 # SPDX-FileCopyrightText: 2026 Kogical
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# scintilla, the async connected-device discovery and battery crate.
-# Run `just` here, or `just scintilla <recipe>` from the repository root.
+# scintilla, the async connected-device discovery and battery crate. Run `just scintilla <recipe>` from the repository root.
 
 import 'common.just'
 
-set working-directory := '../../crates/scintilla'
-
-# List the crate recipes
+# List the scintilla recipes
 [private]
 default:
-    @just --list
+    @just --list scintilla
 
 # Run unit tests across minimal, default, and all features
 test:
-    cargo check --locked -p scintilla --no-default-features
-    cargo test --locked -p scintilla
-    cargo test --locked -p scintilla --all-features
+    @{{ bun }} {{ ts }}/rust/cli.ts scintilla test
 
 # Type-check minimal (core-only) and full feature sets
 check:
-    cargo check --locked -p scintilla --no-default-features
-    cargo check --locked -p scintilla --all-features
+    @{{ bun }} {{ ts }}/rust/cli.ts scintilla check
 
 # Lint with clippy
 lint:
-    cargo clippy --locked -p scintilla --no-default-features -- -D warnings
-    cargo clippy --locked -p scintilla --all-targets --all-features -- -D warnings
+    @{{ bun }} {{ ts }}/rust/cli.ts scintilla lint
 
-# Build API documentation
+# Build and open the API documentation
 doc:
-    cargo doc -p scintilla --no-deps --all-features --open
+    @{{ bun }} {{ ts }}/rust/cli.ts scintilla doc

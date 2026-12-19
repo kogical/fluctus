@@ -1,14 +1,14 @@
 # Setup and the everyday loop
 
-Verified: 2026-12-17 · Covers: `justfile`, `scripts/just/common.just`, `tools/doctor.sh`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
+Verified: 2026-12-19 · Covers: `justfile`, `scripts/just/common.just`, `scripts/ts/src/doctor`, `scripts/ts/src/install`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
 
 How to get a machine building Fluctus, and the commands used every day.
 
 ## Machine
 
-- You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024) and `just`. The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
-- `just doctor` (`tools/doctor.sh`) checks tools and libraries, prints the `pacman`, `apt` or `dnf` line for anything missing, and spots a Fluctus Glass left stale by a KWin upgrade.
-- Without KWin development files, `just install` still installs the applets and `tools/glass-skipped.sh` explains why the effect was skipped.
+- You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024), `just` and Bun 1.5+ (every recipe runs a TypeScript script; see [scripts.md](scripts.md)). The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
+- `just doctor` (`scripts/ts/src/doctor/cli.ts`) checks tools and libraries, prints the `pacman`, `apt` or `dnf` line for anything missing, and spots a Fluctus Glass left stale by a KWin upgrade.
+- Without KWin development files, `just install` still installs the applets and says why the effect was skipped.
 - Nix: `nix build` (`flake.nix`). Arch package: `cd packaging/arch && makepkg -si`.
 
 ## Everyday commands
@@ -33,12 +33,12 @@ Run `just test`, and `just test-san` after touching `extensions/dock/src/core/`,
 
 ## Settings
 
-- `FLUCTUS_PREFIX` (default `/usr`) and `FLUCTUS_PRESET` (default `release`; also `debug`, `debug-asan-ubsan`) come from the environment; see `scripts/just/common.just`.
+- `FLUCTUS_PREFIX` (default `/usr`) and `FLUCTUS_PRESET` (default `release`; also `debug`, `debug-asan-ubsan`) come from the environment; see `scripts/ts/src/lib/paths.ts`.
 - Never build as root. Install steps use `sudo` only when the prefix isn't writable.
 
 ## Installing over a running session
 
-- Install only through the justfiles. They record each component's files in `$XDG_STATE_HOME/fluctus/<component>.manifest` and unlink the previous files before installing, because plasmashell and KWin keep plugins memory-mapped.
+- Install only through the justfiles. `scripts/ts/src/install/` records each component's files in `$XDG_STATE_HOME/fluctus/<component>.manifest` and unlink the previous files before installing, because plasmashell and KWin keep plugins memory-mapped.
 - Uninstall prunes only directories named `com.kogical.*` or `Kogical`.
 - After `just glass update` the running KWin still executes the effect it loaded at login (`just glass reload` restarts the effect, not its code). Test new effect or `crates/liquidglass` code after logging out and in, or in `just glass nested`, and never report a live result for a new effect build without that.
 - After a KWin upgrade, rebuild the effect: it is built against KWin's private headers and an old build won't load.

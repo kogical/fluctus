@@ -1,6 +1,6 @@
 # Battery widget architecture
 
-Verified: 2026-12-18 · Covers: `extensions/battery/src`, `extensions/battery/package`, `extensions/battery/CMakeLists.txt`, `extensions/battery/tests`, `extensions/battery/tools`
+Verified: 2026-12-18 · Covers: `extensions/battery/src`, `extensions/battery/package`, `extensions/battery/CMakeLists.txt`, `extensions/battery/tests`, `scripts/ts/src/demo/battery.ts`
 
 How Fluctus Battery gets device data from `scintilla` and turns it into a panel indicator and a popup.
 
@@ -36,7 +36,7 @@ Glass surfaces and glass settings load through a `Loader` (`WidgetSurface.qml` �
 ## Demo mode
 
 - For recording README clips with a device you don't own. Started with `FLUCTUS_BATTERY_DEMO=<file>` in plasmashell's environment, `BatteryApplet` watches that file: while it exists, its JSON (the same shape as `scintilla_client_discover_json()`) replaces discovery, re-read on every change; once it is removed, discovery resumes.
-- Without the variable nothing is watched. `just battery demo start` sets it for one plasmashell restart, and `extensions/battery/tools/demo.sh` writes the scene at 30 frames a second so the ring rises smoothly.
+- Without the variable nothing is watched. `just battery demo start` sets it for one plasmashell restart, and `scripts/ts/src/demo/battery.ts` writes the scene at 30 frames a second so the ring rises smoothly.
 
 ## Commands
 

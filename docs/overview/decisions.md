@@ -1,6 +1,6 @@
 # Decisions
 
-Verified: 2026-12-17 · Covers: `extensions/dock/src`, `extensions/dock/package`, `extensions/glass/src`, `crates/scintilla/src/vendors`, `scripts/just/common.just`
+Verified: 2026-12-17 · Covers: `extensions/dock/src`, `extensions/dock/package`, `extensions/glass/src`, `crates/scintilla/src/vendors`, `scripts/ts/src/install`
 
 Choices that look odd without their reason, and options already ruled out, so nobody repeats the dead end.
 
@@ -8,7 +8,7 @@ Choices that look odd without their reason, and options already ruled out, so no
 
 - **Compiled applets, not QML-only plasmoids.** Since Plasma 6.6 the task manager's private QML import is not public, so a third-party task manager must link `PW::LibTaskManager` and KF6 in C++. `plasma_add_applet` also embeds the QML in the plugin, so nothing lands in the global QML import path.
 - **The dock's id changed** from `com.kogical.fluctus` to `com.kogical.fluctus.dock` with the monorepo. `just dock update` still removes the old applet and moves panels over (the `legacy_applet` lines in `scripts/just/dock.just`).
-- **Reinstall by unlinking, never overwriting.** plasmashell and KWin keep plugins memory-mapped; overwriting one in place can crash the session. `scripts/just/common.just` records each install in a manifest and deletes those files first.
+- **Reinstall by unlinking, never overwriting.** plasmashell and KWin keep plugins memory-mapped; overwriting one in place can crash the session. `scripts/ts/src/install/` records each install in a manifest and deletes those files first.
 - **KWin never unloads an effect.** A reinstalled effect runs only after logging out and in, or in `just glass nested`.
 
 ## Dock

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// KWin declarative script for bench.py: sweeps the "fluctusbench-drag" window in a Lissajous path
+// KWin declarative script for bench.ts: sweeps the "fluctusbench-drag" window in a Lissajous path
 // that passes behind the dock, so the glass has to follow a moving backdrop every frame.
 import QtQuick
 import org.kde.kwin
