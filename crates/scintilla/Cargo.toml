@@ -96,7 +96,7 @@ serde = ["dep:serde"]
 [dependencies]
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
-zbus = { version = "5", default-features = false, features = ["tokio"], optional = true }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
