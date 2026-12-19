@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Kogical
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Rust that CI and rustup-managed checkouts build with. The crates still promise to build on
+# the older rust-version in Cargo.toml; this pins the compiler that lints and formats them.
+
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

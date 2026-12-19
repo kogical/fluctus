@@ -6,7 +6,7 @@ How to get a machine building Fluctus, and the commands used every day.
 
 ## Machine
 
-- You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024), `just` and Bun 1.5+ (every recipe runs a TypeScript script; see [scripts.md](scripts.md)). The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
+- You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024; with rustup, `rust-toolchain.toml` picks the version CI uses), `just` and Bun 1.5+ (every recipe runs a TypeScript script; see [scripts.md](scripts.md)). The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
 - On a fresh machine, `scripts/bash/setup.sh` checks the tools needed before anything else runs (`--install` installs them).
 - `just doctor` (`scripts/ts/src/doctor/cli.ts`) checks tools and libraries, prints the `pacman`, `apt` or `dnf` line for anything missing, and spots a Fluctus Glass left stale by a KWin upgrade.
 - Without KWin development files, `just install` still installs the applets and says why the effect was skipped.
