@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+
+    <group name="General">
+        <!-- 0 = Auto (a card while one source plays, else a list), 1 = Best only, 2 = List only -->
+        <entry name="mode" type="Int">
+            <default>0</default>
+        </entry>
+        <!-- 0 = Auto (fits the widget's shape), 1 = single column, 2 = cover left -->
+        <entry name="cardLayout" type="Int">
+            <default>0</default>
+        </entry>
+        <!-- Volume-only rows for apps playing sound that are not media sources -->
+        <entry name="showOtherApps" type="Bool">
+            <default>false</default>
+        </entry>
+        <!-- Mouse wheel over the panel strip: 0 = volume, 1 = seek, 2 = nothing -->
+        <entry name="panelWheel" type="Int">
+            <default>0</default>
+        </entry>
+        <!-- With nothing playing the panel strip: 0 = hides, 1 = shows a placeholder -->
+        <entry name="panelEmpty" type="Int">
+            <default>0</default>
+        </entry>
+    </group>
+
+    <group name="Appearance">
+        <!-- 0 = Liquid, 1 = Ambient (blurred cover behind), 2 = Minimal -->
+        <entry name="look" type="Int">
+            <default>0</default>
+        </entry>
+        <!-- Tint the widget with the cover's colour -->
+        <entry name="coverTint" type="Bool">
+            <default>true</default>
+        </entry>
+        <!-- 0 = Liquid Glass (Frosted until Fluctus Glass runs), 1 = Frosted, 2 = Plasma theme -->
+        <entry name="surfaceMaterial" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="glassProfile" type="String">
+            <default>{"preset":"global"}</default>
+        </entry>
+        <entry name="cornerRadius" type="Int">
+            <default>22</default>
+        </entry>
+    </group>
+
+    <group name="Layout">
+        <!-- Comma-separated block ids in order; a leading '-' hides a block -->
+        <entry name="cardBlocks" type="String">
+            <default>cover,title,artist,album,scrubber,times,controls,-volume,source,chips</default>
+        </entry>
+        <entry name="rowBlocks" type="String">
+            <default>cover,badge,title,subtitle,-volume,playpause,next</default>
+        </entry>
+        <entry name="stripBlocks" type="String">
+            <default>cover,title,playpause,next,-artist,-prev</default>
+        </entry>
+    </group>
+
+    <group name="Sources">
+        <!-- Source keys (desktop entry or player name) never shown -->
+        <entry name="excludedSources" type="StringList">
+            <default></default>
+        </entry>
+        <!-- Every source seen so far, as "key|name|icon", for the Sources page checklist -->
+        <entry name="knownSources" type="StringList">
+            <default></default>
+        </entry>
+        <entry name="hideKdeConnect" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="hideBrowsers" type="Bool">
+            <default>false</default>
+        </entry>
+    </group>
+</kcfg>

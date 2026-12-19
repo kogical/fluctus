@@ -50,6 +50,7 @@
             pkgs.kdePackages.plasma-workspace
             pkgs.kdePackages.kwin
             pkgs.kdePackages.kdecoration
+            pkgs.kdePackages.pulseaudio-qt
           ];
 
           cmakeFlags = [

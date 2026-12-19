@@ -26,6 +26,7 @@ Start here. Each file is short and covers one topic; the code is the full refere
 | Work on the Rust renderer or the Qt Quick material | [liquidglass/engine.md](liquidglass/engine.md) |
 | Read or control media players (MPRIS) | [mpris/client.md](mpris/client.md) |
 | Work on the battery widget | [battery/architecture.md](battery/architecture.md) |
+| Work on the media widget | [media/architecture.md](media/architecture.md) |
 | Change discovery, correlation or watches in scintilla | [scintilla/architecture.md](scintilla/architecture.md) |
 | Add or fix a vendor battery driver | [scintilla/vendors.md](scintilla/vendors.md) |
 | Sort out hidraw permissions and udev rules | [scintilla/permissions.md](scintilla/permissions.md) |
@@ -43,5 +44,6 @@ Start here. Each file is short and covers one topic; the code is the full refere
 - liquidglass/: [engine.md](liquidglass/engine.md)
 - mpris/: [client.md](mpris/client.md)
 - battery/: [architecture.md](battery/architecture.md)
+- media/: [architecture.md](media/architecture.md)
 - scintilla/: [architecture.md](scintilla/architecture.md), [vendors.md](scintilla/vendors.md), [permissions.md](scintilla/permissions.md)
 - updater/: [architecture.md](updater/architecture.md), [mascot-packs.md](updater/mascot-packs.md)

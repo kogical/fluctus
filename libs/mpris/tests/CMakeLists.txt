@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Kogical
 # SPDX-License-Identifier: Apache-2.0
 
-add_executable(test_mpris test_mpris.cpp)
+add_executable(test_mpris test_mpris.cpp FakeMprisPlayer.hpp)
 target_link_libraries(test_mpris PRIVATE Fluctus::Mpris fluctus_warnings Qt6::Test)
 set_target_properties(test_mpris PROPERTIES AUTOMOC ON)
 

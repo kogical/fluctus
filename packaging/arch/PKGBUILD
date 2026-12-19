@@ -25,6 +25,7 @@ depends=(
     'plasma-workspace'
     'kwin'
     'kdecoration'
+    'pulseaudio-qt'
 )
 optdepends=(
     'plasma-pa: clickable audio mute indicator badges on dock icons'
