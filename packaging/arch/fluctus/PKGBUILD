@@ -1,7 +1,7 @@
 # Maintainer: Kogical <https://github.com/kogical/fluctus>
 pkgname=fluctus
 _repo=fluctus
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Fluid dock and real Liquid Glass for KDE Plasma 6.8+ (Fluctus Dock + Fluctus Glass)"
 arch=('x86_64' 'aarch64')

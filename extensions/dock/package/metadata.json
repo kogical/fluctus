@@ -10,7 +10,8 @@
         "Description": "macOS-style animated task manager dock built in modern C++23 for Plasma 6.8+",
         "Icon": "preferences-system-windows",
         "License": "Apache-2.0",
-        "Name": "Fluctus Dock"
+        "Name": "Fluctus Dock",
+        "Version": "0.3.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-Provides": [
