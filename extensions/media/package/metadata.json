@@ -10,7 +10,8 @@
         "Description": "Now playing from every media app, as a card that adapts to its size or a list of sources",
         "Icon": "applications-multimedia",
         "License": "Apache-2.0",
-        "Name": "Fluctus Media"
+        "Name": "Fluctus Media",
+        "Version": "0.3.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-Provides": [

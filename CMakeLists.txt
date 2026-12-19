@@ -19,7 +19,7 @@
 cmake_minimum_required(VERSION 3.29)
 
 project(fluctus
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Fluctus: dock, glass and tooling for KDE Plasma"
     LANGUAGES CXX
 )

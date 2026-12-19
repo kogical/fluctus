@@ -10,7 +10,8 @@
         "Description": "Adaptive Liquid Glass battery monitor for laptops and connected peripherals",
         "Icon": "battery-good",
         "License": "Apache-2.0",
-        "Name": "Fluctus Battery"
+        "Name": "Fluctus Battery",
+        "Version": "0.3.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-Provides": [
