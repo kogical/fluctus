@@ -186,11 +186,14 @@ if(ECM_FOUND)
             src/backend/TaskBackend.cpp
             src/backend/FluctusApplet.hpp
             src/backend/FluctusApplet.cpp
+            src/backend/MprisTypes.hpp
     )
 
     target_include_directories(${FLUCTUS_APPLET_ID} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/src/quick
+        # qmltyperegistrar includes QML type headers by file name only (MprisTypes.hpp).
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/backend
     )
 
     target_link_libraries(${FLUCTUS_APPLET_ID} PRIVATE
@@ -198,6 +201,7 @@ if(ECM_FOUND)
         fluctus_stacks_io
         fluctus_warnings
         Fluctus::GlassClient
+        Fluctus::Mpris
         kogical_liquidglass
         Qt6::Core
         Qt6::Gui

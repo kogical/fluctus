@@ -1,37 +1,27 @@
 # scintilla
 
-**Async connected-device discovery and battery level reading for Rust.**
+**Find connected devices and read their batteries, from async Rust**
 
-`scintilla` *(Latin: "spark")* is a standalone, fully async (Tokio) crate for discovering connected peripherals and reading their battery levels — including multi-cell devices (earbuds + charging case, split keyboards, dual-battery docks) and connected "stub" devices whose battery cannot be read so your UI can still show them as connected.
+`scintilla` (Latin for "spark") is a Tokio crate that discovers connected peripherals and reads their battery levels, including devices with several cells (earbuds and their case, split keyboards, dual-battery docks). Devices whose battery it can't read still come back, marked as connected, so your UI can show them anyway.
 
-It lives inside the [Fluctus](https://github.com/kogical/fluctus) monorepo for convenience, with zero Plasma, Qt, or Fluctus dependencies so it can be used independently or extracted cleanly at any time.
+It lives in the [Fluctus](https://github.com/kogical/fluctus) monorepo, where it powers Fluctus Battery, but depends on nothing from Plasma, Qt or Fluctus.
 
----
+## Where batteries come from
 
-## Standardized Interfaces Supported
+Open, standard interfaces first:
 
-`scintilla` always prefers open, standardized OS and hardware interfaces first:
+- **Linux sysfs** (`/sys/class/power_supply`): laptops, USB-C PD, and every peripheral with a mainline kernel driver (`hid-playstation`, `hid-logitech-hidpp`, `hid-apple`, `hid-nintendo`, `hid-steelseries`, `hid-corsair-void`, `hid-wacom`, `xpadneo`, …).
+- **UPower** over D-Bus.
+- **BlueZ** over D-Bus: every connected Bluetooth device, with GATT Battery Service and hands-free battery reports.
+- **BLE GATT Battery Service** read directly, so a split keyboard reports each half instead of one flattened number.
+- **USB HID Power Device and Battery System pages**, through a pure-Rust hidraw reader.
+- **KDE Connect**, **GSConnect** and **Network UPS Tools** for phones, tablets and UPSes.
 
-- **Linux `sysfs` (`/sys/class/power_supply/*`)** — Laptops, AC/USB-C PD, and every peripheral backed by a mainline kernel driver (`hid-playstation`, `hid-logitech-hidpp`, `hid-apple`, `hid-nintendo`, `hid-steelseries`, `hid-corsair-void`, `hid-wacom`, `xpadneo`, `CONFIG_HID_BATTERY_STRENGTH`).
-- **UPower D-Bus (`org.freedesktop.UPower`)** — Unprivileged, event-driven desktop power aggregator.
-- **BlueZ D-Bus (`org.bluez.Device1` & `org.bluez.Battery1`)** — Discovers every connected Bluetooth device (including stubs) and surfaces GATT Battery Service + PipeWire/WirePlumber HFP (`AT+BIEV`, `AT+IPHONEACCEV`, `AT+XEVENT`) battery reports.
-- **BLE GATT Battery Service (`0x180F` / `0x2A19`)** — Reads GATT battery characteristics directly via BlueZ D-Bus, unlocking multi-cell BLE peripherals (such as ZMK split keyboards) that `org.bluez.Battery1` flattens to a single percentage.
-- **USB HID Power Device / Battery System (`Usage Page 0x84` / `0x85`)** — Pure-Rust Linux `hidraw` descriptor scanner and `RemainingCapacity` (`0x66`) reader for compliant UPSes and HID peripherals.
-- **Linux `sysfs` HID Discovery** — Surfaces connected USB/HID peripherals as structured stubs (`PowerState::Unavailable`) even when no battery protocol is available.
+For hardware that ignores all of these, opt-in vendor drivers speak the manufacturer's own protocol. The [Hall of Shame](HALL-OF-SHAME.md) lists who and why.
 
-For hardware from manufacturers that ignore these standards, `scintilla` also includes opt-in, modular vendor drivers under `src/vendors/` — see [HALL-OF-SHAME.md](HALL-OF-SHAME.md).
+Only Linux has providers today. On macOS and Windows the crate builds, but `Manager::devices()` returns an empty list.
 
-## Platform Support
-
-`scintilla` builds on Linux, macOS and Windows, but today only **Linux** has providers: on other
-systems `Manager::devices()` returns an empty list and the Linux-only transports (`hidraw`,
-RFCOMM, L2CAP, serial) return `Error::Unsupported`. The vendor protocol parsers are plain
-functions and work everywhere. Native backends (IOKit / CoreBluetooth on macOS, WinRT
-Bluetooth and `Windows.Devices.Power` on Windows) are a planned addition.
-
----
-
-## Quick Start
+## Quick start
 
 ```rust
 use std::time::Duration;
@@ -41,40 +31,29 @@ use scintilla::{Manager, PowerState, WatchEvent, WatchMode};
 async fn main() -> scintilla::Result<()> {
     let manager = Manager::new().await?;
 
-    // 1. Oneshot discovery (returns both readable batteries and connected stubs)
+    // Every connected device, readable or not.
     for device in manager.devices().await? {
         match &device.power {
             PowerState::Available(report) => {
                 println!("{}: {:?}% ({:?})", device.name, report.primary_percentage(), report.source);
             }
             PowerState::Unavailable { reason } => {
-                println!("{}: connected, no battery read ({reason:?})", device.name);
+                println!("{}: connected, battery unreadable ({reason:?})", device.name);
             }
         }
     }
 
-    // 2. Oneshot lookup by native ID (Bluetooth MAC, /dev/hidraw*, /sys/..., or usb:vid:pid).
-    //    `scintilla` is primarily about reading batteries — if your app already uses another
-    //    crate or stack for device discovery, running two separate discovery layers and
-    //    mapping foreign types into `scintilla::Device` just to check a battery is pointless.
-    //    Pass the native ID directly to use `scintilla`'s battery readers without being tied
-    //    to its discovery pipeline.
+    // Already discover devices another way? Ask by native id instead:
+    // a Bluetooth MAC, /dev/hidraw*, a /sys path, or usb:vid:pid.
     if let Some(power) = manager.power_by_id("AA:BB:CC:DD:EE:FF").await? {
         println!("Power state: {power:?}");
     }
 
-    // 3. Reactive watch: Auto (event-driven if available, poll only if needed),
-    //    WatchMode::EventOnly, or WatchMode::PollingOnly(interval). Refreshes only touch the
-    //    watched device, and event-driven watches only wake for that device's own signals.
-    // Dropping `watch` immediately stops all event listeners and polling for this device.
+    // Watch one device: event-driven when the source supports it, polling otherwise.
+    // Dropping `watch` stops every listener and poll loop for it.
     let mut watch = manager
-        .watch_id(
-            "AA:BB:CC:DD:EE:FF",
-            WatchMode::Auto { poll_interval: Duration::from_secs(60) },
-        )
+        .watch_id("AA:BB:CC:DD:EE:FF", WatchMode::Auto { poll_interval: Duration::from_secs(60) })
         .await?;
-
-    println!("Strategy: {:?} (polling={})", watch.strategy(), watch.is_polling());
     while let Some(event) = watch.recv().await {
         match event {
             WatchEvent::Updated { device, power } => println!("{} -> {power:?}", device.name),
@@ -82,84 +61,56 @@ async fn main() -> scintilla::Result<()> {
             WatchEvent::Disconnected(addr) => println!("Disconnected: {addr:?}"),
         }
     }
-
     Ok(())
 }
 ```
 
----
+## When a device needs permission
 
-## Handling Missing `udev` Rules in Your UI
-
-Direct `/dev/hidraw*` devices (2.4 GHz dongles and USB HID batteries) require a one-time Linux `udev` `uaccess` rule. Packages ship it as `/usr/lib/udev/rules.d/70-scintilla.rules`; it never grants access to keyboard interfaces. Rules added from a UI are merged into `/etc/udev/rules.d/71-scintilla-local.rules`, so applying one vendor's rule never drops another's. When permission is missing, `scintilla` still returns the device as a stub and provides UI-ready setup helpers via `device.udev_setup()` (or `err.udev_setup()`):
+Reading `/dev/hidraw*` (2.4 GHz receivers, USB HID batteries) needs a udev rule. The crate ships one, [udev/70-scintilla.rules](udev/70-scintilla.rules), that grants the logged-in user access and never covers keyboard interfaces. Without it the device still comes back, as `PermissionDenied`, and `device.udev_setup()` gives your UI everything it needs to fix that:
 
 ```rust
 use scintilla::UdevApplyOutcome;
 
 if let Some(setup) = device.udev_setup() {
-    // Wire directly into a banner, toast, or settings card:
-    println!("{}", setup.summary());          // Short headline
-    println!("{}", setup.guide_text());       // "You only need to do this once."
-    let copy_text = setup.rules();            // Exact udev rule(s) for "Copy rules"
-    let help_text = setup.learn_more_text();  // Full manual setup for "Learn more"
+    println!("{}", setup.summary());      // a short headline
+    println!("{}", setup.guide_text());   // "You only need to do this once."
+    let rules = setup.rules();            // for a "Copy rules" button
+    let help = setup.learn_more_text();   // full manual steps
 
-    // Optional one-click "Apply…" button (shows native Polkit admin modal via pkexec):
-    if setup.can_apply() {
+    if setup.can_apply() {                // one-click install through Polkit
         match scintilla::udev::try_apply(setup.rules()).await {
-            UdevApplyOutcome::Applied => { /* re-query devices */ }
-            UdevApplyOutcome::Cancelled => { /* user dismissed admin modal */ }
-            UdevApplyOutcome::Unsupported { .. } => { /* show help_text */ }
+            UdevApplyOutcome::Applied => { /* query devices again */ }
+            UdevApplyOutcome::Cancelled => {}
+            UdevApplyOutcome::Unsupported { .. } => { /* show `help` */ }
             UdevApplyOutcome::Failed { message } => eprintln!("{message}"),
         }
     }
-    let _ = (copy_text, help_text);
+    let _ = (rules, help);
 }
 ```
 
-C/C++ hosts using the `ffi` feature receive the same fields under `"udev_setup"` in `scintilla_client_discover_json()`, can invoke `scintilla_apply_udev_rules(client, rules_or_null)`, get a copyable command for the full ruleset from `scintilla_udev_install_command()`, and stop a running discovery from another thread with `scintilla_client_cancel()`.
+Rules added this way go to `/etc/udev/rules.d/71-scintilla-local.rules`, merged with any already there. C and C++ hosts get the same through the `ffi` feature and [include/scintilla.h](include/scintilla.h).
 
-## Probing Cost
+## Feature flags
 
-Vendor drivers write to USB receivers and open Bluetooth connections, so `scintilla` keeps them
-to a minimum: devices a kernel driver already reports are never probed, each physical device is
-probed once (in parallel, bounded by `ManagerConfig::probe_timeout`), and `Manager::devices()`
-reuses a vendor reading for `ManagerConfig::vendor_cache_ttl` (120 s). Targeted reads and watches
-always ask the device itself.
+Everything is on by default (`full`). Turn off default features and pick providers (`sysfs`, `upower`, `bluez`, `kdeconnect`, `gsconnect`, `nut`, `hidraw`), vendor drivers (`vendors`, or single `vendor-<name>` features), `serde` for the public types, or `ffi` for the C ABI. The full list is in [Cargo.toml](Cargo.toml).
 
----
+## Tested hardware
 
-## Feature Flags
+Most vendor drivers were written from community reverse-engineering and have not run on real hardware. These have:
 
-| Feature | Default | Description |
-| :--- | :---: | :--- |
-| `full` | Yes | Enables every OS/network provider (`sysfs`, `upower`, `bluez`, `kdeconnect`, `gsconnect`, `nut`, `hidraw`, `rfcomm`, `l2cap`) and every vendor module (`vendors`) |
-| `sysfs` | Yes | `/sys/class/power_supply/*` and `/sys/class/hidraw/*` discovery |
-| `upower` | Yes | `org.freedesktop.UPower` D-Bus provider (`zbus`) |
-| `bluez` | Yes | `org.bluez.Device1`, `Battery1`, direct BLE GATT `0x180F`, and D-Bus `PropertiesChanged` watches |
-| `kdeconnect` | Yes | `org.kde.kdeconnect` session D-Bus provider (`zbus`) for Wi-Fi phones/tablets + event-driven `refreshed` watches |
-| `gsconnect` | Yes | `org.gnome.Shell.Extensions.GSConnect` session D-Bus provider (`zbus`) |
-| `nut` | Yes | Network UPS Tools (`upsd`, RFC 9271) TCP client provider |
-| `hidraw` | Yes | Pure-Rust Linux `/dev/hidraw*` ioctls + standard HID Usage Page `0x84`/`0x85` (pulls in `sysfs`) |
-| `rfcomm` | via `vendors` | Pure-Rust Linux `AF_BLUETOOTH` RFCOMM client sockets + SDP channel lookup |
-| `l2cap` | via `vendors` | Pure-Rust Linux `AF_BLUETOOTH` L2CAP client sockets (Apple AACP) |
-| `vendors` | Yes | Enables all proprietary vendor quirk modules (`vendor-keychron`, `vendor-logitech`, `vendor-razer`, `vendor-corsair`, `vendor-steelseries`, `vendor-hyperx`, `vendor-jabra`, `vendor-epos`, `vendor-audeze`, `vendor-sony-hid`, `vendor-compx`, `vendor-glorious`, `vendor-asus-rog`, `vendor-endgame-gear`, `vendor-pulsar`, `vendor-nuphy`, `vendor-apple-airpods`, `vendor-sony-audio`, `vendor-samsung-buds`, `vendor-bose`, `vendor-soundcore`, `vendor-nothing-ear`, `vendor-pixel-buds`, `vendor-oneplus-buds`, `vendor-huawei-freebuds`) |
-| `serde` | No | `Serialize`/`Deserialize` derives for public model types |
+| Device | Connection | Source | Status |
+| --- | --- | --- | --- |
+| Google Pixel 9 | Bluetooth | `bluez`, `upower` | Works |
+| Keychron M6 | 2.4 GHz Link-KM receiver (`3434:d029`, mouse `3434:d060`) | `vendor-keychron` | Partial: identified by name; the battery level answers only sometimes and isn't yet confirmed against Keychron's app |
 
----
+Tested a device? Open a pull request adding a row with its connection (and USB `VID:PID`), the source or driver used, and what works. A device that reports nothing or a wrong value is worth an issue with a capture, too.
 
-## Hardware Support & Contributions
+## Contributing
 
-Pull requests for additional devices, protocol fixes, and new vendor modules are very welcome!
-
-> **Note on proprietary vendor modules:** Most of the vendor-specific drivers in `src/vendors/` have **not** been tested on physical hardware by the maintainers and are best-effort implementations written from community documentation and reverse-engineering references. If a device fails to report or returns incorrect values, please open an issue or PR with a capture or fix — see [docs/adding-vendors.md](docs/adding-vendors.md).
-
-## Documentation
-
-- [docs/device-compatibility.md](docs/device-compatibility.md) — Tested hardware table and roadmap of candidate devices & protocols.
-- [docs/architecture.md](docs/architecture.md) — Identity correlation, `BatteryWatch` RAII design, and permissions (`udev/70-scintilla.rules`).
-- [docs/adding-vendors.md](docs/adding-vendors.md) — How to add a new proprietary vendor module cleanly.
-- [HALL-OF-SHAME.md](HALL-OF-SHAME.md) — Manufacturers that ignore open battery standards and what their protocols do instead.
+How the crate is built, and the rules for vendor drivers (read-only, narrow matching): [docs/scintilla/](../../docs/scintilla/architecture.md).
 
 ## License
 
-Dual-licensed under either **Apache-2.0** ([LICENSE-APACHE](../../LICENSE)) or **MIT** ([LICENSE-MIT](LICENSE-MIT)), at your option.
+Dual-licensed under [Apache-2.0](../../LICENSE) or [MIT](LICENSE-MIT), at your option.

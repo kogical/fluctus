@@ -17,6 +17,8 @@
 #include <QDBusPendingCall>
 #include <QDBusServiceWatcher>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QProcess>
 
@@ -67,7 +69,7 @@ const QString kFluctusGlassId = QStringLiteral("fluctusglass");
 
 BatteryApplet::BatteryApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args)
     : Plasma::Applet(parent, data, args)
-    , m_model(std::make_unique<BatteryDeviceModel>())
+    , m_model(new BatteryDeviceModel)
     , m_bridge(std::make_unique<ScintillaBridge>()) {
     m_debounceTimer.setSingleShot(true);
     m_debounceTimer.setInterval(400);
@@ -80,7 +82,9 @@ BatteryApplet::BatteryApplet(QObject *parent, const KPluginMetaData &data, const
         m_model->setRefreshing(true);
     });
     connect(m_bridge.get(), &ScintillaBridge::discoveryCompleted, this, [this](const QByteArray &json) {
-        m_model->setRawDevices(parseScintillaJson(json));
+        if (!m_demoActive) {
+            m_model->setRawDevices(parseScintillaJson(json));
+        }
         m_model->setRefreshing(false);
     });
 }
@@ -102,14 +106,49 @@ void BatteryApplet::init() {
             this, &BatteryApplet::refreshGlassEffectState);
     m_glassEffectState = detectGlassState();
 
+    watchDemoFile();
     m_pollTimer.start();
     refresh();
 }
 
 void BatteryApplet::refresh() {
-    if (m_bridge) {
+    if (m_bridge && !m_demoActive) {
         m_bridge->requestDiscovery();
     }
+}
+
+void BatteryApplet::watchDemoFile() {
+    m_demoPath = qEnvironmentVariable("FLUCTUS_BATTERY_DEMO");
+    if (m_demoPath.isEmpty()) {
+        return;
+    }
+    // Watch the folder too: the scene script replaces the file by renaming, which drops a
+    // plain file watch, and the file may not exist yet.
+    m_demoWatcher = std::make_unique<QFileSystemWatcher>();
+    m_demoWatcher->addPath(QFileInfo(m_demoPath).absolutePath());
+    connect(m_demoWatcher.get(), &QFileSystemWatcher::directoryChanged, this, &BatteryApplet::applyDemoFile);
+    connect(m_demoWatcher.get(), &QFileSystemWatcher::fileChanged, this, &BatteryApplet::applyDemoFile);
+    applyDemoFile();
+}
+
+void BatteryApplet::applyDemoFile() {
+    QFile file(m_demoPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (m_demoActive) {
+            m_demoActive = false;
+            refresh();
+        }
+        return;
+    }
+    if (!m_demoWatcher->files().contains(m_demoPath)) {
+        m_demoWatcher->addPath(m_demoPath);
+    }
+    const QByteArray json = file.readAll();
+    if (json.trimmed().isEmpty()) {
+        return; // caught mid-write; the next change event carries the full scene
+    }
+    m_demoActive = true;
+    m_model->setRawDevices(parseScintillaJson(json));
 }
 
 void BatteryApplet::setFilterConfig(

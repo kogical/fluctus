@@ -1,16 +1,12 @@
 # Fluctus Glass client
 
-A small Apache-2.0 library that lets any Qt app ask [Fluctus Glass](../../glass/README.md) for
-Liquid Glass behind parts of its own windows. It only talks D-Bus to the effect and never links
-GPL code, so you can embed it anywhere.
+A small Apache-2.0 library that lets any Qt app ask [Fluctus Glass](../../glass/README.md) for Liquid Glass behind parts of its own windows. It talks to the effect over D-Bus and links no GPL code, so you can embed it anywhere.
 
-It comes in three pieces:
-
-| | For | Installed |
+| Piece | For | Installed |
 | --- | --- | --- |
-| `Kogical.FluctusGlass` | QML: `GlassArea`, `GlassProfile`, and `GlassSettingsDialog` | with Fluctus Glass, on the system QML path |
-| `Fluctus::GlassClient` | C++: `GlassRequest`, `GlassProfile`, `GlassProtocol.hpp` | static library inside this repository |
-| `Fluctus::GlassWidgets` | C++ (Qt Widgets): `GlassMaterialWidget`, `GlassSettingsDialog` | static library inside this repository (also embedded by the Desktop Effects KCM) |
+| `Kogical.FluctusGlass` | QML: `GlassArea`, `GlassProfile`, `GlassSettingsDialog` | with Fluctus Glass, on the system QML path |
+| `Fluctus::GlassClient` | C++: `GlassRequest`, `GlassProfile`, `GlassProtocol.hpp` | static library in this repository |
+| `Fluctus::GlassWidgets` | Qt Widgets: `GlassMaterialWidget`, `GlassSettingsDialog` | static library in this repository (the Desktop Effects page uses it) |
 
 ## QML
 
@@ -19,18 +15,36 @@ import QtQuick
 import Kogical.FluctusGlass
 
 Window {
-    color: "transparent"           // leave the area behind the glass see-through
+    color: "transparent"           // keep the area behind the glass see-through
 
     GlassArea {
         anchors.fill: parent
         anchors.margins: 16
         radius: 24
-        profile: Plasmoid.configuration.glassProfile // optional: tracks a GlassProfile JSON string
+        profile: Plasmoid.configuration.glassProfile // optional: a saved GlassProfile JSON string
     }
 }
 ```
 
-To let users customize Liquid Glass for your app or plasmoid only (with **Global Default**, **Light**, **Medium**, **Full**, **Crystal**, **Plain Blur**, **Off**, **Reset to Global Defaults**, and live sliders):
+`GlassArea` draws nothing itself. It tells the effect where your glass is and keeps that up to date as the item moves or resizes.
+
+| Property | Meaning |
+| --- | --- |
+| `glassEnabled` | Turn the request on or off without removing the item |
+| `mode` | `"glass"` (default), `"plain"` (frosted blur, even in global mode) or `"none"` (no backdrop effect) |
+| `blurOnly` | Only set a rounded blur region; it becomes glass when the user runs global mode |
+| `followGlobal`, `profile` | Use the user's global look, or a saved profile |
+| `intensity` | Overall strength, 0–2 (default 1) |
+| `radius`, `tint`, `bezel`, `refraction`, `dispersion`, `magnify`, `frost`, `saturation`, `brightness` | The material |
+| `highlight`, `highlightWidth`, `sheen`, `lightAngle`, `edgeShade`, `grain`, borders, shadow | Lighting and finish |
+| `pointerLight`, `pointerBulge`, `pointerRadius` | How the glass reacts to the pointer |
+| `available`, `active` | Read-only: the effect is running, and it is rendering this area |
+
+The complete list is in [GlassArea.hpp](qml/GlassArea.hpp); runnable demos are in [glass/examples](../../glass/examples/).
+
+## Let users tune the glass
+
+`GlassSettingsDialog` lets users customize Liquid Glass for your app alone, with **Global Default**, **Light**, **Medium**, **Full**, **Crystal**, **Plain Blur**, **Off**, **Reset to Global Defaults** and live sliders:
 
 ```qml
 import QtQuick.Controls as QQC2
@@ -48,7 +62,7 @@ GlassSettingsDialog {
 }
 ```
 
-## C++ Widgets
+The Qt Widgets version:
 
 ```cpp
 #include <FluctusGlass/GlassSettingsDialog.hpp>
@@ -57,23 +71,6 @@ if (const auto updated = fluctus::glass::GlassSettingsDialog::editProfile(savedJ
     savedJson = *updated;
 }
 ```
-
-`GlassArea` draws nothing itself. It tells the effect where your glass is and keeps that in
-sync as the item moves or resizes. Useful properties:
-
-| Property | Meaning |
-| --- | --- |
-| `glassEnabled` | Turn the request on or off without removing the item |
-| `mode` | `"glass"` (default), `"plain"` (frosted blur, even in global mode) or `"none"` (no backdrop effect) |
-| `blurOnly` | Only set a rounded blur region; becomes glass when the user runs global mode |
-| `intensity` | Master strength, 0–2 (default 1) |
-| `radius`, `tint`, `bezel`, `refraction`, `dispersion`, `frost`, `saturation`, `brightness` | The material |
-| `highlight`, `highlightWidth`, `sheen`, `lightAngle`, `edgeShade`, `grain` | Lighting and finish |
-| `pointerLight`, `pointerBulge`, `pointerRadius` | How the glass reacts to the pointer |
-| `available`, `active` | Read-only: the effect is running / it is rendering this area |
-
-See [GlassArea.hpp](qml/GlassArea.hpp) for the complete list, and
-[glass/examples](../../glass/examples/) for runnable demos.
 
 ## C++
 
@@ -86,11 +83,10 @@ glass->setParameters(fluctus::glass::GlassParameters::preset(u"crystal"));
 glass->setRegion(QRectF(16, 16, 400, 64), 24);
 ```
 
-`setRegion` also sets the matching KWin blur region. That region gives the glass its shape, and
-it is what users without Fluctus Glass see: plain blur, so your app degrades gracefully.
+`setRegion` also sets the matching KWin blur region. That region gives the glass its shape, and it's what people without Fluctus Glass see: plain blur.
 
 ## The protocol
 
-The D-Bus contract (service `com.kogical.Fluctus.Glass`, interface `com.kogical.Fluctus.Glass1`)
-is documented in [GlassProtocol.hpp](include/FluctusGlass/GlassProtocol.hpp). An app can only
-ask for glass on its own windows: the effect checks the caller's process id.
+The D-Bus contract (service `com.kogical.Fluctus.Glass`, interface `com.kogical.Fluctus.Glass1`) is documented in [GlassProtocol.hpp](include/FluctusGlass/GlassProtocol.hpp). An app can only ask for glass on its own windows: the effect checks the caller's process id.
+
+Licensed under [Apache-2.0](../../LICENSE).
