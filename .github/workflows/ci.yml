@@ -15,9 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The two halves of `just ci`, in parallel: `just lint test` and `just test-san`.
   ci:
-    name: just ci (Rust + C++ Release + ASan/UBSan + lint)
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lint + test (scripts, docs, clang-tidy, clippy, Rust, C++ Release)
+            id: check
+            recipes: lint test
+          - name: sanitizers (C++ under ASan + UBSan)
+            id: san
+            recipes: test-san
     container:
       image: archlinux:base-devel
       options: --security-opt seccomp=unconfined
@@ -54,10 +65,10 @@ jobs:
             .cargo-home/registry
             .cargo-home/git
             target
-          key: arch-build-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          key: arch-${{ matrix.id }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
           restore-keys: |
-            arch-build-${{ hashFiles('Cargo.lock') }}-
-            arch-build-
+            arch-${{ matrix.id }}-${{ hashFiles('Cargo.lock') }}-
+            arch-${{ matrix.id }}-
 
       - name: Install KDE Plasma 6, Qt 6 and the toolchain
         run: |
@@ -76,15 +87,15 @@ jobs:
       - name: Zero ccache stats
         run: ccache -z
 
-      - name: just ci
-        run: just ci
+      - name: just ${{ matrix.recipes }}
+        run: just ${{ matrix.recipes }}
 
       - name: Print ccache statistics
         if: always()
         run: ccache -s
 
       - name: Save pacman packages
-        if: always() && github.event_name == 'push'
+        if: always() && github.event_name == 'push' && matrix.id == 'check'
         uses: actions/cache/save@v4
         with:
           path: /var/cache/pacman/pkg
@@ -99,9 +110,10 @@ jobs:
             .cargo-home/registry
             .cargo-home/git
             target
-          key: arch-build-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          key: arch-${{ matrix.id }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
 
       - name: Upload compiled plugins
+        if: matrix.id == 'check'
         uses: actions/upload-artifact@v4
         with:
           name: fluctus-plugins-linux-x86_64
