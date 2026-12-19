@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+# Caches: only pushes to main save them. A cache saved by a pull request is visible to that pull
+# request alone, so saving there would only fill the 10 GB quota and evict main's caches; every
+# pull request restores main's instead.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -19,15 +23,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache Cargo registry and target
-        uses: actions/cache@v4
+      - name: Restore Cargo registry and target
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}
-          restore-keys: scintilla-
+          key: scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}-${{ github.run_id }}
+          restore-keys: |
+            scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}-
+            scintilla-
 
       - name: Check minimal features
         run: cargo check --locked -p scintilla --no-default-features
@@ -42,6 +48,16 @@ jobs:
           cargo clippy --locked -p scintilla --no-default-features -- -D warnings
           cargo clippy --locked -p scintilla --all-targets --all-features -- -D warnings
 
+      - name: Save Cargo registry and target
+        if: always() && github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}-${{ github.run_id }}
+
   ci:
     name: just ci (Rust + C++ Release + ASan/UBSan + lint)
     runs-on: ubuntu-latest
@@ -54,7 +70,7 @@ jobs:
       CXX: clang++
       CARGO_HOME: ${{ github.workspace }}/.cargo-home
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 500M
+      CCACHE_MAXSIZE: 2G
       CCACHE_COMPRESS: "true"
       CCACHE_COMPRESSLEVEL: "6"
       CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_ctime,include_file_mtime
@@ -64,26 +80,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache pacman packages
-        uses: actions/cache@v4
+      - name: Restore pacman packages
+        uses: actions/cache/restore@v4
         with:
           path: /var/cache/pacman/pkg
-          key: arch-pacman-${{ hashFiles('.github/workflows/ci.yml') }}
+          key: arch-pacman-${{ github.run_id }}
           restore-keys: arch-pacman-
 
-      - name: Cache ccache, CMake trees and Cargo
-        uses: actions/cache@v4
+      # The CMake trees aren't cached: a fresh checkout makes every source newer than its object,
+      # so Ninja would rebuild them all anyway. ccache turns those rebuilds into cache hits.
+      - name: Restore ccache and Cargo
+        uses: actions/cache/restore@v4
         with:
           path: |
             .ccache
             .cargo-home/registry
             .cargo-home/git
             target
-            build/release
-            build/debug-asan-ubsan
-          key: arch-build-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json', 'Cargo.lock') }}-${{ github.sha }}
+          key: arch-build-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
           restore-keys: |
-            arch-build-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json', 'Cargo.lock') }}-
+            arch-build-${{ hashFiles('Cargo.lock') }}-
             arch-build-
 
       - name: Install KDE Plasma 6, Qt 6 and the toolchain
@@ -109,6 +125,24 @@ jobs:
       - name: Print ccache statistics
         if: always()
         run: ccache -s
+
+      - name: Save pacman packages
+        if: always() && github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: /var/cache/pacman/pkg
+          key: arch-pacman-${{ github.run_id }}
+
+      - name: Save ccache and Cargo
+        if: always() && github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .ccache
+            .cargo-home/registry
+            .cargo-home/git
+            target
+          key: arch-build-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
 
       - name: Upload compiled plugins
         uses: actions/upload-artifact@v4
