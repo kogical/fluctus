@@ -24,8 +24,8 @@ Run from the root; `just` lists every recipe, grouped by component. Component re
 | Check `docs/` | `just docs-check` |
 | What CI runs | `just ci` |
 | Rebuild, reinstall, restart plasmashell | `just update` (`restart=ask`, `yes` or `no`) |
-| One component | `just dock update`, `just battery update`, `just updater update`, `just glass update` |
-| An installed applet in its own window | `just dock preview` (also `battery`, `updater`) |
+| One component | `just dock update`, `just battery update`, `just media update`, `just updater update`, `just glass update` |
+| An installed applet in its own window | `just dock preview` (also `battery`, `media`, `updater`) |
 | The fresh effect in a throwaway nested KWin | `just glass nested` |
 | Re-run CMake after adding files or options | `just reconfigure` |
 

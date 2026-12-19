@@ -33,6 +33,7 @@ declare -A packages=(
     [Qt6Gui]="qt6-base|qt6-base-dev|qt6-qtbase-devel"
     [Qt6DBus]="qt6-base|qt6-base-dev|qt6-qtbase-devel"
     [Qt6Test]="qt6-base|qt6-base-dev|qt6-qtbase-devel"
+    [Qt6Network]="qt6-base|qt6-base-dev|qt6-qtbase-devel"
     [Qt6Widgets]="qt6-base|qt6-base-dev|qt6-qtbase-devel"
     [Qt6Qml]="qt6-declarative|qt6-declarative-dev|qt6-qtdeclarative-devel"
     [Qt6Quick]="qt6-declarative|qt6-declarative-dev|qt6-qtdeclarative-devel"
@@ -50,6 +51,7 @@ declare -A packages=(
     [KF6KCMUtils]="kcmutils|libkf6kcmutils-dev|kf6-kcmutils-devel"
     [KF6WidgetsAddons]="kwidgetsaddons|libkf6widgetsaddons-dev|kf6-kwidgetsaddons-devel"
     [Plasma]="libplasma|libplasma-dev|libplasma-devel"
+    [KF6PulseAudioQt]="pulseaudio-qt|libkf6pulseaudioqt-dev|kf6-pulseaudio-qt-devel"
     [PlasmaActivitiesStats]="plasma-activities-stats|libplasmaactivitiesstats-dev|plasma-activities-stats-devel"
     [LibTaskManager]="plasma-workspace|plasma-workspace-dev|plasma-workspace-devel"
     [KDecoration3]="kdecoration|libkdecorations3-dev|kdecoration-devel"
@@ -125,15 +127,16 @@ for tool in ccache sccache mold lld run-clang-tidy rsvg-convert; do
 done
 [ ${#optional[@]} -eq 0 ] || printf '  optional: %s\n' "${optional[*]}"
 
-printf '\n%sLibraries for Fluctus Dock and Fluctus Battery%s\n' "$bold" "$reset"
+printf '\n%sLibraries for Fluctus Dock, Battery, Updater and Media%s\n' "$bold" "$reset"
 check_config ECM "extra-cmake-modules" required
-for module in Core Gui DBus Qml Quick ShaderTools Test; do
+for module in Core Gui DBus Network Qml Quick ShaderTools Test; do
     check_config "Qt6$module" "Qt 6 $module" required
 done
 for framework in WindowSystem CoreAddons Config GuiAddons I18n ItemModels GlobalAccel Service KIO; do
     check_config "KF6$framework" "KF6 $framework" required
 done
 check_config Plasma "libplasma" required
+check_config KF6PulseAudioQt "PulseAudioQt (per-app volume in Fluctus Media)" required
 check_config PlasmaActivitiesStats "Plasma Activities Stats" required
 check_config LibTaskManager "Plasma task manager library" required
 
