@@ -149,7 +149,7 @@ constexpr std::array<Preset, 3> kRowPresets{{
     {.name = "text", .spec = "title,subtitle,playpause"},
 }};
 constexpr std::array<Preset, 3> kStripPresets{{
-    {.name = "compact", .spec = "cover,title,playpause,next"},
+    {.name = "compact", .spec = "cover,title,prev,playpause,next"},
     {.name = "full", .spec = "cover,title,artist,prev,playpause,next"},
     {.name = "text", .spec = "title,artist,playpause"},
 }};

@@ -149,8 +149,15 @@ Item {
             Kirigami.Theme.inherit: false
             Kirigami.Theme.textColor: preview.glassText
 
+            // The preview is smaller than a real widget, so its content is laid out at a real
+            // widget's size and scaled down; otherwise the card would fit itself as "tiny".
+            readonly property real contentScale: Math.min(1, height / 210)
+
             Loader {
-                anchors.fill: parent
+                width: stage.width / stage.contentScale
+                height: stage.height / stage.contentScale
+                scale: stage.contentScale
+                transformOrigin: Item.TopLeft
                 sourceComponent: preview.kind === "list" ? listSample : cardSample
             }
         }
@@ -167,7 +174,7 @@ Item {
             accent: preview.accent
             textColor: preview.textColor
             spacing: Math.round(Kirigami.Units.smallSpacing * 1.5)
-            pointer: Qt.point(card.lastPointer.x - stage.x, card.lastPointer.y - stage.y)
+            pointer: Qt.point((card.lastPointer.x - stage.x) / stage.contentScale, (card.lastPointer.y - stage.y) / stage.contentScale)
             pointerHovered: hover.hovered
         }
     }
