@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Appearance page: desktop widget surface (Liquid Glass / Frosted / Plasma theme), glass profile,
-// corner roundness, and panel display options. Follows docs/preferences-guidelines.md.
+// corner roundness, and panel display options. Follows docs/ui/settings-pages.md.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts

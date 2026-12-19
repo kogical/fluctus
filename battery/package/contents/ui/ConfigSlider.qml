@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Shared with Fluctus Dock (dock/package/contents/ui/ConfigSlider.qml); see docs/preferences-guidelines.md.
+// Shared with Fluctus Dock (dock/package/contents/ui/ConfigSlider.qml); see docs/ui/settings-pages.md.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Shared build settings for every Fluctus component: language level, build speed-ups and the
-# strict warning / sanitizer flags required by AGENTS.md. Included once from the top-level
+# strict warning / sanitizer flags required by docs/dev/coding-standards.md. Included once from the top-level
 # CMakeLists.txt so all components compile identically.
 
 set(CMAKE_CXX_STANDARD 23)

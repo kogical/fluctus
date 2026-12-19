@@ -27,6 +27,7 @@
 #include <KWaylandExtras>
 #include <KWindowEffects>
 #include <KWindowSystem>
+#include <kconfig_version.h>
 #include <QAction>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -419,7 +420,11 @@ void FluctusApplet::setSystemBlurStrength(int strength) {
     }
     KConfigGroup group = kwinBlurGroup();
     group.writeEntry("BlurStrength", clamped, KConfig::Notify);
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
+    group.syncNow();
+#else
     group.sync();
+#endif
     QDBusMessage message = QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.KWin"),
         QStringLiteral("/Effects"),

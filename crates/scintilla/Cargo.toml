@@ -36,7 +36,7 @@ hidraw = ["dep:libc", "sysfs"]
 rfcomm = ["dep:libc"]
 l2cap = ["dep:libc"]
 
-# Proprietary vendor quirk modules (best-effort, see HALL-OF-SHAME.md)
+# Proprietary vendor quirk modules (best-effort, see HALL-OF-SHAME.md and docs/scintilla/vendors.md)
 vendors = [
     "vendor-keychron",
     "vendor-logitech",

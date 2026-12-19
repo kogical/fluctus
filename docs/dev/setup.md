@@ -1,0 +1,48 @@
+# Setup and the everyday loop
+
+Verified: 2026-12-17 · Covers: `justfile`, `tools/common.just`, `tools/doctor.sh`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
+
+How to get a machine building Fluctus, and the commands used every day.
+
+## Machine
+
+- You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024) and `just`. The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
+- `just doctor` (`tools/doctor.sh`) checks tools and libraries, prints the `pacman`, `apt` or `dnf` line for anything missing, and spots a Fluctus Glass left stale by a KWin upgrade.
+- Without KWin development files, `just install` still installs the applets and `tools/glass-skipped.sh` explains why the effect was skipped.
+- Nix: `nix build` (`flake.nix`). Arch package: `cd packaging/arch && makepkg -si`.
+
+## Everyday commands
+
+Run from the root; `just` lists every recipe, grouped by component. Component recipes work both as `just dock test` and as `cd dock && just test`.
+
+| Task | Command |
+| --- | --- |
+| Build everything | `just build` |
+| Run every test (Rust, then C++) | `just test` |
+| C++ tests under ASan + UBSan | `just test-san` |
+| clang-tidy + clippy | `just lint` |
+| Check `docs/` | `just docs-check` |
+| What CI runs | `just ci` |
+| Rebuild, reinstall, restart plasmashell | `just update` (`restart=ask`, `yes` or `no`) |
+| One component | `just dock update`, `just battery update`, `just updater update`, `just glass update` |
+| An installed applet in its own window | `just dock preview` (also `battery`, `updater`) |
+| The fresh effect in a throwaway nested KWin | `just glass nested` |
+| Re-run CMake after adding files or options | `just reconfigure` |
+
+Run `just test`, and `just test-san` after touching `dock/src/core/`, `dock/src/quick/`, `glass/src/` or `libs/`, before calling a change done.
+
+## Settings
+
+- `FLUCTUS_PREFIX` (default `/usr`) and `FLUCTUS_PRESET` (default `release`; also `debug`, `debug-asan-ubsan`) come from the environment; see `tools/common.just`.
+- Never build as root. Install steps use `sudo` only when the prefix isn't writable.
+
+## Installing over a running session
+
+- Install only through the justfiles. They record each component's files in `$XDG_STATE_HOME/fluctus/<component>.manifest` and unlink the previous files before installing, because plasmashell and KWin keep plugins memory-mapped.
+- Uninstall prunes only directories named `com.kogical.*` or `Kogical`.
+- After `just glass update` the running KWin still executes the effect it loaded at login (`just glass reload` restarts the effect, not its code). Test new effect or `crates/liquidglass` code after logging out and in, or in `just glass nested`, and never report a live result for a new effect build without that.
+- After a KWin upgrade, rebuild the effect: it is built against KWin's private headers and an old build won't load.
+
+## Humans in the loop
+
+Hardware steps (waking a mouse, plugging a receiver in, a password prompt) need a person who may not be watching. Do the work that doesn't need them first, then ask for all such steps together, with exact instructions and a time window. A step that needed a person and didn't happen is reported as not done.

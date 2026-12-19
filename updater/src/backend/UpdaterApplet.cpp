@@ -5,6 +5,7 @@
 
 #include "core/MascotPack.hpp"
 #include "core/MoodEngine.hpp"
+#include "core/PackageFilter.hpp"
 
 #include "FluctusGlass/GlassProtocol.hpp"
 #include "FluctusGlass/GlassRequest.hpp"
@@ -25,6 +26,8 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <string>
+#include <string_view>
 
 namespace fluctus::updater::backend {
 
@@ -73,6 +76,13 @@ const QString kFluctusGlassId = QStringLiteral("fluctusglass");
     return effectInstalled(kFluctusGlassId) ? 1 : 0;
 }
 
+// Flatpak logs one `deploy update` journal entry per ref and nothing when the transaction ends,
+// so an update counts as running until the journal has been quiet for a while. Downloading a
+// large runtime can take a minute between two entries.
+constexpr int kFlatpakQuietMs = 60'000;
+// Once every pending app is deployed, only a trailing runtime or extension can still follow.
+constexpr int kFlatpakSettleMs = 5'000;
+
 } // namespace
 
 UpdaterApplet::UpdaterApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args)
@@ -94,6 +104,9 @@ UpdaterApplet::UpdaterApplet(QObject *parent, const KPluginMetaData &data, const
 
     m_previewInstallTimer.setInterval(650);
     connect(&m_previewInstallTimer, &QTimer::timeout, this, &UpdaterApplet::advancePreviewInstallAnimation);
+
+    m_flatpakSettleTimer.setSingleShot(true);
+    connect(&m_flatpakSettleTimer, &QTimer::timeout, this, &UpdaterApplet::finishFlatpakUpdate);
 
     connect(m_watchers.get(), &SystemWatchers::pacmanLockChanged, this, [this](bool locked) {
         if (locked) {
@@ -147,22 +160,13 @@ UpdaterApplet::UpdaterApplet(QObject *parent, const KPluginMetaData &data, const
         m_postUpdateCheckTimer.start();
     });
     connect(m_watchers.get(), &SystemWatchers::flatpakUpdateDetected, this, [this](qint64 /*ts*/, const QString &ref) {
-        // Flatpak journal REF looks like `app/org.gimp.GIMP/x86_64/stable`.
-        const QStringList parts = ref.split(QLatin1Char('/'));
-        if (parts.size() >= 2 && !parts[1].isEmpty()) {
-            m_liveInstalled.insert(parts[1].toStdString());
-            syncLiveInstallStates();
-        }
-        ++m_quipSeed;
-        m_pendingCompletionRipple = true;
-        recomputeMoodAndVisuals();
-        m_postUpdateCheckTimer.start();
+        onFlatpakRefDeployed(ref);
     });
 
     connect(m_checker.get(), &UpdateChecker::checkStarted, this, &UpdaterApplet::checkingChanged);
     connect(m_checker.get(), &UpdateChecker::checkFinished, this, [this](const core::FilterResult &result) {
         m_lastFilter = result;
-        const bool locked = m_watchers && m_watchers->isPacmanLocked();
+        const bool locked = liveUpdateInProgress();
         if (!locked) {
             m_liveDownloading.clear();
             m_liveInstalling.clear();
@@ -733,8 +737,54 @@ void UpdaterApplet::syncLiveInstallStates() {
     if (m_previewMode || !m_updatesModel) {
         return;
     }
-    const bool active = m_watchers && m_watchers->isPacmanLocked();
+    const bool active = liveUpdateInProgress();
     m_updatesModel->applyLiveInstallStates(m_liveDownloading, m_liveInstalling, m_liveInstalled, active);
+}
+
+void UpdaterApplet::onFlatpakRefDeployed(const QString &ref) {
+    // One call per deployed ref. The mood, quip and post-update check change once per
+    // transaction, in finishFlatpakUpdate(), so the status line does not reshuffle per ref.
+    const std::string refUtf8 = ref.toStdString();
+    if (const std::string_view id = core::flatpakIdFromRef(refUtf8); !id.empty()) {
+        m_liveInstalled.emplace(id);
+    }
+
+    const bool started = !m_flatpakUpdateActive;
+    m_flatpakUpdateActive = true;
+    // A check while refs are still deploying would shrink the pending list mid-update.
+    m_postUpdateCheckTimer.stop();
+    m_flatpakSettleTimer.start(allPendingFlatpakAppsDeployed() ? kFlatpakSettleMs : kFlatpakQuietMs);
+
+    syncLiveInstallStates();
+    if (started) {
+        recomputeMoodAndVisuals();
+    }
+}
+
+void UpdaterApplet::finishFlatpakUpdate() {
+    if (!m_flatpakUpdateActive) {
+        return;
+    }
+    m_flatpakUpdateActive = false;
+    ++m_quipSeed;
+    m_pendingCompletionRipple = true;
+    syncLiveInstallStates();
+    recomputeMoodAndVisuals();
+    m_postUpdateCheckTimer.start();
+}
+
+bool UpdaterApplet::allPendingFlatpakAppsDeployed() const {
+    bool anyPending = false;
+    for (const auto &entry : m_lastFilter.notableEntries) {
+        if (entry.source != core::PackageSource::Flatpak) {
+            continue;
+        }
+        anyPending = true;
+        if (!m_liveInstalled.contains(entry.title)) {
+            return false;
+        }
+    }
+    return anyPending;
 }
 
 QString UpdaterApplet::moodKey() const {
@@ -917,7 +967,7 @@ void UpdaterApplet::recomputeMoodAndVisuals() {
         m_moodSnapshot.reason = "Preview mode";
     } else {
         core::MoodInput input;
-        input.isUpdatingNow = m_watchers && m_watchers->isPacmanLocked();
+        input.isUpdatingNow = liveUpdateInProgress();
         input.nowUtc = QDateTime::currentSecsSinceEpoch();
         input.lastUpdateUtc = m_watchers ? m_watchers->latestUpdateUtc() : 0;
         input.totalPending = m_lastFilter.totalPending;

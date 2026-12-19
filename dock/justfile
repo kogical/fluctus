@@ -91,3 +91,7 @@ finish-update restart="ask": (remove-manifest legacy_manifest)
 # Open the installed dock in its own window, outside any panel
 preview:
     plasmawindowed {{ applet }}
+
+# Fill a progress bar on one dock icon for recording demos; its preview ripples when it ends
+demo app="org.kde.dolphin" seconds="4" countdown="5":
+    tools/demo.sh {{ app }} {{ seconds }} {{ countdown }}
