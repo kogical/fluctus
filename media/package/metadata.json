@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Kogical"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Now playing from every media app, as a card that adapts to its size or a list of sources",
+        "Icon": "applications-multimedia",
+        "License": "Apache-2.0",
+        "Name": "Fluctus Media"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.multimediacontrols"
+    ]
+}

@@ -9,13 +9,13 @@ How the one CMake tree, the one Cargo workspace and the justfiles fit together.
 - **C++.** The root `CMakeLists.txt` is a single superbuild. `build/<preset>/` holds every component, so Qt, KDE Frameworks and the shared libraries are found and built once. `cmake/FluctusSettings.cmake` sets C++23, the warning set (`fluctus_warnings`), sanitizers, and picks up `sccache`/`ccache` and `mold`/`lld` when present.
 - **Rust.** The root `Cargo.toml` is a workspace over `crates/*` with one `Cargo.lock` and one `target/`, shared by `cargo`, CI and the CMake builds that link the crates.
 - **`release-ffi` profile.** The release profile aborts on panic; `release-ffi` unwinds instead, so the FFI can turn a Rust panic into an error code rather than take KWin down. CMake links `target/release-ffi/libliquidglass.a`. Packagers can move `target/` with `-DFLUCTUS_CARGO_TARGET_DIR=…`.
-- Each component installs under its own CMake install component (`dock`, `battery`, `updater`, `glass`), which is what lets `just dock install` touch only the dock's files.
+- Each component installs under its own CMake install component (`dock`, `battery`, `media`, `updater`, `glass`), which is what lets `just dock install` touch only the dock's files.
 
 ## Justfile conventions
 
 - Every justfile imports `tools/common.just`, which defines `root`, `prefix`, `preset`, `build_dir` and the private helpers (`configure`, `compile`, `ctest`, `install-component`, `uninstall-component`).
 - Components share the verbs `build`, `test`, `test-san`, `install`, `uninstall`, `update`; the root verbs run them for every component.
-- CTest tests carry their component as a label (`dock`, `battery`, `updater`, `glass`), and `just <component> test` runs only that label.
+- CTest tests carry their component as a label (`dock`, `battery`, `media`, `updater`, `glass`), and `just <component> test` runs only that label.
 
 ## CI
 

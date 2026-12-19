@@ -93,7 +93,7 @@ jobs:
             just cmake ninja ccache lld clang rust python git \
             extra-cmake-modules qt6-base qt6-declarative qt6-imageformats qt6-shadertools qt6-svg \
             karchive kconfig kcoreaddons kguiaddons ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils \
-            libplasma plasma-activities-stats plasma-workspace kwin kdecoration vulkan-headers
+            libplasma plasma-activities-stats plasma-workspace kwin kdecoration vulkan-headers pulseaudio-qt
 
       - name: Zero ccache stats
         run: ccache -z
@@ -113,6 +113,7 @@ jobs:
             build/release/bin/plasma/applets/com.kogical.fluctus.dock.so
             build/release/bin/plasma/applets/com.kogical.fluctus.battery.so
             build/release/bin/plasma/applets/com.kogical.fluctus.updater.so
+            build/release/bin/plasma/applets/com.kogical.fluctus.media.so
             build/release/bin/fluctusglass.so
             build/release/bin/kwin_fluctusglass_config.so
           retention-days: 14
