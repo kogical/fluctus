@@ -270,6 +270,8 @@ void MediaSources::track(MprisPlayer *player) {
         }
         reorder();
     });
+    // A track arriving or going can make an idle player a source again, or the reverse.
+    connect(player, &MprisPlayer::metadataChanged, this, &MediaSources::reorder);
     connect(player, &MprisPlayer::identityChanged, this, [this, player]() {
         if (Entry *e = entryFor(player)) {
             e->key = keyFor(player);
@@ -286,6 +288,10 @@ bool MediaSources::isShown(const Entry &entry) const {
         return false;
     }
     if (m_excluded.contains(entry.key)) {
+        return false;
+    }
+    // A browser with no media tab keeps its player on the bus, stopped and empty: nothing to show.
+    if (entry.player->playbackStatus() == MprisPlayer::PlaybackStatus::Stopped && entry.player->track().isEmpty()) {
         return false;
     }
     const std::string bus = entry.player->busName().toStdString();
