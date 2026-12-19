@@ -23,9 +23,10 @@ clean:
 fmt: scripts-fmt
     @bun scripts/ts/src/build/cli.ts fmt
 
-# Check formatting, lint and type-check: the scripts, docs/, rustfmt, clang-tidy and clippy (warnings are errors)
+# Check formatting, lint and type-check: the scripts, docs/, compat/, rustfmt, clang-tidy and clippy (warnings are errors)
 [group('check')]
 lint: scripts-lint docs-check
+    @bun scripts/ts/src/compat/cli.ts check
     @bun scripts/ts/src/build/cli.ts lint
 
 # Run every test: the scripts, the Rust crates, then all C++ tests
