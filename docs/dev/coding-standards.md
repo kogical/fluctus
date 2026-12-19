@@ -1,6 +1,6 @@
 # Coding standards
 
-Verified: 2026-12-17 · Covers: `cmake/FluctusSettings.cmake`, `.clang-tidy`, `.editorconfig`, `scripts/just/liquidglass.just`, `scripts/just/scintilla.just`
+Verified: 2026-12-19 · Covers: `cmake/FluctusSettings.cmake`, `.clang-tidy`, `.editorconfig`, `scripts/just/liquidglass.just`, `scripts/just/scintilla.just`
 
 The C++, QML and Rust rules every component follows, and the generated files you must keep in step.
 
@@ -28,4 +28,4 @@ The C++, QML and Rust rules every component follows, and the generated files you
 
 ## Licensing headers
 
-Every source file starts with `SPDX-FileCopyrightText` and `SPDX-License-Identifier`: Apache-2.0, except GPL-3.0-or-later under `extensions/glass/` and Apache-2.0 OR MIT under `crates/scintilla/`. `tools/docs-check.py` is MIT, copied from the docs-rebuild skill.
+Every source file starts with `SPDX-FileCopyrightText` and `SPDX-License-Identifier`: Apache-2.0, except GPL-3.0-or-later under `extensions/glass/` and Apache-2.0 OR MIT under `crates/scintilla/`. Keep GPL to the effect itself: examples, scripts and test fixtures are Apache-2.0 even when they exercise it.

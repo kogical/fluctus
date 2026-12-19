@@ -1,12 +1,12 @@
 # Glass performance
 
-Verified: 2026-12-17 · Covers: `extensions/glass/tools/bench`
+Verified: 2026-12-19 · Covers: `scripts/ts/src/glass/bench`
 
 How the cost of Fluctus Glass is measured, and the reference numbers the READMEs quote.
 
 ## Method
 
-- `just glass bench` runs `extensions/glass/tools/bench/bench.py` in your own session (about 20 minutes). It switches only the `fluctusglass` effect; KWin's Blur stays loaded, so "off" means stock blur in the same place.
+- `just glass bench` runs `scripts/ts/src/glass/bench/bench.ts` in your own session (about 20 minutes). It switches only the `fluctusglass` effect; KWin's Blur stays loaded, so "off" means stock blur in the same place.
 - Scenarios: `idle` (the script does nothing), `drag` (a throwaway mpv window sweeps behind the dock), `video` (an mpv test pattern behind the dock) and `pointer` (the effect's `debug` hook replays a pointer path over the dock pill).
 - It records CPU time of `kwin_wayland` and `plasmashell` as a share of one core, mean NVIDIA board power from `nvidia-smi`, plasmashell PSS, kwin RSS and VRAM.
 - On/off order alternates every repetition; results are medians. Use board power for the GPU: `nvidia-smi`'s utilization column is noisier than the differences being measured.

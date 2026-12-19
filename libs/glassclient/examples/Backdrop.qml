@@ -3,7 +3,7 @@
 //
 // Busy, animated backdrop for testing Fluctus Glass: an image plus moving colour blocks and text,
 // so refraction, dispersion and repaint correctness are easy to judge. Set `imagePath` from a
-// wrapper (glass/tools/run-nested.sh generates one) or edit it here.
+// wrapper (`just glass nested` generates one) or edit it here.
 pragma ComponentBehavior: Bound
 
 import QtQuick

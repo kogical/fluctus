@@ -18,7 +18,7 @@ Window {
     color: "transparent"
     flags: Qt.FramelessWindowHint
 
-    // Mode selected by verify-glass-parity.py via generated wrapper or property override.
+    // Mode selected by parity.ts via generated wrapper or property override.
     property string mode: "tahoe_card"
 
     // Case 1: Exact Apple Tahoe card geometry at 2/3 scale centered in 1280x800

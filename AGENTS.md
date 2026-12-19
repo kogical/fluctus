@@ -15,6 +15,7 @@ Fluctus is a monorepo of KDE Plasma 6.8+ extensions: a dock, a battery widget an
 - Fluctus Dock has animation invariants (no geometry bindings in `TaskDelegate.qml`, no `Repeater`, no per-frame `setSize()`, GUI-thread animation only, no clobbering Plasma's panel blur). Read `docs/dock/architecture.md` before touching `extensions/dock/`.
 - scintilla's vendor drivers write to real devices: read-only requests, narrow matching. Read `docs/scintilla/vendors.md` before touching `crates/scintilla/src/vendors/`.
 - Every source file starts with SPDX headers: Apache-2.0, GPL-3.0-or-later under `extensions/glass/`, Apache-2.0 OR MIT under `crates/scintilla/`.
+- Scripts are TypeScript under `scripts/ts/src`, run by Bun; justfile recipes only call them. No shell or Python scripts. See `docs/dev/scripts.md`.
 - Generated files stay in step: `just liquidglass header` after changing `crates/liquidglass/src/ffi.rs`, `just liquidglass qt-core` after changing `crates/liquidglass/shaders/optics.wgsl`; `crates/scintilla/include/scintilla.h` is edited by hand with `src/ffi.rs`.
 
 ## Humans in the loop

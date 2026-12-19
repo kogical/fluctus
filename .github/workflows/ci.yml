@@ -90,10 +90,15 @@ jobs:
         run: |
           mkdir -p /var/cache/pacman/pkg
           pacman -Syu --noconfirm --needed \
-            just cmake ninja ccache lld clang rust python git \
+            just cmake ninja ccache lld clang rust git unzip \
             extra-cmake-modules qt6-base qt6-declarative qt6-imageformats qt6-shadertools qt6-svg \
             karchive kconfig kcoreaddons kguiaddons ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils \
             libplasma plasma-activities-stats plasma-workspace kwin kdecoration vulkan-headers pulseaudio-qt
+
+      - name: Install Bun (runs every just recipe)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: scripts/ts/package.json
 
       - name: Zero ccache stats
         run: ccache -z

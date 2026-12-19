@@ -7,8 +7,8 @@
 #   just test         run every test
 #   just dock update  rebuild and reinstall only the dock, then restart plasmashell
 #
-# Each component has its own justfile (scripts/just/); all of them share one
-# CMake build tree and one Cargo target/ directory. Settings: see scripts/just/common.just.
+# Each component has its own module in scripts/just/; every recipe runs a TypeScript script in
+# scripts/ts/src with Bun. All components share one CMake build tree and one Cargo target/.
 
 import 'scripts/just/common.just'
 
@@ -26,6 +26,8 @@ mod glass 'scripts/just/glass.just'
 mod liquidglass 'scripts/just/liquidglass.just'
 # scintilla, the standalone async device discovery and battery crate
 mod scintilla 'scripts/just/scintilla.just'
+# The TypeScript scripts behind every recipe
+mod scripts 'scripts/just/scripts.just'
 
 # List every recipe
 [private]
@@ -34,78 +36,52 @@ default:
 
 # Check the build tools and libraries, and say what to install and run next
 doctor:
-    @"{{ root }}/tools/doctor.sh" "{{ root }}" "{{ build_dir }}" "{{ state_dir }}"
+    @{{ bun }} {{ ts }}/doctor/cli.ts
 
 # Build everything
-build: (compile preset)
+build:
+    @{{ bun }} {{ ts }}/build/cli.ts build
 
 # Force CMake to configure again (after installing new libraries or changing options)
 reconfigure:
-    cd "{{ root }}" && cmake --preset "{{ preset }}" -DCMAKE_INSTALL_PREFIX="{{ prefix }}"
+    @{{ bun }} {{ ts }}/build/cli.ts reconfigure
 
 # Run every test: the Rust crates, then all C++ tests
-test: liquidglass::test scintilla::test build (ctest preset)
+test:
+    @{{ bun }} {{ ts }}/build/cli.ts test
 
 # Run the C++ tests under AddressSanitizer + UndefinedBehaviorSanitizer
-test-san: (compile san_preset) (ctest san_preset)
+test-san:
+    @{{ bun }} {{ ts }}/build/cli.ts test-san
 
 # Run clang-tidy and clippy
-lint: build liquidglass::lint scintilla::lint
-    # Qt adds this GCC-only flag to GCC builds; clang-tidy (always clang) rejects it.
-    run-clang-tidy -quiet -removed-arg=-mno-direct-extern-access -p "{{ build_dir }}" '^{{ root }}/(extensions/(dock|battery|updater|media)/src|libs/glassclient|libs/mpris|extensions/glass/(src|kcm))/.*\.cpp$'
+lint:
+    @{{ bun }} {{ ts }}/build/cli.ts lint
 
 # Check docs/ against docs/WRITING.md: size limits, headers, links, index, stale docs
 docs-check:
-    python3 "{{ root }}/tools/docs-check.py" "{{ root }}"
+    @{{ bun }} {{ ts }}/docs/check.ts
 
 # Everything CI checks
-ci: test test-san lint
+ci: test test-san lint scripts::check
 
 # Install every component that can be built here (asks for sudo when needed)
-install: dock::install battery::install updater::install media::install
-    #!/usr/bin/env bash
-    if grep -q '^FLUCTUS_GLASS_KWIN_VERSION:' "{{ build_dir }}/CMakeCache.txt"; then
-        just glass install
-    else
-        "{{ root }}/tools/glass-skipped.sh" "{{ build_dir }}/CMakeCache.txt" "{{ state_dir }}"
-    fi
+install:
+    @{{ bun }} {{ ts }}/install/cli.ts install
 
 # Remove every installed component
-uninstall: dock::uninstall battery::uninstall updater::uninstall media::uninstall glass::uninstall
+uninstall:
+    @{{ bun }} {{ ts }}/install/cli.ts uninstall
 
-# Reinstall everything, restart the glass effect and plasmashell (restart=ask|yes|no). New glass code
-# runs only after logging out and back in: KWin keeps the plugin code it loaded at login.
-update restart="ask": (validate-restart restart) dock::install battery::install updater::install media::install && (dock::finish-update restart)
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if grep -q '^FLUCTUS_GLASS_KWIN_VERSION:' "{{ build_dir }}/CMakeCache.txt"; then
-        just glass update
-    else
-        "{{ root }}/tools/glass-skipped.sh" "{{ build_dir }}/CMakeCache.txt" "{{ state_dir }}"
-    fi
+# Reinstall everything, then restart the glass effect and plasmashell (restart=ask|yes|no)
+[positional-arguments]
+update *args:
+    @{{ bun }} {{ ts }}/install/cli.ts update "$@"
 
 # Render the brand kit's app icons (64 to 512 px) and social preview to PNG in build/branding/
 branding:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    src="{{ root }}/assets/branding"
-    out="{{ root }}/build/branding"
-    mkdir -p "$out"
-    render() { # svg, png, width, height
-        if command -v rsvg-convert >/dev/null; then rsvg-convert -w "$3" -h "$4" "$1" -o "$2"
-        elif command -v resvg >/dev/null; then resvg -w "$3" -h "$4" "$1" "$2"
-        elif command -v magick >/dev/null; then magick -background none -density 384 "$1" -resize "${3}x${4}" "$2"
-        else echo "Install rsvg-convert (librsvg), resvg or ImageMagick to render PNGs." >&2; exit 1
-        fi
-        echo "Wrote ${2#{{ root }}/}"
-    }
-    for shape in square rounded squircle; do
-        for size in 64 128 256 512; do
-            render "$src/logos/fluctus-app-icon-$shape.svg" "$out/fluctus-app-icon-$shape-$size.png" "$size" "$size"
-        done
-    done
-    render "$src/social/fluctus-social-preview.svg" "$out/fluctus-social-preview-1280x640.png" 1280 640
+    @{{ bun }} {{ ts }}/branding/render.ts
 
 # Delete build output: the CMake trees in build/ and Cargo's target/ (install records are kept)
 clean:
-    rm -rf "{{ root }}/build" "{{ root }}/target"
+    @{{ bun }} {{ ts }}/build/cli.ts clean

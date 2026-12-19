@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// KWin declarative script for bench.py: stretches the "fluctusbench-video" window over the whole
+// KWin declarative script for bench.ts: stretches the "fluctusbench-video" window over the whole
 // output, including the area reserved by panels, so the test pattern animates behind the dock.
 // (Maximizing stops at the dock's strut, which only puts the video next to the glass.)
 import QtQuick
