@@ -25,7 +25,11 @@ fn assemble(dir: &Path, name: &str) -> String {
     let src = fs::read_to_string(dir.join(name)).unwrap_or_else(|e| panic!("reading {name}: {e}"));
     let mut out = String::with_capacity(src.len() * 2);
     for line in src.lines() {
-        match line.trim().strip_prefix(INCLUDE_PREFIX).and_then(|r| r.strip_suffix('"')) {
+        match line
+            .trim()
+            .strip_prefix(INCLUDE_PREFIX)
+            .and_then(|r| r.strip_suffix('"'))
+        {
             Some(inc) => {
                 let body = fs::read_to_string(dir.join(inc))
                     .unwrap_or_else(|e| panic!("{name}: cannot include {inc}: {e}"));
@@ -34,7 +38,9 @@ fn assemble(dir: &Path, name: &str) -> String {
                     "{inc}: nested includes are not supported"
                 );
                 let body = body.trim_end_matches('\n');
-                out.push_str(&format!("// ---- begin {inc} ----\n{body}\n// ---- end {inc} ----\n"));
+                out.push_str(&format!(
+                    "// ---- begin {inc} ----\n{body}\n// ---- end {inc} ----\n"
+                ));
             }
             None => {
                 out.push_str(line);
@@ -50,7 +56,12 @@ fn parse_and_validate(name: &str, src: &str) -> (naga::Module, ModuleInfo) {
         .unwrap_or_else(|e| panic!("WGSL parse failed for {name}: {}", e.emit_to_string(src)));
     let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
-        .unwrap_or_else(|e| panic!("naga validation failed for {name}: {}", e.emit_to_string(src)));
+        .unwrap_or_else(|e| {
+            panic!(
+                "naga validation failed for {name}: {}",
+                e.emit_to_string(src)
+            )
+        });
     (module, info)
 }
 
@@ -62,8 +73,16 @@ fn write_glsl(
     entry: &str,
 ) -> (String, glsl::ReflectionInfo) {
     let mut out = String::new();
-    let opts = glsl::Options { version, writer_flags: glsl::WriterFlags::empty(), ..Default::default() };
-    let pipeline = glsl::PipelineOptions { shader_stage: stage, entry_point: entry.to_string(), multiview: None };
+    let opts = glsl::Options {
+        version,
+        writer_flags: glsl::WriterFlags::empty(),
+        ..Default::default()
+    };
+    let pipeline = glsl::PipelineOptions {
+        shader_stage: stage,
+        entry_point: entry.to_string(),
+        multiview: None,
+    };
     let mut writer = glsl::Writer::new(
         &mut out,
         module,
@@ -73,7 +92,9 @@ fn write_glsl(
         naga::proc::BoundsCheckPolicies::default(),
     )
     .unwrap_or_else(|e| panic!("GLSL {version:?} writer init failed for {entry}: {e:?}"));
-    let reflection = writer.write().unwrap_or_else(|e| panic!("GLSL {version:?} emit failed for {entry}: {e:?}"));
+    let reflection = writer
+        .write()
+        .unwrap_or_else(|e| panic!("GLSL {version:?} emit failed for {entry}: {e:?}"));
     (out, reflection)
 }
 
@@ -90,10 +111,19 @@ fn compile_shader(name: &str, src: &str, out_dir: &Path) -> GlReflection {
         .unwrap_or_else(|e| panic!("WGSL emit failed for {name}: {e:?}"));
     fs::write(out_dir.join(format!("{name}.wgsl")), wgsl_out).unwrap();
 
-    let mut refl = GlReflection { ubo_blocks: Vec::new(), textures: Vec::new() };
+    let mut refl = GlReflection {
+        ubo_blocks: Vec::new(),
+        textures: Vec::new(),
+    };
     for (suffix, version) in [
         ("glsl330", glsl::Version::Desktop(330)),
-        ("gles300", glsl::Version::Embedded { version: 300, is_webgl: false }),
+        (
+            "gles300",
+            glsl::Version::Embedded {
+                version: 300,
+                is_webgl: false,
+            },
+        ),
     ] {
         let mut textures: Vec<((u32, u32), String)> = Vec::new();
         let mut blocks: Vec<String> = Vec::new();
@@ -119,10 +149,19 @@ fn compile_shader(name: &str, src: &str, out_dir: &Path) -> GlReflection {
         let textures: Vec<String> = textures.into_iter().map(|(_, n)| n).collect();
         // gl_backend.rs uses one set of names for both GL flavours: they must agree.
         if suffix == "glsl330" {
-            refl = GlReflection { ubo_blocks: blocks, textures };
+            refl = GlReflection {
+                ubo_blocks: blocks,
+                textures,
+            };
         } else {
-            assert_eq!(refl.ubo_blocks, blocks, "{name}: GLSL 330 and GLES 300 uniform block names differ");
-            assert_eq!(refl.textures, textures, "{name}: GLSL 330 and GLES 300 sampler names differ");
+            assert_eq!(
+                refl.ubo_blocks, blocks,
+                "{name}: GLSL 330 and GLES 300 uniform block names differ"
+            );
+            assert_eq!(
+                refl.textures, textures,
+                "{name}: GLSL 330 and GLES 300 sampler names differ"
+            );
         }
     }
     refl
@@ -132,8 +171,14 @@ fn write_gl_reflection(out_dir: &Path, entries: &[(&str, GlReflection)]) {
     let mut code = String::from("// Generated by build.rs from naga's GLSL reflection.\n");
     for (name, refl) in entries {
         let upper = name.to_ascii_uppercase();
-        code.push_str(&format!("pub const {upper}_UBO_BLOCKS: &[&str] = &{:?};\n", refl.ubo_blocks));
-        code.push_str(&format!("pub const {upper}_TEXTURES: &[&str] = &{:?};\n", refl.textures));
+        code.push_str(&format!(
+            "pub const {upper}_UBO_BLOCKS: &[&str] = &{:?};\n",
+            refl.ubo_blocks
+        ));
+        code.push_str(&format!(
+            "pub const {upper}_TEXTURES: &[&str] = &{:?};\n",
+            refl.textures
+        ));
     }
     fs::write(out_dir.join("gl_reflection.rs"), code).unwrap();
 }
@@ -147,22 +192,33 @@ fn qt_core_glsl(shaders_dir: &Path) -> String {
         fs::read_to_string(shaders_dir.join("optics.wgsl")).unwrap()
     );
     let (module, info) = parse_and_validate("optics.wgsl", &src);
-    let (glsl_src, _) =
-        write_glsl(&module, &info, glsl::Version::Desktop(440), naga::ShaderStage::Fragment, "lg_core_anchor");
+    let (glsl_src, _) = write_glsl(
+        &module,
+        &info,
+        glsl::Version::Desktop(440),
+        naga::ShaderStage::Fragment,
+        "lg_core_anchor",
+    );
 
     let mut body = String::new();
     for line in glsl_src.lines() {
         if line.starts_with("void main()") {
             break;
         }
-        if line.starts_with("#version") || line.starts_with("precision ") || line.starts_with("layout(") {
+        if line.starts_with("#version")
+            || line.starts_with("precision ")
+            || line.starts_with("layout(")
+        {
             continue;
         }
         body.push_str(line);
         body.push('\n');
     }
     for forbidden in ["uniform ", "layout(", "lg_core_anchor", "_fs2p_"] {
-        assert!(!body.contains(forbidden), "Qt core GLSL unexpectedly contains `{forbidden}`:\n{body}");
+        assert!(
+            !body.contains(forbidden),
+            "Qt core GLSL unexpectedly contains `{forbidden}`:\n{body}"
+        );
     }
     // The Qt host calls these by name: fail here if naga ever renames one.
     for required in [
@@ -175,7 +231,10 @@ fn qt_core_glsl(shaders_dir: &Path) -> String {
         "vec3 grade_bg(",
         "vec4 shade_glass(",
     ] {
-        assert!(body.contains(required), "Qt core GLSL is missing `{required}`:\n{body}");
+        assert!(
+            body.contains(required),
+            "Qt core GLSL is missing `{required}`:\n{body}"
+        );
     }
     format!(
         "// SPDX-FileCopyrightText: 2026 Kogical\n\
@@ -205,7 +264,11 @@ fn main() {
         reflections.push((name, compile_shader(name, &src, &out_dir)));
     }
     write_gl_reflection(&out_dir, &reflections);
-    fs::write(out_dir.join("liquidglass_core.glsl"), qt_core_glsl(&shaders_dir)).unwrap();
+    fs::write(
+        out_dir.join("liquidglass_core.glsl"),
+        qt_core_glsl(&shaders_dir),
+    )
+    .unwrap();
 
     // Generate C header when `ffi` feature is enabled.
     println!("cargo:rerun-if-changed=cbindgen.toml");

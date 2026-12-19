@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use image::{ImageBuffer, Rgba};
 use liquidglass::wgpu_backend::WgpuRenderer;
-use liquidglass::{sd_round_rect, LgMaterial, LgPointerState, LgRect, LgShape};
+use liquidglass::{LgMaterial, LgPointerState, LgRect, LgShape, sd_round_rect};
 
 /// Apple reference images are not redistributable: they live in $FLUCTUS_PARITY_REFS
 /// (default ~/.cache/fluctus/parity-refs) and the parity test skips itself without them.
@@ -59,8 +59,8 @@ fn ssim_masked(a: &[u8], b: &[u8], mask: &[bool]) -> f32 {
         vx /= n;
         vy /= n;
         cov /= n;
-        sum_ssim += ((2.0 * mx * my + c1) * (2.0 * cov + c2))
-            / ((mx * mx + my * my + c1) * (vx + vy + c2));
+        sum_ssim +=
+            ((2.0 * mx * my + c1) * (2.0 * cov + c2)) / ((mx * mx + my * my + c1) * (vx + vy + c2));
     }
     (sum_ssim / 3.0) as f32
 }
@@ -100,7 +100,11 @@ fn headless_wgpu_synthetic_optics_invariants() {
         .expect("render_rgba8");
 
     // 1. Far-outside pixels must remain bit-exact untouched.
-    assert_eq!(&out[0..4], &bg[0..4], "far-outside corner must be unmodified");
+    assert_eq!(
+        &out[0..4],
+        &bg[0..4],
+        "far-outside corner must be unmodified"
+    );
 
     // 2. Bezel must produce visible chromatic dispersion (R-G divergence vs raw backdrop).
     let (cx, cy, hw, hh, r) = (80.0 + 176.0, 52.0 + 124.0, 176.0, 124.0, 52.0);
@@ -117,7 +121,8 @@ fn headless_wgpu_synthetic_optics_invariants() {
             let lp = [x as f32 + 0.5 - cx, y as f32 + 0.5 - cy];
             let d = sd_round_rect(lp, [hw, hh], r);
             if d < -2.0 && d > -24.0 {
-                let drg = (out[idx] as f64 - out[idx + 1] as f64) - (bg[idx] as f64 - bg[idx + 1] as f64);
+                let drg =
+                    (out[idx] as f64 - out[idx + 1] as f64) - (bg[idx] as f64 - bg[idx + 1] as f64);
                 rg_sq_sum += drg * drg;
                 bez_n += 1;
             }
@@ -126,7 +131,8 @@ fn headless_wgpu_synthetic_optics_invariants() {
                 if lp[0] * lp[1] > 0.0 && lp[0].abs() > hw * 0.45 && lp[1].abs() > hh * 0.45 {
                     rim_tl_br += dl;
                     rim_tl_br_n += 1;
-                } else if lp[0] * lp[1] < 0.0 && lp[0].abs() > hw * 0.45 && lp[1].abs() > hh * 0.45 {
+                } else if lp[0] * lp[1] < 0.0 && lp[0].abs() > hw * 0.45 && lp[1].abs() > hh * 0.45
+                {
                     rim_tr_bl += dl;
                     rim_tr_bl_n += 1;
                 }
@@ -136,7 +142,10 @@ fn headless_wgpu_synthetic_optics_invariants() {
     let disp_rms = (rg_sq_sum / bez_n.max(1) as f64).sqrt();
     let avg_tl_br = rim_tl_br / rim_tl_br_n.max(1) as f64;
     let avg_tr_bl = rim_tr_bl / rim_tr_bl_n.max(1) as f64;
-    assert!(disp_rms > 6.0, "expected real chromatic dispersion in bezel, got rms={disp_rms:.2}");
+    assert!(
+        disp_rms > 6.0,
+        "expected real chromatic dispersion in bezel, got rms={disp_rms:.2}"
+    );
     assert!(
         avg_tl_br > avg_tr_bl + 8.0,
         "expected dual opposing-corner specular (TL+BR={avg_tl_br:.1} > TR+BL={avg_tr_bl:.1})"
@@ -183,12 +192,42 @@ fn headless_wgpu_apple_tahoe_parity() {
     // Mask clean glass pixels (excluding Apple's UI overlays).
     let scale = 2.0f32 / 3.0;
     let ui_boxes: [(u32, u32, u32, u32); 6] = [
-        ((295.0 * scale) as u32, (545.0 * scale) as u32, (330.0 * scale) as u32, (580.0 * scale) as u32),
-        ((360.0 * scale) as u32, (520.0 * scale) as u32, (615.0 * scale) as u32, (1145.0 * scale) as u32),
-        ((645.0 * scale) as u32, (715.0 * scale) as u32, (355.0 * scale) as u32, (485.0 * scale) as u32),
-        ((645.0 * scale) as u32, (715.0 * scale) as u32, (1105.0 * scale) as u32, (1245.0 * scale) as u32),
-        ((715.0 * scale) as u32, (795.0 * scale) as u32, (355.0 * scale) as u32, (1245.0 * scale) as u32),
-        ((805.0 * scale) as u32, (925.0 * scale) as u32, (355.0 * scale) as u32, (1245.0 * scale) as u32),
+        (
+            (295.0 * scale) as u32,
+            (545.0 * scale) as u32,
+            (330.0 * scale) as u32,
+            (580.0 * scale) as u32,
+        ),
+        (
+            (360.0 * scale) as u32,
+            (520.0 * scale) as u32,
+            (615.0 * scale) as u32,
+            (1145.0 * scale) as u32,
+        ),
+        (
+            (645.0 * scale) as u32,
+            (715.0 * scale) as u32,
+            (355.0 * scale) as u32,
+            (485.0 * scale) as u32,
+        ),
+        (
+            (645.0 * scale) as u32,
+            (715.0 * scale) as u32,
+            (1105.0 * scale) as u32,
+            (1245.0 * scale) as u32,
+        ),
+        (
+            (715.0 * scale) as u32,
+            (795.0 * scale) as u32,
+            (355.0 * scale) as u32,
+            (1245.0 * scale) as u32,
+        ),
+        (
+            (805.0 * scale) as u32,
+            (925.0 * scale) as u32,
+            (355.0 * scale) as u32,
+            (1245.0 * scale) as u32,
+        ),
     ];
 
     let (cx, cy, hw, hh, r) = (184.0 + 350.0, 154.0 + 245.5, 350.0, 245.5, 101.0);
@@ -205,7 +244,9 @@ fn headless_wgpu_apple_tahoe_parity() {
             if d >= 0.0 {
                 continue;
             }
-            let in_ui = ui_boxes.iter().any(|&(r0, r1, c0, c1)| y >= r0 && y < r1 && x >= c0 && x < c1);
+            let in_ui = ui_boxes
+                .iter()
+                .any(|&(r0, r1, c0, c1)| y >= r0 && y < r1 && x >= c0 && x < c1);
             if in_ui {
                 continue;
             }
@@ -237,7 +278,11 @@ fn headless_wgpu_apple_tahoe_parity() {
         for x in 0..w {
             let p = ((y * w + x) * 4) as usize;
             sbs.put_pixel(x, y, Rgba([out[p], out[p + 1], out[p + 2], 255]));
-            sbs.put_pixel(x + w, y, Rgba([ref_raw[p], ref_raw[p + 1], ref_raw[p + 2], 255]));
+            sbs.put_pixel(
+                x + w,
+                y,
+                Rgba([ref_raw[p], ref_raw[p + 1], ref_raw[p + 2], 255]),
+            );
         }
     }
     let _ = sbs.save(out_dir.join("wgpu_vs_apple.png"));
