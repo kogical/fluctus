@@ -1,5 +1,5 @@
-build/
-target/
+/build/
+/target/
 node_modules/
 .cache/
 compile_commands.json
