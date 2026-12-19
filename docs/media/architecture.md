@@ -25,7 +25,7 @@ How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and 
 
 - The card, list row and panel strip each draw an ordered list of blocks the user can hide and reorder (`cardBlocks`, `rowBlocks`, `stripBlocks`, stored as `id,-hiddenId,…`). `parseBlocks` drops unknown and duplicate ids and appends missing ones hidden, so old configs keep working when a block is added.
 - `MediaCard.qml` measures each visible block's height through a `Repeater`, then `fitCard()` picks a shape: column (cover on top), side (cover left), bar (wide and short) or tiny (controls only). It drops optional blocks in a fixed order until the cover reaches its minimum, and Auto scores column against side by cover size minus a cost per dropped block. Blocks never depend on the card's width, so measuring can't feed back into the fit.
-- The Layout page (`ConfigLayout.qml`, `BlockEditor.qml`) follows [ui/settings-pages.md](../ui/settings-pages.md): the card-or-list choice under a live preview, then a sidebar (Card, List, Panel) with each section's own options and its drag-handle block list.
+- The Layout page (`ConfigLayout.qml`, `BlockEditor.qml`) follows [ui/settings-pages.md](../ui/settings-pages.md): the card-or-list choice and Card, List and Panel tabs in a slim header; each tab scrolls through a live preview, its own options and its drag-handle block list.
 - Previews (`MediaPreview.qml`, on Presets, Appearance and Layout) draw the real `MediaCard` and `SourceList` with sample players: `QtObject`s shaped like `MprisPlayer`, with SVG covers. That's why the card and list take their blocks, layout and rows as properties that default to the live config.
 
 ## Colour and looks

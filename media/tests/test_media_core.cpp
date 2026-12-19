@@ -104,7 +104,7 @@ private Q_SLOTS:
         // The defaults in main.xml are the first preset of each set.
         QCOMPARE(core::presetBlocks(BlockSet::Card, "full"), std::string("cover,title,artist,album,scrubber,times,controls,-volume,source,chips"));
         QCOMPARE(core::presetBlocks(BlockSet::Row, "full"), std::string("cover,badge,title,subtitle,-volume,prev,playpause,next"));
-        QCOMPARE(core::presetBlocks(BlockSet::Strip, "compact"), std::string("cover,title,playpause,next,-artist,-prev"));
+        QCOMPARE(core::presetBlocks(BlockSet::Strip, "compact"), std::string("cover,title,prev,playpause,next,-artist"));
         QCOMPARE(core::presetBlocks(BlockSet::Card, "nonsense"), core::presetBlocks(BlockSet::Card, "full"));
 
         QCOMPARE(core::matchingPreset(BlockSet::Card, "cover,title,artist,scrubber,controls,-volume"), std::string("compact"));
