@@ -77,6 +77,10 @@
         <entry name="hideKdeConnect" type="Bool">
             <default>false</default>
         </entry>
+        <!-- Seconds after which a source that stopped playing is hidden; 0 keeps it. -->
+        <entry name="pausedTimeout" type="Int">
+            <default>0</default>
+        </entry>
         <entry name="hideBrowsers" type="Bool">
             <default>false</default>
         </entry>

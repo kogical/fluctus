@@ -12,6 +12,7 @@
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QStringList>
+#include <QTimer>
 
 #include <vector>
 
@@ -29,6 +30,8 @@ class MediaSources : public QAbstractListModel {
     Q_PROPERTY(QStringList excludedKeys READ excludedKeys WRITE setExcludedKeys NOTIFY filterChanged)
     Q_PROPERTY(bool hideKdeConnect READ hideKdeConnect WRITE setHideKdeConnect NOTIFY filterChanged)
     Q_PROPERTY(bool hideBrowsers READ hideBrowsers WRITE setHideBrowsers NOTIFY filterChanged)
+    /// Milliseconds after which a source that stopped playing is left out; 0 keeps it.
+    Q_PROPERTY(int pausedTimeout READ pausedTimeout WRITE setPausedTimeout NOTIFY filterChanged)
 
 public:
     enum class Role : quint16 {
@@ -66,6 +69,8 @@ public:
     void setHideKdeConnect(bool hide);
     [[nodiscard]] bool hideBrowsers() const { return m_hideBrowsers; }
     void setHideBrowsers(bool hide);
+    [[nodiscard]] int pausedTimeout() const { return m_pausedTimeout; }
+    void setPausedTimeout(int ms);
 
     [[nodiscard]] Q_INVOKABLE fluctus::mpris::MprisPlayer *playerAt(int row) const;
     /// The icon name a player is shown with (its app's icon).
@@ -107,6 +112,8 @@ private:
         QString iconName;
         qint64 playingSince{0};
         qint64 lastActive{0};
+        /// Steady-clock milliseconds when it stopped playing (or was first seen not playing).
+        qint64 idleSince{0};
     };
 
     void connectModel();
@@ -128,6 +135,8 @@ private:
     QStringList m_excluded;
     bool m_hideKdeConnect{false};
     bool m_hideBrowsers{false};
+    int m_pausedTimeout{0};
+    QTimer m_pausedCheck;
 };
 
 } // namespace fluctus::media::backend

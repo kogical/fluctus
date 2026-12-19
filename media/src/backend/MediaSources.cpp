@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <chrono>
 
 namespace fluctus::media::backend {
 
@@ -18,6 +19,10 @@ using fluctus::mpris::MprisModel;
 using fluctus::mpris::MprisPlayer;
 
 namespace {
+
+[[nodiscard]] qint64 steadyMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 /// The `Icon=` of a desktop file's `[Desktop Entry]` group.
 [[nodiscard]] QString iconFromDesktopFile(const QString &path) {
@@ -50,6 +55,7 @@ MediaSources::MediaSources(QObject *parent)
 MediaSources::MediaSources(MprisModel *players, QObject *parent)
     : QAbstractListModel(parent)
     , m_players(players) {
+    connect(&m_pausedCheck, &QTimer::timeout, this, &MediaSources::reorder);
     connectModel();
     syncPlayers();
 }
@@ -141,6 +147,22 @@ void MediaSources::setHideKdeConnect(bool hide) {
         return;
     }
     m_hideKdeConnect = hide;
+    Q_EMIT filterChanged();
+    reorder();
+}
+
+void MediaSources::setPausedTimeout(int ms) {
+    ms = std::max(0, ms);
+    if (m_pausedTimeout == ms) {
+        return;
+    }
+    m_pausedTimeout = ms;
+    // Paused sources leave once their time is up, so look again a few times per timeout.
+    if (m_pausedTimeout > 0) {
+        m_pausedCheck.start(std::clamp(m_pausedTimeout / 4, 50, 10'000));
+    } else {
+        m_pausedCheck.stop();
+    }
     Q_EMIT filterChanged();
     reorder();
 }
@@ -258,6 +280,8 @@ void MediaSources::track(MprisPlayer *player) {
     if (player->isPlaying()) {
         entry.playingSince = tick();
         entry.lastActive = entry.playingSince;
+    } else {
+        entry.idleSince = steadyMs();
     }
     m_entries.push_back(entry);
 
@@ -266,6 +290,9 @@ void MediaSources::track(MprisPlayer *player) {
             e->lastActive = tick();
             if (player->isPlaying()) {
                 e->playingSince = e->lastActive;
+                e->idleSince = 0;
+            } else if (e->idleSince == 0) {
+                e->idleSince = steadyMs();
             }
         }
         reorder();
@@ -288,6 +315,12 @@ bool MediaSources::isShown(const Entry &entry) const {
         return false;
     }
     if (m_excluded.contains(entry.key)) {
+        return false;
+    }
+    // With a timeout set, a source that stopped playing leaves once the time is up.
+    // A pinned source stays.
+    if (m_pausedTimeout > 0 && !entry.player->isPlaying() && entry.idleSince > 0 && entry.key != m_pinnedKey
+        && steadyMs() - entry.idleSince >= m_pausedTimeout) {
         return false;
     }
     // A browser with no media tab keeps its player on the bus, stopped and empty: nothing to show.

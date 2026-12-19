@@ -245,6 +245,29 @@ private Q_SLOTS:
         QTRY_COMPARE(sources.count(), 2);
     }
 
+    void pausedSourcesLeaveAfterTheTimeout() {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("no D-Bus session bus");
+        }
+        auto paused = fakePlayer(QStringLiteral("fluctusmediapt"), QStringLiteral("org.example.Pt"), QStringLiteral("Paused"));
+        QVERIFY(paused->registerOnBus());
+
+        backend::MediaSources sources;
+        QTRY_COMPARE(sources.count(), 1);
+        sources.setPausedTimeout(200);
+        QTRY_COMPARE(sources.count(), 0);
+
+        // Playing brings it back, and pausing starts the clock again.
+        setStatus(*paused, QStringLiteral("Playing"));
+        QTRY_COMPARE(sources.count(), 1);
+        setStatus(*paused, QStringLiteral("Paused"));
+        QCOMPARE(sources.count(), 1);
+        QTRY_COMPARE(sources.count(), 0);
+
+        sources.setPausedTimeout(0);
+        QCOMPARE(sources.count(), 1);
+    }
+
     void browserIntegrationHidesTheBrowsersOwnPlayer() {
         if (!QDBusConnection::sessionBus().isConnected()) {
             QSKIP("no D-Bus session bus");
