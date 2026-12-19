@@ -49,9 +49,13 @@ MouseArea {
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
     visible: !hidden
 
-    Layout.minimumWidth: hidden ? 0 : (isVertical ? artSize : strip.implicitWidth)
+    /// Space on each side in a horizontal panel, so the strip doesn't touch its neighbours.
+    readonly property real sideMargin: isVertical ? 0 : Kirigami.Units.smallSpacing
+    readonly property real stripWidth: strip.implicitWidth + sideMargin * 2
+
+    Layout.minimumWidth: hidden ? 0 : (isVertical ? artSize : stripWidth)
     Layout.preferredWidth: Layout.minimumWidth
-    Layout.maximumWidth: hidden ? 0 : (isVertical ? -1 : strip.implicitWidth)
+    Layout.maximumWidth: hidden ? 0 : (isVertical ? -1 : stripWidth)
     Layout.minimumHeight: hidden ? 0 : (isVertical ? artSize : Kirigami.Units.iconSizes.small)
     Layout.preferredHeight: Layout.minimumHeight
 
@@ -86,8 +90,8 @@ MouseArea {
     RowLayout {
         id: strip
         anchors.fill: parent
-        anchors.leftMargin: compact.isVertical ? 0 : Kirigami.Units.smallSpacing
-        anchors.rightMargin: compact.isVertical ? 0 : Kirigami.Units.smallSpacing
+        anchors.leftMargin: compact.sideMargin
+        anchors.rightMargin: compact.sideMargin
         spacing: Kirigami.Units.smallSpacing
 
         Repeater {
