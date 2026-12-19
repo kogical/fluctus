@@ -6,7 +6,7 @@
 //      `// #include "<file>"` lines (WGSL has no include of its own).
 //   2. naga validates it and emits WGSL (wgpu), GLSL 330 core and GLSL ES 3.00 (KWin via glow),
 //      plus the reflected GLSL uniform block and sampler names for `gl_backend.rs`.
-//   3. naga lowers `shaders/optics.wgsl` to GLSL for the Qt Quick module in libs/liquidglass.
+//   3. naga lowers `shaders/optics.wgsl` to GLSL for the Qt Quick module in libs/liquidglass-qml.
 //      The committed copy there is checked against this output by `cargo test`.
 //   4. `cbindgen` regenerates `include/liquidglass.h` when the `ffi` feature is enabled.
 
@@ -139,7 +139,7 @@ fn write_gl_reflection(out_dir: &Path, entries: &[(&str, GlReflection)]) {
 }
 
 /// Lowers the optics functions to a GLSL snippet with no `#version`, bindings or entry point, for
-/// the Qt Quick shader to inline (see libs/liquidglass/shaders/liquidglass.frag).
+/// the Qt Quick shader to inline (see libs/liquidglass-qml/shaders/liquidglass.frag).
 fn qt_core_glsl(shaders_dir: &Path) -> String {
     // naga writes a function only for a concrete entry point; this one is dropped afterwards.
     let src = format!(

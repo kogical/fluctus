@@ -1,6 +1,6 @@
 # Dock architecture
 
-Verified: 2026-12-17 · Covers: `dock/src`, `dock/package/contents/ui/main.qml`, `dock/package/contents/ui/TaskDelegate.qml`, `dock/package/contents/ui/TaskGroupWindows.qml`, `dock/CMakeLists.txt`, `dock/tests`
+Verified: 2026-12-17 · Covers: `extensions/dock/src`, `extensions/dock/package/contents/ui/main.qml`, `extensions/dock/package/contents/ui/TaskDelegate.qml`, `extensions/dock/package/contents/ui/TaskGroupWindows.qml`, `extensions/dock/CMakeLists.txt`, `extensions/dock/tests`
 
 How Fluctus Dock is split into layers, who owns the delegates, and the rules that keep the animation smooth.
 
@@ -8,11 +8,11 @@ How Fluctus Dock is split into layers, who owns the delegates, and the rules tha
 
 | Layer | Path | What it holds |
 | --- | --- | --- |
-| Core (`fluctus_core`) | `dock/src/core/` | Pure C++23 physics and layout: `DockPhysicsEngine`, `MagnificationCurves`, `DampedSpring`, `BouncePhysics`, `AxisGeometry`; plus the `Stack` and `StackOptions` types and the `StackStore` interface. No Qt Quick or KDE; tested headless by `test_dock_physics` and `test_stacks`. |
-| Qt Quick (`fluctus_quick`) | `dock/src/quick/` | `DockLayoutItem` (owns delegates, feeds the engine), `DockAnimationDriver` (the frame clock), `BlurRegionController` (KWindowEffects blur and contrast), `DockIconItem` (Lanczos-resampled icons at exact physical size), and the stack models: `StackListModel`, `StackAppsModel`, `StackEditor`, `StackDropPolicy`, `AppPickerModel`. Tested by `test_dock_layout_item` and the `test_stack_*` / `test_app_picker_model` tests. |
-| Storage (`fluctus_stacks_io`) | `dock/src/storage/` | Stack persistence on Qt Core and KF6 Config only: `JsonStackStore`, `ConfigEntry`, `StackAnchors`, `StackAnchorWatcher`, `AnchorHealQueue`. |
-| Backend | `dock/src/backend/` | `FluctusApplet` (the `Plasma::Applet`: panel window, opacity, glass detection, Meta state), `TaskBackend` (jump lists, places, recent documents), `SmartLauncherBackend` (badges, progress, urgency over D-Bus, one per process), `ShortcutManager` (Meta+1…9, one per process), `MprisTypes.hpp` (exposes `libs/mpris` to QML as `MprisModel` and `MprisPlayer`). |
-| QML | `dock/package/contents/ui/` | A thin shell: `main.qml` (TasksModel, one passive `HoverHandler`, `DropArea`), `TaskDelegate.qml`, menus, tooltips, the group dialog and the `Config*.qml` pages. |
+| Core (`fluctus_core`) | `extensions/dock/src/core/` | Pure C++23 physics and layout: `DockPhysicsEngine`, `MagnificationCurves`, `DampedSpring`, `BouncePhysics`, `AxisGeometry`; plus the `Stack` and `StackOptions` types and the `StackStore` interface. No Qt Quick or KDE; tested headless by `test_dock_physics` and `test_stacks`. |
+| Qt Quick (`fluctus_quick`) | `extensions/dock/src/quick/` | `DockLayoutItem` (owns delegates, feeds the engine), `DockAnimationDriver` (the frame clock), `BlurRegionController` (KWindowEffects blur and contrast), `DockIconItem` (Lanczos-resampled icons at exact physical size), and the stack models: `StackListModel`, `StackAppsModel`, `StackEditor`, `StackDropPolicy`, `AppPickerModel`. Tested by `test_dock_layout_item` and the `test_stack_*` / `test_app_picker_model` tests. |
+| Storage (`fluctus_stacks_io`) | `extensions/dock/src/storage/` | Stack persistence on Qt Core and KF6 Config only: `JsonStackStore`, `ConfigEntry`, `StackAnchors`, `StackAnchorWatcher`, `AnchorHealQueue`. |
+| Backend | `extensions/dock/src/backend/` | `FluctusApplet` (the `Plasma::Applet`: panel window, opacity, glass detection, Meta state), `TaskBackend` (jump lists, places, recent documents), `SmartLauncherBackend` (badges, progress, urgency over D-Bus, one per process), `ShortcutManager` (Meta+1…9, one per process), `MprisTypes.hpp` (exposes `libs/mpris` to QML as `MprisModel` and `MprisPlayer`). |
+| QML | `extensions/dock/package/contents/ui/` | A thin shell: `main.qml` (TasksModel, one passive `HoverHandler`, `DropArea`), `TaskDelegate.qml`, menus, tooltips, the group dialog and the `Config*.qml` pages. |
 
 ## Who owns what
 
@@ -57,4 +57,4 @@ A stack is a named, ordered group of apps shown as one tile among the pins. Clic
 
 ## Tests
 
-`just dock test` runs the tests in `dock/tests/` and `libs/mpris`'s `test_mpris` (CTest label `dock`); `just dock test-san` runs them under ASan + UBSan.
+`just dock test` runs the tests in `extensions/dock/tests/` and `libs/mpris`'s `test_mpris` (CTest label `dock`); `just dock test-san` runs them under ASan + UBSan.

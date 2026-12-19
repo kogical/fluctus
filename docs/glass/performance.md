@@ -1,22 +1,22 @@
 # Glass performance
 
-Verified: 2026-12-17 · Covers: `glass/tools/bench`
+Verified: 2026-12-17 · Covers: `extensions/glass/tools/bench`
 
 How the cost of Fluctus Glass is measured, and the reference numbers the READMEs quote.
 
 ## Method
 
-- `just glass bench` runs `glass/tools/bench/bench.py` in your own session (about 20 minutes). It switches only the `fluctusglass` effect; KWin's Blur stays loaded, so "off" means stock blur in the same place.
+- `just glass bench` runs `extensions/glass/tools/bench/bench.py` in your own session (about 20 minutes). It switches only the `fluctusglass` effect; KWin's Blur stays loaded, so "off" means stock blur in the same place.
 - Scenarios: `idle` (the script does nothing), `drag` (a throwaway mpv window sweeps behind the dock), `video` (an mpv test pattern behind the dock) and `pointer` (the effect's `debug` hook replays a pointer path over the dock pill).
 - It records CPU time of `kwin_wayland` and `plasmashell` as a share of one core, mean NVIDIA board power from `nvidia-smi`, plasmashell PSS, kwin RSS and VRAM.
 - On/off order alternates every repetition; results are medians. Use board power for the GPU: `nvidia-smi`'s utilization column is noisier than the differences being measured.
 - The bench measures the effect KWin loaded at login. Log out and in after `just glass update`, or you are measuring the old build.
 - To see why the glass repaints, use the `debug fluctusglass stats` call in [effect.md](effect.md).
-- Raw results are kept in `glass/tools/bench/results/<date>/`.
+- Raw results are kept in `scripts/ts/src/glass/bench/results/<date>/`.
 
 ## Reference run: 2026-11-30
 
-Ryzen 7 7700, RTX 5060 Ti (driver 620.73.04, KWin on OpenGL ES), 2 × 1920×1080, KWin / Plasma 6.8.3, global mode, the Fluctus Dock pill as the only glass. 3 repetitions × 40 s per scenario, nobody using the desktop. Raw data in `glass/tools/bench/results/2026-11-30/`.
+Ryzen 7 7700, RTX 5060 Ti (driver 620.73.04, KWin on OpenGL ES), 2 × 1920×1080, KWin / Plasma 6.8.3, global mode, the Fluctus Dock pill as the only glass. 3 repetitions × 40 s per scenario, nobody using the desktop. Raw data in `scripts/ts/src/glass/bench/results/2026-11-30/`.
 
 | Scenario | kwin CPU, off → on | plasmashell CPU | GPU power, off → on |
 | --- | --- | --- | --- |

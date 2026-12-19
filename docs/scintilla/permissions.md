@@ -1,6 +1,6 @@
 # Device permissions (udev)
 
-Verified: 2026-12-17 · Covers: `crates/scintilla/udev/70-scintilla.rules`, `crates/scintilla/src/udev.rs`, `crates/scintilla/src/ffi.rs`, `battery/CMakeLists.txt`
+Verified: 2026-12-17 · Covers: `crates/scintilla/udev/70-scintilla.rules`, `crates/scintilla/src/udev.rs`, `crates/scintilla/src/ffi.rs`, `extensions/battery/CMakeLists.txt`
 
 Which device access needs a udev rule, what the shipped rule allows, and how a UI helps the user add one.
 
@@ -11,7 +11,7 @@ Which device access needs a udev rule, what the shipped rule allows, and how a U
 
 ## The shipped rule
 
-- `udev/70-scintilla.rules` is installed to `/usr/lib/udev/rules.d/` by packages and by `just battery install` (`battery/CMakeLists.txt`, under `lib/udev/rules.d` of the prefix).
+- `udev/70-scintilla.rules` is installed to `/usr/lib/udev/rules.d/` by packages and by `just battery install` (`extensions/battery/CMakeLists.txt`, under `lib/udev/rules.d` of the prefix).
 - It works in two steps, because udev requires all `ATTRS` keys of one rule to match the same parent device: first it marks hidraw nodes of supported vendors with `SCINTILLA_HID=1`, then it grants the active session access to marked nodes whose interface is not a boot keyboard (`bInterfaceProtocol` 01). No session process can read raw keystrokes through it.
 - Manual install: copy the file, then `sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw`.
 

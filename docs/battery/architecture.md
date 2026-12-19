@@ -1,6 +1,6 @@
 # Battery widget architecture
 
-Verified: 2026-12-18 · Covers: `battery/src`, `battery/package`, `battery/CMakeLists.txt`, `battery/tests`, `battery/tools`
+Verified: 2026-12-18 · Covers: `extensions/battery/src`, `extensions/battery/package`, `extensions/battery/CMakeLists.txt`, `extensions/battery/tests`, `extensions/battery/tools`
 
 How Fluctus Battery gets device data from `scintilla` and turns it into a panel indicator and a popup.
 
@@ -8,9 +8,9 @@ How Fluctus Battery gets device data from `scintilla` and turns it into a panel 
 
 | Layer | Path | What it holds |
 | --- | --- | --- |
-| Core | `battery/src/core/` | Headless logic: `BatteryLogic` (headline percentage, charging state, severity, icon names, display text, which devices need permission) and `AdaptiveLayout` (picks a presentation from the container size, from a tiny panel bar to a wide desktop dashboard). Tested by `test_battery_core`. |
-| Backend | `battery/src/backend/` | `BatteryApplet` (the `Plasma::Applet`: refresh timers, filters, glass state, the udev command), `BatteryDeviceModel` (the list model QML shows), `ScintillaBridge` (discovery on a worker thread). |
-| QML | `battery/package/contents/ui/` | Compact (panel) and full (popup) views, the list and rings styles, presets, and the settings pages. |
+| Core | `extensions/battery/src/core/` | Headless logic: `BatteryLogic` (headline percentage, charging state, severity, icon names, display text, which devices need permission) and `AdaptiveLayout` (picks a presentation from the container size, from a tiny panel bar to a wide desktop dashboard). Tested by `test_battery_core`. |
+| Backend | `extensions/battery/src/backend/` | `BatteryApplet` (the `Plasma::Applet`: refresh timers, filters, glass state, the udev command), `BatteryDeviceModel` (the list model QML shows), `ScintillaBridge` (discovery on a worker thread). |
+| QML | `extensions/battery/package/contents/ui/` | Compact (panel) and full (popup) views, the list and rings styles, presets, and the settings pages. |
 
 ## Data flow
 
@@ -36,7 +36,7 @@ Glass surfaces and glass settings load through a `Loader` (`WidgetSurface.qml` �
 ## Demo mode
 
 - For recording README clips with a device you don't own. Started with `FLUCTUS_BATTERY_DEMO=<file>` in plasmashell's environment, `BatteryApplet` watches that file: while it exists, its JSON (the same shape as `scintilla_client_discover_json()`) replaces discovery, re-read on every change; once it is removed, discovery resumes.
-- Without the variable nothing is watched. `just battery demo start` sets it for one plasmashell restart, and `battery/tools/demo.sh` writes the scene at 30 frames a second so the ring rises smoothly.
+- Without the variable nothing is watched. `just battery demo start` sets it for one plasmashell restart, and `extensions/battery/tools/demo.sh` writes the scene at 30 frames a second so the ring rises smoothly.
 
 ## Commands
 

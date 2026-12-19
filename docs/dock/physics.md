@@ -1,6 +1,6 @@
 # Magnification and bounce physics
 
-Verified: 2026-12-17 · Covers: `dock/src/core`
+Verified: 2026-12-17 · Covers: `extensions/dock/src/core`
 
 The math behind the dock's motion: why the icon under the pointer never drifts, how springs settle, and how bounces stay inside the panel.
 

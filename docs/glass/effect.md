@@ -1,6 +1,6 @@
 # The Fluctus Glass effect
 
-Verified: 2026-12-17 · Covers: `glass/src`, `glass/kcm`, `glass/tools`, `glass/tests`, `glass/justfile`, `libs/glassclient`
+Verified: 2026-12-17 · Covers: `extensions/glass/src`, `extensions/glass/kcm`, `extensions/glass/tools`, `extensions/glass/tests`, `scripts/just/glass.just`, `libs/glassclient`
 
 How the KWin effect decides what gets glass, how clients talk to it, and how to test it without breaking your session.
 
@@ -8,12 +8,12 @@ How the KWin effect decides what gets glass, how clients talk to it, and how to 
 
 | File | Role |
 | --- | --- |
-| `glass/src/glasseffect.*` | The KWin adapter: global mode, per-window state, backdrop capture, the Dual Kawase blur chain (after KWin's own Blur), repaint tracking and the call into `crates/liquidglass`. |
-| `glass/src/glassservice.*` | The D-Bus service `com.kogical.Fluctus.Glass`, interface `com.kogical.Fluctus.Glass1`, owned by KWin while the effect is loaded. |
-| `glass/src/shapes.*` | Turns a window's blur region into rounded glass shapes. Pure Qt, unit-tested. |
-| `glass/src/material.*` | Parses a material (glass, plain blur or none) from the D-Bus parameters or the global settings. Pure Qt, unit-tested. |
-| `glass/src/fluctusglass.kcfg` | The effect's settings; `glass/kcm/` is its page in Desktop Effects. |
-| `glass/src/shaders/` | KWin-side GLSL for the blur chain and plain blur; the glass itself is drawn by the Rust engine. |
+| `extensions/glass/src/glasseffect.*` | The KWin adapter: global mode, per-window state, backdrop capture, the Dual Kawase blur chain (after KWin's own Blur), repaint tracking and the call into `crates/liquidglass`. |
+| `extensions/glass/src/glassservice.*` | The D-Bus service `com.kogical.Fluctus.Glass`, interface `com.kogical.Fluctus.Glass1`, owned by KWin while the effect is loaded. |
+| `extensions/glass/src/shapes.*` | Turns a window's blur region into rounded glass shapes. Pure Qt, unit-tested. |
+| `extensions/glass/src/material.*` | Parses a material (glass, plain blur or none) from the D-Bus parameters or the global settings. Pure Qt, unit-tested. |
+| `extensions/glass/src/fluctusglass.kcfg` | The effect's settings; `extensions/glass/kcm/` is its page in Desktop Effects. |
+| `extensions/glass/src/shaders/` | KWin-side GLSL for the blur chain and plain blur; the glass itself is drawn by the Rust engine. |
 | `libs/glassclient/` | The client side: `GlassRequest` (C++), `GlassArea` and `GlassSettingsDialog` (QML), `GlassProfile`; the protocol is `include/FluctusGlass/GlassProtocol.hpp`. |
 
 ## Two ways to get glass
@@ -32,10 +32,10 @@ How the KWin effect decides what gets glass, how clients talk to it, and how to 
 ## Testing
 
 - `just glass test` builds `test_glass_logic` (shapes, materials, service; CTest label `glass`). It needs KWin's development files to configure.
-- `just glass nested` runs the fresh build in an isolated nested KWin with its own D-Bus session and config (`glass/tools/run-nested.sh`; `--screenshot`, `--global`, `--seconds`, `--windowed`). This is the only way to see a new build without logging out.
-- `just glass parity` scores renders against Apple reference images with `glass/tools/verify-glass-parity.py`. The images aren't redistributable: put them in `$FLUCTUS_PARITY_REFS` (default `~/.cache/fluctus/parity-refs`).
-- `just glass bench` A/B-measures the effect loaded in your session against stock blur (`glass/tools/bench/bench.py`).
-- Demos for clients are in `glass/examples/`.
+- `just glass nested` runs the fresh build in an isolated nested KWin with its own D-Bus session and config (`extensions/glass/tools/run-nested.sh`; `--screenshot`, `--global`, `--seconds`, `--windowed`). This is the only way to see a new build without logging out.
+- `just glass parity` scores renders against Apple reference images with `extensions/glass/tools/verify-glass-parity.py`. The images aren't redistributable: put them in `$FLUCTUS_PARITY_REFS` (default `~/.cache/fluctus/parity-refs`).
+- `just glass bench` A/B-measures the effect loaded in your session against stock blur (`extensions/glass/tools/bench/bench.py`).
+- Demos for clients are in `libs/glassclient/examples/`.
 
 ## Gotchas
 
