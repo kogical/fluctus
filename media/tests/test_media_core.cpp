@@ -79,6 +79,8 @@ private Q_SLOTS:
 
         QVERIFY(core::isKdeConnect("org.mpris.MediaPlayer2.kdeconnect.mpris_000001"));
         QVERIFY(!core::isKdeConnect("org.mpris.MediaPlayer2.spotify"));
+        QVERIFY(core::isBrowserIntegration("org.mpris.MediaPlayer2.plasma-browser-integration"));
+        QVERIFY(!core::isBrowserIntegration("org.mpris.MediaPlayer2.chromium.instance3"));
 
         QVERIFY(core::isBrowser("firefox", "org.mpris.MediaPlayer2.firefox.instance_1_42"));
         QVERIFY(core::isBrowser("com.brave.Browser", "org.mpris.MediaPlayer2.brave.instance7"));
@@ -101,7 +103,7 @@ private Q_SLOTS:
 
         // The defaults in main.xml are the first preset of each set.
         QCOMPARE(core::presetBlocks(BlockSet::Card, "full"), std::string("cover,title,artist,album,scrubber,times,controls,-volume,source,chips"));
-        QCOMPARE(core::presetBlocks(BlockSet::Row, "full"), std::string("cover,badge,title,subtitle,-volume,playpause,next"));
+        QCOMPARE(core::presetBlocks(BlockSet::Row, "full"), std::string("cover,badge,title,subtitle,-volume,prev,playpause,next"));
         QCOMPARE(core::presetBlocks(BlockSet::Strip, "compact"), std::string("cover,title,playpause,next,-artist,-prev"));
         QCOMPARE(core::presetBlocks(BlockSet::Card, "nonsense"), core::presetBlocks(BlockSet::Card, "full"));
 
@@ -221,6 +223,34 @@ private Q_SLOTS:
         paused.reset();
         QTRY_COMPARE(sources.count(), 0);
         QCOMPARE(sources.best(), nullptr);
+    }
+
+    void browserIntegrationHidesTheBrowsersOwnPlayer() {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("no D-Bus session bus");
+        }
+        auto native = fakePlayer(QStringLiteral("chromium"), QStringLiteral("helium"), QStringLiteral("Playing"));
+        auto other = fakePlayer(QStringLiteral("fluctusmediac"), QStringLiteral("org.example.Gamma"), QStringLiteral("Paused"));
+        QVERIFY(native->registerOnBus());
+        QVERIFY(other->registerOnBus());
+
+        backend::MediaSources sources;
+        QTRY_COMPARE(sources.count(), 2);
+
+        // The mirror of the same browser replaces its own player; other apps stay.
+        FakeService mirror(QStringLiteral("plasma-browser-integration"));
+        mirror.root->identity = QStringLiteral("Helium Browser");
+        mirror.root->desktopEntry = QStringLiteral("helium");
+        mirror.player->playbackStatus = QStringLiteral("Playing");
+        QVERIFY(mirror.registerOnBus());
+        QTRY_COMPARE(sources.count(), 2);
+        QTRY_VERIFY(sources.playerAt(0) && sources.playerAt(0)->identity() == QStringLiteral("Helium Browser"));
+        QCOMPARE(sources.playerAt(1)->identity(), QStringLiteral("fluctusmediac"));
+
+        // Without the mirror the browser's own player comes back.
+        mirror.unregister();
+        QTRY_VERIFY(sources.playerAt(0) && sources.playerAt(0)->identity() == QStringLiteral("chromium"));
+        QCOMPARE(sources.count(), 2);
     }
 };
 

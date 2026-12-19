@@ -32,7 +32,14 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: backdrop.radius
-        visible: backdrop.tint && !backdrop.ambient
+        opacity: backdrop.tint && !backdrop.ambient ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Kirigami.Units.veryLongDuration * 2
+                easing.type: Easing.InOutQuad
+            }
+        }
         gradient: Gradient {
             GradientStop {
                 position: 0

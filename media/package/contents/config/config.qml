@@ -5,9 +5,9 @@ import org.kde.plasma.configuration
 
 ConfigModel {
     ConfigCategory {
-        name: i18n("General")
-        icon: "configure"
-        source: "ConfigGeneral.qml"
+        name: i18n("Presets")
+        icon: "games-config-theme"
+        source: "ConfigPresets.qml"
     }
     ConfigCategory {
         name: i18n("Appearance")
@@ -17,7 +17,7 @@ ConfigModel {
     ConfigCategory {
         name: i18n("Layout")
         icon: "view-list-details"
-        source: "ConfigBlocks.qml"
+        source: "ConfigLayout.qml"
     }
     ConfigCategory {
         name: i18n("Sources")

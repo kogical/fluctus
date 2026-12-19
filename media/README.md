@@ -4,9 +4,13 @@
 
 Fluctus Media shows the song, video or podcast that's playing in any app that speaks MPRIS: Spotify, Elisa, VLC, mpv, your browser and your phone through KDE Connect. One player gets a card with its cover; when several are playing, it switches to a list, and you can pin the one you care about. It replaces Plasma's Media Player widget in the panel and on the desktop. Requires KDE Plasma 6.8+.
 
+## Presets
+
+The **Presets** settings page has five widgets to start from, each with a live preview: **Fluctus** (a card, or a list once more is playing), **Now Playing** (always one card, the cover blurred behind it), **Mixer** (always a list, every app with its own volume), **Pocket** (small and quiet, on frosted glass) and **Plasma** (your Plasma theme, no glass). Anything you change afterwards is yours to keep.
+
 ## Looks
 
-Pick one on the **Appearance** settings page:
+Pick one on the **Appearance** page, which previews it as you go:
 
 | Look | What it does |
 | --- | --- |
@@ -24,15 +28,15 @@ You choose what's on the card, in each list row and in the panel, and in what or
 
 ## Volume
 
-Off by default. Turn on the volume part on the **Layout** page and it controls that app's own volume in Plasma's mixer, not the whole system. An app the mixer can't match falls back to its own volume setting. **Other apps making sound**, on the **General** page, adds a slider to the list for apps that play sound without being a media player, like games and calls.
+Off by default. Turn on the volume part on the **Layout** page and it controls that app's own volume in Plasma's mixer, not the whole system. An app the mixer can't match falls back to its own volume setting. **Other apps making sound**, under **List** on the **Layout** page, adds a slider to the list for apps that keep playing sound without being a media player, like games and calls. A ping or a notification doesn't count.
 
 ## In the panel
 
-The panel shows the cover, the title, play/pause and next. Middle-click plays or pauses; the scroll wheel changes the volume, or seeks if you prefer (**General** page). With nothing playing it hides itself, or shows a placeholder if you'd rather it kept its place. In Edit Mode it always shows, so you can still find it.
+The panel shows the cover, the title, play/pause and next. Middle-click plays or pauses; the scroll wheel changes the volume, or seeks if you prefer (**Panel**, on the **Layout** page). With nothing playing it hides itself, or shows a placeholder if you'd rather it kept its place. In Edit Mode it always shows, so you can still find it.
 
 ## Leaving apps out
 
-The **Sources** page lists every app that has played something. Untick one to leave it out, or hide everything from KDE Connect or from web browsers in one go.
+The **Sources** page lists every app that has played something while the widget was running; it doesn't scan what you have installed. Untick one to leave it out. Web browsers and KDE Connect devices each have one switch that also covers browsers and devices the widget hasn't met yet.
 
 ## Install
 

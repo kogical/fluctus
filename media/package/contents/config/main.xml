@@ -5,6 +5,10 @@
     <kcfgfile name=""/>
 
     <group name="General">
+        <!-- The Presets page's last applied preset; cleared when a value it sets is edited by hand. -->
+        <entry name="activePreset" type="String">
+            <default>fluctus</default>
+        </entry>
         <!-- 0 = Auto (a card while one source plays, else a list), 1 = Best only, 2 = List only -->
         <entry name="mode" type="Int">
             <default>0</default>
@@ -54,7 +58,7 @@
             <default>cover,title,artist,album,scrubber,times,controls,-volume,source,chips</default>
         </entry>
         <entry name="rowBlocks" type="String">
-            <default>cover,badge,title,subtitle,-volume,playpause,next</default>
+            <default>cover,badge,title,subtitle,-volume,prev,playpause,next</default>
         </entry>
         <entry name="stripBlocks" type="String">
             <default>cover,title,playpause,next,-artist,-prev</default>

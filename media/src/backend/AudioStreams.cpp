@@ -11,11 +11,19 @@
 #include <PulseAudioQt/Context>
 #include <PulseAudioQt/SinkInput>
 
+#include <QTimer>
+
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <map>
 
 namespace fluctus::media::backend {
+
+// A ping, a notification or a short sound effect plays for a second or two: only apps that keep
+// making sound longer than this get a row under "Other apps making sound", so the list doesn't
+// jump for every ping.
+constexpr std::chrono::milliseconds kOtherAppDelay{3000};
 
 namespace {
 
@@ -46,6 +54,7 @@ namespace {
 AudioApp::AudioApp(QString groupKey, QObject *parent)
     : QObject(parent)
     , m_groupKey(std::move(groupKey)) {
+    m_age.start();
 }
 
 void AudioApp::setStreams(const std::vector<PulseAudioQt::SinkInput *> &streams) {
@@ -199,7 +208,15 @@ void AudioStreams::rebuild() {
     std::vector<AudioApp *> apps;
     for (const auto &[key, streams] : groups) {
         const auto it = std::ranges::find_if(m_apps, [&key](const AudioApp *a) { return a->groupKey() == key; });
-        AudioApp *app = it != m_apps.end() ? *it : new AudioApp(key, this);
+        AudioApp *app = it != m_apps.end() ? *it : nullptr;
+        if (!app) {
+            app = new AudioApp(key, this);
+            // It joins "other apps" only once it has kept playing past kOtherAppDelay.
+            QTimer::singleShot(kOtherAppDelay, this, [this]() {
+                ++m_revision;
+                Q_EMIT appsChanged();
+            });
+        }
         app->setStreams(streams);
         apps.push_back(app);
     }
@@ -257,7 +274,7 @@ QVariantList AudioStreams::others() const {
         const bool claimed = std::ranges::any_of(claims, [this, app](const MediaSources::Claim &c) {
             return matches(app, c.pid, c.key, c.identity);
         });
-        if (!claimed) {
+        if (!claimed && app->age() >= kOtherAppDelay.count()) {
             list.append(QVariant::fromValue(app));
         }
     }

@@ -18,11 +18,16 @@ Item {
     property color textColor: Kirigami.Theme.textColor
     property int look: 0
 
-    readonly property var cfg: Plasmoid.configuration
-    readonly property var rowBlocks: Plasmoid.blocks(cfg.rowBlocks, 1)
+    /// The settings previews pass the page's values, sample rows and sample players instead.
+    property string blocksSpec: Plasmoid.configuration.rowBlocks
+    property bool showOthers: Plasmoid.configuration.showOtherApps
+    property var rows: sources
+    property var samplePlayers: null
+
+    readonly property var rowBlocks: Plasmoid.blocks(blocksSpec, 1)
     readonly property int columns: width >= Kirigami.Units.gridUnit * 26 ? 2 : 1
     readonly property real rowHeight: Math.round(Kirigami.Units.gridUnit * 2.9)
-    readonly property var others: cfg.showOtherApps ? Plasmoid.audio.others : []
+    readonly property var others: showOthers && Plasmoid.audio ? Plasmoid.audio.others : []
     readonly property real contentHeight: grid.contentHeight + (othersColumn.visible ? othersColumn.implicitHeight + Kirigami.Units.largeSpacing : 0)
 
     QQC2.ScrollView {
@@ -41,7 +46,7 @@ Item {
                 interactive: false
                 cellWidth: Math.floor(width / list.columns)
                 cellHeight: list.rowHeight + Kirigami.Units.smallSpacing
-                model: list.sources
+                model: list.rows
 
                 move: Transition {
                     NumberAnimation {
@@ -67,6 +72,8 @@ Item {
                 }
 
                 delegate: SourceRow {
+                    required property int index
+                    player: list.samplePlayers ? list.samplePlayers[index] : model.player
                     width: grid.cellWidth - (list.columns > 1 ? Kirigami.Units.smallSpacing : 0)
                     height: list.rowHeight
                     sources: list.sources

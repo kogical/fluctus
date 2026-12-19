@@ -17,6 +17,7 @@ Loader {
     required property string blockId
     property var player: null
     property var sources: null
+    property var chipModel: sources
     property color accent: Kirigami.Theme.highlightColor
     property color textColor: Kirigami.Theme.textColor
     property int look: 0
@@ -207,7 +208,7 @@ Loader {
             clip: true
             interactive: contentWidth > width
             boundsBehavior: Flickable.StopAtBounds
-            model: block.sources
+            model: block.chipModel
 
             delegate: Item {
                 id: chip
@@ -252,7 +253,11 @@ Loader {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: block.sources.togglePin(chip.model.player)
+                    onClicked: {
+                        if (block.sources) {
+                            block.sources.togglePin(chip.model.player);
+                        }
+                    }
                 }
             }
         }

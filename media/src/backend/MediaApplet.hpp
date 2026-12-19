@@ -55,6 +55,8 @@ public:
     [[nodiscard]] Q_INVOKABLE QString presetBlocks(int set, const QString &preset) const;
     /// "full", "compact", "text", or "" for a custom list.
     [[nodiscard]] Q_INVOKABLE QString matchingPreset(int set, const QString &spec) const;
+    /// "kdeconnect", "browser" or "app", for a source key the Sources page lists.
+    [[nodiscard]] Q_INVOKABLE QString sourceKind(const QString &key) const;
 
     /// Lays out a card: `blocks` are [{id, height}] for the visible text blocks; `layout` is
     /// 0 = Auto, 1 = single column, 2 = cover left. Returns {shape: "column"|"side"|"bar"|"tiny",

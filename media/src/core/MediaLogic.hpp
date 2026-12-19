@@ -44,6 +44,8 @@ struct SourceState {
 [[nodiscard]] std::string sourceKey(std::string_view desktopEntry, std::string_view playerName);
 /// A phone or computer that KDE Connect mirrors (`org.mpris.MediaPlayer2.kdeconnect…`).
 [[nodiscard]] bool isKdeConnect(std::string_view busName);
+/// Plasma Browser Integration's player, which mirrors a browser tab the browser may also export itself.
+[[nodiscard]] bool isBrowserIntegration(std::string_view busName);
 /// A web browser, judged by its source key or bus name.
 [[nodiscard]] bool isBrowser(std::string_view key, std::string_view busName);
 

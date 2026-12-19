@@ -15,7 +15,8 @@ RowLayout {
     /// An MprisPlayer, or null for an app that is not a media source.
     property var player: null
     /// An AudioApp; looked up for `player` when not given.
-    property var app: player ? (Plasmoid.audio.revision, Plasmoid.audio.appFor(player)) : null
+    property var app: player && player.busName !== undefined && Plasmoid.audio
+        ? (Plasmoid.audio.revision, Plasmoid.audio.appFor(player)) : null
     property color textColor: Kirigami.Theme.textColor
     property bool compact: false
 

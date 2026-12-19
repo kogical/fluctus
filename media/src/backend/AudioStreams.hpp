@@ -9,6 +9,7 @@
 
 #include "FluctusMpris/MprisPlayer.hpp"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QVariantList>
@@ -40,6 +41,8 @@ public:
     explicit AudioApp(QString groupKey, QObject *parent = nullptr);
 
     [[nodiscard]] QString groupKey() const { return m_groupKey; }
+    /// How long this app has been making sound, in milliseconds.
+    [[nodiscard]] qint64 age() const { return m_age.elapsed(); }
     [[nodiscard]] QString name() const;
     [[nodiscard]] QString iconName() const;
     [[nodiscard]] QString binary() const;
@@ -56,6 +59,7 @@ Q_SIGNALS:
 
 private:
     QString m_groupKey;
+    QElapsedTimer m_age;
     std::vector<QPointer<PulseAudioQt::SinkInput>> m_streams;
 };
 

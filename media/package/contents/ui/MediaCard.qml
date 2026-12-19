@@ -22,8 +22,13 @@ Item {
     property point pointer: Qt.point(width / 2, height / 2)
     property bool pointerHovered: false
 
-    readonly property var cfg: Plasmoid.configuration
-    readonly property var blocks: Plasmoid.blocks(cfg.cardBlocks, 0)
+    /// The card blocks and layout; the settings previews pass the page's values instead.
+    property string blocksSpec: Plasmoid.configuration.cardBlocks
+    property int layoutMode: Plasmoid.configuration.cardLayout
+    /// Rows for the chips block: the sources model, or sample rows in a preview.
+    property var chipModel: sources
+
+    readonly property var blocks: Plasmoid.blocks(blocksSpec, 0)
     readonly property bool coverOn: blocks.some(b => b.id === "cover" && b.visible)
     readonly property var textIds: blocks.filter(b => b.visible && b.id !== "cover").map(b => b.id)
     readonly property real typeScale: Math.max(0.8, Math.min(1.45, Math.min(width, height * 1.4) / 280))
@@ -37,7 +42,7 @@ Item {
             const item = measurer.itemAt(i);
             measured.push({ id: textIds[i], height: item ? item.implicitHeight : 0 });
         }
-        return Plasmoid.fitCard(width, height, measured, coverOn, cfg.cardLayout, 0, spacing);
+        return Plasmoid.fitCard(width, height, measured, coverOn, layoutMode, 0, spacing);
     }
     readonly property string shape: fit.shape
     readonly property real coverSize: fit.coverSize
@@ -114,6 +119,7 @@ Item {
                 visible: card.shown(modelData)
                 player: card.player
                 sources: card.sources
+                chipModel: card.chipModel
                 accent: card.accent
                 textColor: card.textColor
                 look: card.look

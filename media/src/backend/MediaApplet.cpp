@@ -162,6 +162,14 @@ QString MediaApplet::matchingPreset(int set, const QString &spec) const {
     return QString::fromStdString(core::matchingPreset(blockSet(set), spec.toStdString()));
 }
 
+QString MediaApplet::sourceKind(const QString &key) const {
+    // Every KDE Connect device shares the KDE Connect app's desktop entry, so its key.
+    if (key.contains(QLatin1String("kdeconnect"))) {
+        return QStringLiteral("kdeconnect");
+    }
+    return core::isBrowser(key.toStdString(), {}) ? QStringLiteral("browser") : QStringLiteral("app");
+}
+
 QVariantMap MediaApplet::fitCard(
     qreal width,
     qreal height,

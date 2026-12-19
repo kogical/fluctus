@@ -87,6 +87,11 @@ bool isKdeConnect(std::string_view busName) {
     return busName.starts_with(prefix);
 }
 
+bool isBrowserIntegration(std::string_view busName) {
+    constexpr std::string_view prefix = "org.mpris.MediaPlayer2.plasma-browser-integration";
+    return busName.starts_with(prefix);
+}
+
 bool isBrowser(std::string_view key, std::string_view busName) {
     static constexpr std::array<std::string_view, 21> names{
         "firefox", "firefox-esr", "chromium", "chrome", "google-chrome", "brave", "brave-browser",
@@ -118,8 +123,8 @@ namespace {
 constexpr std::array<std::string_view, 10> kCardBlocks{
     "cover", "title", "artist", "album", "scrubber", "times", "controls", "volume", "source", "chips",
 };
-constexpr std::array<std::string_view, 7> kRowBlocks{
-    "cover", "badge", "title", "subtitle", "volume", "playpause", "next",
+constexpr std::array<std::string_view, 8> kRowBlocks{
+    "cover", "badge", "title", "subtitle", "volume", "prev", "playpause", "next",
 };
 constexpr std::array<std::string_view, 6> kStripBlocks{
     "cover", "title", "artist", "prev", "playpause", "next",
@@ -139,7 +144,7 @@ constexpr std::array<Preset, 3> kCardPresets{{
     {.name = "text", .spec = "title,artist,album,scrubber,times,controls,-volume,source,chips"},
 }};
 constexpr std::array<Preset, 3> kRowPresets{{
-    {.name = "full", .spec = "cover,badge,title,subtitle,-volume,playpause,next"},
+    {.name = "full", .spec = "cover,badge,title,subtitle,-volume,prev,playpause,next"},
     {.name = "compact", .spec = "cover,title,playpause"},
     {.name = "text", .spec = "title,subtitle,playpause"},
 }};
