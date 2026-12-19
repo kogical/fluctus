@@ -11,8 +11,8 @@
 
 use std::collections::HashMap;
 
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, proxy};
+use zbus::{OwnedObjectPath, OwnedVariant};
 
 use crate::model::{
     BatteryReport, ChargingState, DeviceAddress, DeviceCategory, PowerState, RawObservation,
@@ -23,7 +23,7 @@ const GSCONNECT_SERVICE: &str = "org.gnome.Shell.Extensions.GSConnect";
 const GSCONNECT_ROOT: &str = "/org/gnome/Shell/Extensions/GSConnect";
 const IFACE_DEVICE: &str = "org.gnome.Shell.Extensions.GSConnect.Device";
 
-type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
+type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>;
 
 #[proxy(
     interface = "org.freedesktop.DBus.ObjectManager",
@@ -42,19 +42,18 @@ trait GtkActions {
     fn describe(
         &self,
         action_name: &str,
-    ) -> zbus::Result<(bool, zbus::zvariant::Signature, Vec<OwnedValue>)>;
+    ) -> zbus::Result<(bool, zbus::Signature, Vec<OwnedVariant>)>;
 }
 
 async fn read_battery_action(conn: &Connection, path: &str) -> Option<(bool, i32)> {
     let proxy = GtkActionsProxy::builder(conn)
         .path(path)
-        .ok()?
         .build()
         .await
         .ok()?;
     let (_enabled, _param, state) = proxy.describe("battery").await.ok()?;
     let value = state.into_iter().next()?;
-    let structure = zbus::zvariant::Structure::try_from(value).ok()?;
+    let structure = zbus::Structure::try_from(value).ok()?;
     let fields = structure.fields();
     let charging = bool::try_from(fields.first()?.try_clone().ok()?).ok()?;
     let level = i32::try_from(fields.get(2)?.try_clone().ok()?).ok()?;
@@ -63,13 +62,12 @@ async fn read_battery_action(conn: &Connection, path: &str) -> Option<(bool, i32
 
 /// Discovers connected GSConnect devices on the session D-Bus.
 pub(crate) async fn discover(conn: &Connection) -> Vec<RawObservation> {
-    let Ok(proxy) = GsConnectObjectManagerProxy::builder(conn)
+    let Ok(om) = GsConnectObjectManagerProxy::builder(conn)
         .destination(GSCONNECT_SERVICE)
-        .and_then(|b| b.path(GSCONNECT_ROOT))
+        .path(GSCONNECT_ROOT)
+        .build()
+        .await
     else {
-        return Vec::new();
-    };
-    let Ok(om) = proxy.build().await else {
         return Vec::new();
     };
     let Ok(objects) = om.get_managed_objects().await else {
@@ -120,13 +118,13 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<RawObservation> {
     observations
 }
 
-fn prop_str(props: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+fn prop_str(props: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     props
         .get(key)
         .and_then(|v| String::try_from(v.clone()).ok())
 }
 
-fn prop_bool(props: &HashMap<String, OwnedValue>, key: &str) -> Option<bool> {
+fn prop_bool(props: &HashMap<String, OwnedVariant>, key: &str) -> Option<bool> {
     props.get(key).and_then(|v| bool::try_from(v.clone()).ok())
 }
 

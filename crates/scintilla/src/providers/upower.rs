@@ -18,7 +18,7 @@ use crate::model::{
     default_path = "/org/freedesktop/UPower"
 )]
 trait UPower {
-    fn enumerate_devices(&self) -> zbus::Result<Vec<zbus::zvariant::OwnedObjectPath>>;
+    fn enumerate_devices(&self) -> zbus::Result<Vec<zbus::OwnedObjectPath>>;
 }
 
 #[proxy(
@@ -67,7 +67,6 @@ pub(crate) async fn discover(conn: &Connection) -> Vec<RawObservation> {
 async fn read_device(conn: &Connection, obj_path: &str) -> Option<RawObservation> {
     let dev = UPowerDeviceProxy::builder(conn)
         .path(obj_path)
-        .ok()?
         .build()
         .await
         .ok()?;

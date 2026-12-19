@@ -778,10 +778,11 @@ async fn run_dbus_watch(
 
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .interface("org.freedesktop.DBus.Properties")?
-        .member("PropertiesChanged")?
-        .build();
-    let mut stream = zbus::MessageStream::for_match_rule(rule, conn, Some(64)).await?;
+        .interface("org.freedesktop.DBus.Properties")
+        .member("PropertiesChanged")
+        .build()?;
+    let mut stream =
+        zbus::MessageStream::for_match_rule(rule, conn, std::num::NonZeroUsize::new(64)).await?;
 
     loop {
         let next = tokio::select! {
@@ -819,17 +820,21 @@ async fn run_session_dbus_watch(
     // GAction state (`org.gtk.Actions.Changed` on the device object).
     let kdec_rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .interface("org.kde.kdeconnect.device.battery")?
-        .member("refreshed")?
-        .build();
+        .interface("org.kde.kdeconnect.device.battery")
+        .member("refreshed")
+        .build()?;
     let gsc_rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .interface("org.gtk.Actions")?
-        .member("Changed")?
-        .build();
+        .interface("org.gtk.Actions")
+        .member("Changed")
+        .build()?;
 
-    let mut kdec_stream = zbus::MessageStream::for_match_rule(kdec_rule, conn, Some(32)).await?;
-    let mut gsc_stream = zbus::MessageStream::for_match_rule(gsc_rule, conn, Some(32)).await?;
+    let mut kdec_stream =
+        zbus::MessageStream::for_match_rule(kdec_rule, conn, std::num::NonZeroUsize::new(32))
+            .await?;
+    let mut gsc_stream =
+        zbus::MessageStream::for_match_rule(gsc_rule, conn, std::num::NonZeroUsize::new(32))
+            .await?;
 
     loop {
         let msg = tokio::select! {

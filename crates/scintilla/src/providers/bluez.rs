@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, proxy};
+use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use crate::model::{
     BatteryCell, BatteryReport, CellRole, ChargingState, DeviceAddress, DeviceCategory, PowerState,
@@ -22,7 +22,7 @@ const GATT_USER_DESCRIPTION_UUID: &str = "00002901-0000-1000-8000-00805f9b34fb";
 /// Upper bound for an active GATT read; BlueZ's own D-Bus timeout is 25 s.
 const GATT_READ_TIMEOUT: Duration = Duration::from_secs(2);
 
-type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
+type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>;
 
 #[proxy(
     interface = "org.freedesktop.DBus.ObjectManager",
@@ -38,12 +38,12 @@ trait BluezObjectManager {
     default_service = "org.bluez"
 )]
 trait GattCharacteristic {
-    fn read_value(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<Vec<u8>>;
+    fn read_value(&self, options: HashMap<&str, Variant<'_>>) -> zbus::Result<Vec<u8>>;
 }
 
 #[proxy(interface = "org.bluez.GattDescriptor1", default_service = "org.bluez")]
 trait GattDescriptor {
-    fn read_value(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<Vec<u8>>;
+    fn read_value(&self, options: HashMap<&str, Variant<'_>>) -> zbus::Result<Vec<u8>>;
 }
 
 /// Snapshot of a connected BlueZ device, including optional manufacturer BLE data
@@ -229,7 +229,6 @@ struct GattBatteryChar {
 async fn read_gatt_battery_level(conn: &Connection, char_path: &str) -> Option<u8> {
     let proxy = GattCharacteristicProxy::builder(conn)
         .path(char_path)
-        .ok()?
         .build()
         .await
         .ok()?;
@@ -243,7 +242,6 @@ async fn read_gatt_battery_level(conn: &Connection, char_path: &str) -> Option<u
 async fn read_gatt_descriptor(conn: &Connection, desc_path: &str) -> Option<Vec<u8>> {
     let proxy = GattDescriptorProxy::builder(conn)
         .path(desc_path)
-        .ok()?
         .build()
         .await
         .ok()?;
@@ -315,35 +313,35 @@ fn map_bluez_icon(icon: &str, name: &str) -> DeviceCategory {
     }
 }
 
-fn get_string(map: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+fn get_string(map: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     map.get(key).and_then(|v| String::try_from(v.clone()).ok())
 }
 
-fn get_bool(map: &HashMap<String, OwnedValue>, key: &str) -> Option<bool> {
+fn get_bool(map: &HashMap<String, OwnedVariant>, key: &str) -> Option<bool> {
     map.get(key).and_then(|v| bool::try_from(v.clone()).ok())
 }
 
-fn get_bytes(map: &HashMap<String, OwnedValue>, key: &str) -> Option<Vec<u8>> {
+fn get_bytes(map: &HashMap<String, OwnedVariant>, key: &str) -> Option<Vec<u8>> {
     map.get(key)
         .and_then(|v| Vec::<u8>::try_from(v.clone()).ok())
         .filter(|v| !v.is_empty())
 }
 
-fn get_u8(map: &HashMap<String, OwnedValue>, key: &str) -> Option<u8> {
+fn get_u8(map: &HashMap<String, OwnedVariant>, key: &str) -> Option<u8> {
     map.get(key).and_then(|v| u8::try_from(v.clone()).ok())
 }
 
-fn get_string_vec(map: &HashMap<String, OwnedValue>, key: &str) -> Vec<String> {
+fn get_string_vec(map: &HashMap<String, OwnedVariant>, key: &str) -> Vec<String> {
     map.get(key)
         .and_then(|v| Vec::<String>::try_from(v.clone()).ok())
         .unwrap_or_default()
 }
 
-fn get_manufacturer_data(map: &HashMap<String, OwnedValue>) -> HashMap<u16, Vec<u8>> {
+fn get_manufacturer_data(map: &HashMap<String, OwnedVariant>) -> HashMap<u16, Vec<u8>> {
     let Some(raw) = map.get("ManufacturerData") else {
         return HashMap::new();
     };
-    let Ok(dict) = HashMap::<u16, OwnedValue>::try_from(raw.clone()) else {
+    let Ok(dict) = HashMap::<u16, OwnedVariant>::try_from(raw.clone()) else {
         return HashMap::new();
     };
     let mut out = HashMap::new();
