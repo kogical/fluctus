@@ -1,6 +1,6 @@
 # The liquidglass engine and Qt Quick material
 
-Verified: 2026-12-17 · Covers: `crates/liquidglass`, `libs/liquidglass-qml`
+Verified: 2026-12-19 · Covers: `crates/liquidglass`, `libs/liquidglass-qml`
 
 How the Rust rendering engine and the `Kogical.LiquidGlass` Qt Quick module are built from one shader source.
 

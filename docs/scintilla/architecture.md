@@ -1,6 +1,6 @@
 # scintilla architecture
 
-Verified: 2026-12-17 · Covers: `crates/scintilla/src`, `crates/scintilla/include/scintilla.h`, `crates/scintilla/Cargo.toml`
+Verified: 2026-12-19 · Covers: `crates/scintilla/src`, `crates/scintilla/include/scintilla.h`, `crates/scintilla/Cargo.toml`
 
 How the crate discovers devices, merges what several Linux subsystems say about one device, and watches batteries.
 

@@ -1,6 +1,6 @@
 # Updater architecture
 
-Verified: 2026-12-17 · Covers: `extensions/updater/src`, `extensions/updater/package`, `extensions/updater/packs`, `extensions/updater/tests`
+Verified: 2026-12-19 · Covers: `extensions/updater/src`, `extensions/updater/package`, `extensions/updater/packs`, `extensions/updater/tests`
 
 How Fluctus Updater finds pending updates without root, decides what's worth showing, and picks the mascot's mood.
 
