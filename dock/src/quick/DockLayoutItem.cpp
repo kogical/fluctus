@@ -91,6 +91,8 @@ DockLayoutItem::DockLayoutItem(QQuickItem *parent)
     connect(&m_reconcileTimer, &QTimer::timeout, this, &DockLayoutItem::reconcileModel);
 
     m_driver->setTickCallback([this](double dtSeconds) {
+        // A slot was just added or removed: resize the delegates once, before this frame.
+        refreshStructuralMetrics();
         const bool active = m_engine.step(dtSeconds, width(), height());
         const core::DockFrame frame = m_engine.computeFrame(width(), height());
         applyCurrentFrame(frame);
@@ -618,6 +620,10 @@ int DockLayoutItem::restingInsertionIndex(qreal x, qreal y) const {
     return static_cast<int>(m_engine.restingInsertionIndex(core::Vec2{.x = x, .y = y}, width(), height()));
 }
 
+int DockLayoutItem::restingSlotAt(qreal x, qreal y, qreal coreFraction) const {
+    return m_engine.restingSlotAt(core::Vec2{.x = x, .y = y}, width(), height(), coreFraction);
+}
+
 int DockLayoutItem::restingDragTargetIndex(qreal x, qreal y, int currentIndex) const {
     return static_cast<int>(
         m_engine.restingDragTargetIndex(core::Vec2{.x = x, .y = y}, width(), height(), currentIndex)
@@ -722,10 +728,7 @@ void DockLayoutItem::itemChange(ItemChange change, const ItemChangeData &value) 
 }
 
 void DockLayoutItem::updatePolish() {
-    const double expectedDelSize = m_engine.effectiveDelegateLogicalSize(width(), height());
-    if (std::abs(expectedDelSize - m_lastDelegateLogicalSize) > 0.25) {
-        syncAllDelegateSizesAndOrigins();
-    }
+    refreshStructuralMetrics();
     const core::DockFrame frame = m_engine.computeFrame(width(), height());
     applyCurrentFrame(frame);
     if (m_engine.isSettled()) {
@@ -1356,7 +1359,7 @@ QQuickItem *DockLayoutItem::createDelegateForRow(int row, std::uint64_t slotId, 
     }
 
     item->setParentItem(this);
-    const double delSize = m_engine.effectiveDelegateLogicalSize(width(), height());
+    const double delSize = currentDelegateBoxSize();
     item->setSize(QSizeF(delSize, delSize));
     item->setTransformOrigin(transformOriginForEdge());
     if (startHidden) {
@@ -1443,13 +1446,37 @@ void DockLayoutItem::syncDelegateProperties(ManagedDelegate &entry, int activeIn
     setPropertyIfChanged(entry.item, "launcherUrl", launcherUrl);
     setPropertyIfChanged(entry.item, "launcherUrlFull", readRole(QByteArrayLiteral("LauncherUrl"), QUrl()));
     setPropertyIfChanged(entry.item, "dockEdge", static_cast<int>(m_config.axis.edge));
-    setPropertyIfChanged(entry.item, "delegateLogicalSize", m_engine.effectiveDelegateLogicalSize(width(), height()));
+    setPropertyIfChanged(entry.item, "delegateLogicalSize", currentDelegateBoxSize());
     entry.identity = readTaskIdentity(idx.row());
 }
 
+double DockLayoutItem::currentDelegateBoxSize() {
+    if (m_delegateBoxSize <= 0.0) {
+        m_delegateBoxSize = m_engine.settledDelegateLogicalSize(width(), height());
+        m_engine.setDelegateBoxSize(m_delegateBoxSize);
+    }
+    return m_delegateBoxSize;
+}
+
+void DockLayoutItem::refreshStructuralMetrics() {
+    // Sized for the settled layout, not the live springs: a full dock's fitted icon size moves
+    // while a slot animates in or out, and delegates must never be resized per frame.
+    // computeFrame() scales every delegate for the box it really has in between.
+    const double settledSize = m_engine.settledDelegateLogicalSize(width(), height());
+    if (std::abs(settledSize - m_delegateBoxSize) > 0.25) {
+        syncAllDelegateSizesAndOrigins();
+    }
+    const double settledBase = m_engine.settledBaseIconSize(width(), height());
+    if (std::abs(settledBase - m_publishedBaseIconSize) > 0.01) {
+        m_publishedBaseIconSize = settledBase;
+        Q_EMIT configChanged();
+    }
+}
+
 void DockLayoutItem::syncAllDelegateSizesAndOrigins() {
-    const double delSize = m_engine.effectiveDelegateLogicalSize(width(), height());
-    m_lastDelegateLogicalSize = delSize;
+    const double delSize = m_engine.settledDelegateLogicalSize(width(), height());
+    m_delegateBoxSize = delSize;
+    m_engine.setDelegateBoxSize(delSize);
     const QQuickItem::TransformOrigin origin = transformOriginForEdge();
     for (auto &entry : m_delegates) {
         if (entry.item) {

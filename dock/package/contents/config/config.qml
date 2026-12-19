@@ -33,6 +33,11 @@ ConfigModel {
         source: "ConfigBehavior.qml"
     }
     ConfigCategory {
+        name: i18n("Stacks")
+        icon: "view-list-icons"
+        source: "ConfigStacks.qml"
+    }
+    ConfigCategory {
         name: i18n("Context Menu")
         icon: "application-menu"
         source: "ConfigContextMenu.qml"
