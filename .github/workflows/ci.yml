@@ -15,49 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  scintilla:
-    name: scintilla (standalone Rust crate)
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Restore Cargo registry and target
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}-${{ github.run_id }}
-          restore-keys: |
-            scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}-
-            scintilla-
-
-      - name: Check minimal features
-        run: cargo check --locked -p scintilla --no-default-features
-
-      - name: Test default and all features
-        run: |
-          cargo test --locked -p scintilla
-          cargo test --locked -p scintilla --all-features
-
-      - name: Clippy
-        run: |
-          cargo clippy --locked -p scintilla --no-default-features -- -D warnings
-          cargo clippy --locked -p scintilla --all-targets --all-features -- -D warnings
-
-      - name: Save Cargo registry and target
-        if: always() && github.event_name == 'push'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: scintilla-${{ hashFiles('Cargo.lock', 'crates/scintilla/Cargo.toml') }}-${{ github.run_id }}
-
   ci:
     name: just ci (Rust + C++ Release + ASan/UBSan + lint)
     runs-on: ubuntu-latest
