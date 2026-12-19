@@ -733,6 +733,61 @@ private Q_SLOTS:
         QCoreApplication::sendEvent(&dockWindow, &panelMove);
         QCOMPARE(movedSpy.count(), countBefore);
     }
+
+    // PR #34: a full dock shrinks its icons when an app opens. The delegates must be resized
+    // with it (once, not per frame), QML told about the new size, and the icons stay on the edge.
+    void testFullDockResizesDelegatesWhenAppsComeAndGo() {
+        QQmlEngine engine;
+        QQmlComponent delegateComp(&engine);
+        delegateComp.setData(QByteArrayLiteral(
+            "import QtQuick\nItem { property int taskIndex: -1; property var modelIndex;"
+            " property real delegateLogicalSize: 0 }"), QUrl());
+        QVERIFY2(delegateComp.isReady(), qPrintable(delegateComp.errorString()));
+
+        QStandardItemModel model;
+        for (int i = 0; i < 8; ++i) {
+            model.appendRow(new QStandardItem(QStringLiteral("App %1").arg(i)));
+        }
+
+        DockLayoutItem dock;
+        dock.setEdge(0);
+        dock.setBaseIconSize(66.0);
+        dock.setMaxScale(1.4);
+        dock.setSize(QSizeF(600.0, 110.0));
+        dock.setModel(&model);
+        dock.setDelegate(&delegateComp);
+        QTest::qWait(1200);
+
+        const auto check = [&dock](const char *when) {
+            const double box = dock.delegateLogicalSize();
+            const double base = dock.effectiveBaseIconSize();
+            for (int i = 0; i < dock.count(); ++i) {
+                QQuickItem *item = dock.itemAtIndex(i);
+                QVERIFY(item != nullptr);
+                QVERIFY2(std::abs(item->height() - box) < 0.25,
+                         qPrintable(QStringLiteral("%1: delegate %2 is %3 px, expected %4").arg(QString::fromLatin1(when)).arg(i).arg(item->height()).arg(box)));
+                QVERIFY(std::abs(item->property("delegateLogicalSize").toDouble() - box) < 0.25);
+                QVERIFY(std::abs(item->height() * item->scale() - base) < 0.05);
+                // Bottom edge, origin at the bottom: the icon's bottom stays inside the panel.
+                QVERIFY(item->y() + item->height() <= dock.height() + 0.01);
+            }
+        };
+
+        check("8 apps");
+        const double base8 = dock.effectiveBaseIconSize();
+
+        QSignalSpy configSpy(&dock, &DockLayoutItem::configChanged);
+        model.appendRow(new QStandardItem(QStringLiteral("New app")));
+        QTest::qWait(1200);
+        QVERIFY(dock.effectiveBaseIconSize() < base8 - 1.0);
+        QVERIFY2(!configSpy.isEmpty(), "QML must be told the fitted icon size changed");
+        check("9 apps");
+
+        model.removeRow(model.rowCount() - 1);
+        QTest::qWait(1200);
+        QVERIFY(std::abs(dock.effectiveBaseIconSize() - base8) < 0.01);
+        check("8 apps again");
+    }
 };
 
 QTEST_MAIN(DockLayoutItemTest)

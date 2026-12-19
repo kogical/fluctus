@@ -1,17 +1,32 @@
 #include "backend/FluctusApplet.hpp"
 
+#include "backend/AppCatalog.hpp"
 #include "backend/ShortcutManager.hpp"
 #include "backend/SmartLauncherBackend.hpp"
 #include "backend/TaskBackend.hpp"
 #include "core/BouncePhysics.hpp"
+#include "backend/StackAppResolver.hpp"
+#include "quick/AppPickerModel.hpp"
+#include "quick/StackAppsModel.hpp"
+#include "quick/StackEditor.hpp"
+#include "quick/StackListModel.hpp"
+#include "storage/AnchorHealQueue.hpp"
+#include "storage/ConfigEntry.hpp"
+#include "storage/JsonStackStore.hpp"
+#include "storage/StackAnchorWatcher.hpp"
 
 #include "FluctusGlass/GlassProtocol.hpp"
 #include "FluctusGlass/GlassRequest.hpp"
 
 #include <KConfigGroup>
+#include <KConfigLoader>
 #include <KModifierKeyInfo>
+#include <KService>
 #include <KSharedConfig>
+#include <KSycoca>
+#include <KWaylandExtras>
 #include <KWindowEffects>
+#include <KWindowSystem>
 #include <kconfig_version.h>
 #include <QAction>
 #include <QClipboard>
@@ -26,8 +41,11 @@
 #include <QDBusServiceWatcher>
 #include <QDir>
 #include <QEvent>
+#include <QMouseEvent>
 #include <QFile>
+#include <QFuture>
 #include <QGuiApplication>
+#include <QLoggingCategory>
 #include <QPlatformSurfaceEvent>
 #include <QProcess>
 #include <QTimer>
@@ -38,6 +56,9 @@
 #include <utility>
 
 namespace {
+// Warnings by default; enable the rest with QT_LOGGING_RULES="fluctus.dock.stacks.debug=true".
+Q_LOGGING_CATEGORY(lcFluctusStacks, "fluctus.dock.stacks", QtWarningMsg)
+
 // Widgets known to take ownership of the panel background; Fluctus defers to them.
 constexpr std::array kPanelBackgroundOwners{
     QLatin1StringView("luisbocanegra.panel.colorizer"),
@@ -101,6 +122,96 @@ FluctusApplet::FluctusApplet(
           || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_L)
           || m_modifierKeyInfo->isKeyPressed(Qt::Key_Super_R)) {
     ShortcutManager::instance().registerApplet(this);
+
+    // Stacks. The model and queues exist from construction; the stacks themselves are loaded
+    // in `init()` (`initStacks()`), because they live in this applet's config, whose scheme is
+    // only available from there. That still happens before any QML (and so TasksModel) reads
+    // the pinned launcher list, so a missing anchor is healed before it could show as "?".
+    m_stackModel = new fluctus::quick::StackListModel(this); // NOLINT(cppcoreguidelines-prefer-member-initializer)
+    m_stackStore = std::make_unique<fluctus::storage::JsonStackStore>(
+        [this] { return readConfigString(QStringLiteral("stacks")); },
+        [this](const QString &json) { return writeConfigValue(QStringLiteral("stacks"), json); }
+    );
+    // Built here, not in the initializer list: it needs m_stackModel and m_stackStore first.
+    m_stackEditor = new fluctus::quick::StackEditor(m_stackModel, m_stackStore.get(), this); // NOLINT(cppcoreguidelines-prefer-member-initializer)
+    connect(m_stackEditor, &fluctus::quick::StackEditor::pinRequested, this, [this](const QString &stackId) {
+        // The anchor must exist before it is pinned, or the new pin would show as "?" first.
+        const auto stack = m_stackModel->stackById(stackId);
+        if (stack && m_stackAnchors.writeAnchor(*stack)) {
+            Q_EMIT stackPinRequested(QUrl::fromLocalFile(m_stackAnchors.anchorPath(stackId)));
+        } else {
+            qCWarning(lcFluctusStacks) << "could not write the anchor of the new stack" << stackId;
+        }
+    });
+    connect(m_stackEditor, &fluctus::quick::StackEditor::unpinRequested, this, &FluctusApplet::stackUnpinRequested);
+
+    // The anchor carries the stack's name and icon (what the dock shows for an empty stack), so
+    // a rename or icon change must reach the file. writeAnchor skips identical content.
+    connect(m_stackModel, &QAbstractItemModel::dataChanged, this,
+        [this](const QModelIndex &first, const QModelIndex &last, const QList<int> &roles) {
+            using Model = fluctus::quick::StackListModel;
+            if (!roles.isEmpty() && !roles.contains(Qt::DisplayRole) && !roles.contains(Model::StackIconRole)) {
+                return;
+            }
+            for (int row = first.row(); row <= last.row(); ++row) {
+                if (const auto stack = m_stackModel->stackById(m_stackModel->stackIdAt(row))) {
+                    static_cast<void>(m_stackAnchors.writeAnchor(*stack)); // best effort
+                }
+            }
+        });
+    // QML bindings that call `stackInfo()`/`ownsStack()` re-run on this.
+    const auto bumpStacksRevision = [this] {
+        ++m_stacksRevision;
+        Q_EMIT stacksChanged();
+    };
+    connect(m_stackModel, &QAbstractItemModel::dataChanged, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::rowsInserted, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::rowsRemoved, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::rowsMoved, this, bumpStacksRevision);
+    connect(m_stackModel, &QAbstractItemModel::modelReset, this, bumpStacksRevision);
+    // Per-stack models of a deleted stack are freed (QML references to them become null).
+    connect(m_stackModel, &QAbstractItemModel::rowsRemoved, this, &FluctusApplet::pruneStackModels);
+    connect(m_stackModel, &QAbstractItemModel::modelReset, this, &FluctusApplet::pruneStackModels);
+
+    m_healQueue = new fluctus::storage::AnchorHealQueue(
+        [this](const QString &stackId) {
+            const auto stack = m_stackModel->stackById(stackId);
+            return stack && m_stackAnchors.writeAnchor(*stack);
+        },
+        this
+    );
+
+    // Service database changes (e.g. first-run build of the cache) re-run stack tile lookups.
+    connect(KSycoca::self(), &KSycoca::databaseChanged, this, [this] {
+        for (const auto &model : std::as_const(m_stackAppsModels)) {
+            if (model) {
+                model->refresh();
+            }
+        }
+        for (const auto &picker : std::as_const(m_appPickerModels)) {
+            if (picker) {
+                picker->refresh();
+            }
+        }
+        ++m_appServicesRevision;
+        Q_EMIT appServicesChanged();
+    });
+
+    // An anchor deleted while running never changes its pin's launcherUrl, so no lookup would
+    // notice: watch the stacks dir and queue a heal for every stack whose anchor is missing.
+    m_anchorWatcher = new fluctus::storage::StackAnchorWatcher(m_stackAnchors.dir(), 150, this); // NOLINT(cppcoreguidelines-prefer-member-initializer)
+    connect(m_anchorWatcher, &fluctus::storage::StackAnchorWatcher::anchorsMayHaveChanged, this, [this] {
+        for (const core::Stack &stack : m_stackModel->stacks()) {
+            const QString id = QString::fromStdString(stack.id());
+            if (fluctus::storage::StackAnchors::isValidStackId(id) && !m_stackAnchors.anchorExists(id)) {
+                m_healQueue->request(id);
+            }
+        }
+    });
+    // Healing may recreate the stacks dir; watch it again.
+    connect(m_healQueue, &fluctus::storage::AnchorHealQueue::healed, m_anchorWatcher,
+            &fluctus::storage::StackAnchorWatcher::rewatch);
+
     connect(
         &SmartLauncherBackend::instance(),
         &SmartLauncherBackend::entryChanged,
@@ -133,6 +244,7 @@ FluctusApplet::~FluctusApplet() {
 
 void FluctusApplet::init() {
     Plasma::Applet::init();
+    initStacks();
     attachContainment();
 
     // Enabling/disabling desktop effects rewrites kwinrc [Plugins]; re-check the Glass effect.
@@ -488,6 +600,255 @@ int FluctusApplet::recommendedPanelThickness(
     );
 }
 
+QString FluctusApplet::stackIdForLauncher(const QUrl &launcherUrl) const {
+    const auto result = m_stackAnchors.classify(launcherUrl);
+    if (result.lookup == fluctus::storage::StackAnchors::Lookup::Missing && m_healQueue) {
+        if (m_stackModel->indexOfStack(result.stackId) >= 0) {
+            m_healQueue->request(result.stackId); // deferred + deduped; nothing is written here
+        }
+    }
+    return result.stackId;
+}
+
+bool FluctusApplet::ownsStack(const QString &stackId) const {
+    return m_stackModel->indexOfStack(stackId) >= 0;
+}
+
+bool FluctusApplet::isStackPinned(const QString &stackId, const QStringList &launchers) const {
+    for (const QString &entry : launchers) {
+        const QString target = entry.mid(fluctus::storage::StackAnchors::activityPrefixLength(entry));
+        const QUrl url = target.startsWith(QLatin1Char('/')) ? QUrl::fromLocalFile(target) : QUrl(target);
+        if (m_stackAnchors.stackIdForUrl(url) == stackId) {
+            return true;
+        }
+    }
+    return false;
+}
+
+QVariantMap FluctusApplet::stackInfo(const QString &stackId) const {
+    const auto stack = m_stackModel->stackById(stackId);
+    if (!stack) {
+        return {};
+    }
+    QStringList apps;
+    for (const std::string &app : stack->apps()) {
+        apps.append(QString::fromStdString(app));
+    }
+    return {
+        {QStringLiteral("name"), QString::fromStdString(stack->name())},
+        {QStringLiteral("icon"), QString::fromStdString(stack->iconName())},
+        {QStringLiteral("apps"), apps},
+        {QStringLiteral("options"), m_stackModel->data(m_stackModel->index(m_stackModel->indexOfStack(stackId)),
+                                                       fluctus::quick::StackListModel::StackOptionsRole)},
+    };
+}
+
+QObject *FluctusApplet::stackAppsModel(const QString &stackId) {
+    if (m_stackModel->indexOfStack(stackId) < 0) {
+        return nullptr;
+    }
+    QPointer<fluctus::quick::StackAppsModel> &slot = m_stackAppsModels[stackId];
+    if (!slot) {
+        slot = new fluctus::quick::StackAppsModel(m_stackModel, stackId, &StackAppResolver::resolve, this);
+    }
+    return slot;
+}
+
+QObject *FluctusApplet::stackEditor() const {
+    return m_stackEditor;
+}
+
+QObject *FluctusApplet::stackListModel() const {
+    return m_stackModel;
+}
+
+QObject *FluctusApplet::appPickerModel(const QString &stackId) {
+    if (m_stackModel->indexOfStack(stackId) < 0) {
+        return nullptr;
+    }
+    QPointer<fluctus::quick::AppPickerModel> &slot = m_appPickerModels[stackId];
+    if (!slot) {
+        auto *picker = new fluctus::quick::AppPickerModel(AppCatalog::source(), this);
+        // Keep "already added" in step with the stack, whoever changes it (page or drag-in).
+        const auto syncExcluded = [this, stackId, picker] { picker->setExcludedIds(m_stackModel->appsOf(stackId)); };
+        connect(m_stackModel, &QAbstractItemModel::dataChanged, picker, syncExcluded);
+        connect(m_stackModel, &QAbstractItemModel::modelReset, picker, syncExcluded);
+        syncExcluded();
+        slot = picker;
+    }
+    return slot;
+}
+
+bool FluctusApplet::launchStackApp(const QString &stackId, const QString &storageId) {
+    const auto stack = m_stackModel->stackById(stackId);
+    if (!stack || !stack->contains(storageId.toStdString())) {
+        return false;
+    }
+    qCDebug(lcFluctusStacks) << "launch" << storageId << "from stack" << stackId;
+    return StackAppResolver::launch(storageId);
+}
+
+bool FluctusApplet::removeAppFromStack(const QString &stackId, const QString &storageId) {
+    // Through the editor, like the settings page: a failed save undoes the change.
+    if (!m_stackEditor->removeApp(stackId, storageId)) {
+        qCWarning(lcFluctusStacks) << "could not remove" << storageId << "from stack" << stackId << ":"
+                                   << m_stackEditor->lastError();
+        return false;
+    }
+    qCDebug(lcFluctusStacks) << "removed" << storageId << "from stack" << stackId;
+    return true;
+}
+
+fluctus::quick::StackDropDecision FluctusApplet::decideStackDrop(
+    const QString &stackId,
+    const QVariantList &urls,
+    int supportedActions,
+    const QStringList &formats,
+    const QStringList &taskUrls
+) const {
+    fluctus::quick::StackDropDecision refusal;
+    const auto stack = m_stackModel->stackById(stackId);
+    if (!stack) {
+        refusal.refused.append(QStringLiteral("unknown stack"));
+        return refusal;
+    }
+    fluctus::quick::StackDropOffer offer;
+    for (const QVariant &url : urls) {
+        offer.urls.append(url.toUrl());
+    }
+    offer.formats = formats;
+    offer.taskUrls = taskUrls;
+    offer.supported = Qt::DropActions::fromInt(supportedActions);
+
+    QStringList existing;
+    for (const std::string &app : stack->apps()) {
+        existing.append(QString::fromStdString(app));
+    }
+    const auto policy = fluctus::quick::StackDropPolicy::forThisSystem([](const QString &id) {
+        return !StackAppResolver::desktopFilePath(id).isEmpty();
+    });
+    return policy.decide(offer, existing);
+}
+
+namespace {
+QVariantMap decisionToMap(const fluctus::quick::StackDropDecision &decision, const QStringList &added) {
+    return {
+        {QStringLiteral("action"), static_cast<int>(decision.action)},
+        {QStringLiteral("added"), added},
+        {QStringLiteral("refused"), decision.refused},
+    };
+}
+} // namespace
+
+QVariantMap FluctusApplet::stackDropVerdict(
+    const QString &stackId,
+    const QVariantList &urls,
+    int supportedActions,
+    const QStringList &formats,
+    const QStringList &taskUrls
+) const {
+    const auto decision = decideStackDrop(stackId, urls, supportedActions, formats, taskUrls);
+    return decisionToMap(decision, decision.added);
+}
+
+QVariantMap FluctusApplet::addAppsToStack(
+    const QString &stackId,
+    const QVariantList &urls,
+    int supportedActions,
+    const QStringList &formats,
+    const QStringList &taskUrls
+) {
+    auto decision = decideStackDrop(stackId, urls, supportedActions, formats, taskUrls);
+    QStringList added;
+    if (decision.action != Qt::IgnoreAction) {
+        // Through the editor, like the settings page: a failed save adds nothing.
+        added = m_stackEditor->addApps(stackId, decision.added);
+        for (const QString &id : std::as_const(decision.added)) {
+            if (!added.contains(id.trimmed())) {
+                decision.refused.append(id + QStringLiteral(": could not be added"));
+            }
+        }
+        if (added.isEmpty() && !m_stackEditor->lastError().isEmpty()) {
+            qCWarning(lcFluctusStacks) << "could not add to stack" << stackId << ":" << m_stackEditor->lastError();
+        }
+    }
+    if (added.isEmpty()) {
+        decision.action = Qt::IgnoreAction;
+    }
+    qCDebug(lcFluctusStacks) << "drop on stack" << stackId << "action" << static_cast<int>(decision.action) << "added" << added
+                            << "refused" << decision.refused;
+    return decisionToMap(decision, added);
+}
+
+void FluctusApplet::pruneStackModels() {
+    const auto prune = [this](auto &models) {
+        for (auto it = models.begin(); it != models.end();) {
+            if (m_stackModel->indexOfStack(it.key()) < 0) {
+                if (it.value()) {
+                    it.value()->deleteLater();
+                }
+                it = models.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    };
+    prune(m_stackAppsModels);
+    prune(m_appPickerModels);
+}
+
+QString FluctusApplet::readConfigString(const QString &key) const {
+    return fluctus::storage::readConfigEntry(configScheme(), key).toString();
+}
+
+QStringList FluctusApplet::readConfigStringList(const QString &key) const {
+    return fluctus::storage::readConfigEntry(configScheme(), key).toStringList();
+}
+
+bool FluctusApplet::writeConfigValue(const QString &key, const QVariant &value) {
+    // Through the config scheme, not the property map: saving the scheme also updates
+    // `Plasmoid.configuration`, which QML reads, while a C++ insert into the map would not
+    // reach the file. Entries are found by name: this scheme's items live under the applet's
+    // full group path, so a (group, key) lookup finds nothing.
+    return fluctus::storage::writeConfigEntry(configScheme(), key, value);
+}
+
+void FluctusApplet::initStacks() {
+    m_stackModel->setStacks(m_stackStore->load());
+    const QVariant rawStacks = fluctus::storage::readConfigEntry(configScheme(), QStringLiteral("stacks"));
+    // Debug level: enable with QT_LOGGING_RULES="fluctus.dock.stacks.debug=true" to see what loaded.
+    qCDebug(lcFluctusStacks) << "stacks loaded:" << m_stackModel->rowCount()
+                            << "| config scheme" << (configScheme() ? "present" : "MISSING")
+                            << "| 'stacks' entry" << (rawStacks.isValid() ? "present" : "MISSING")
+                            << "| raw length" << rawStacks.toString().size();
+    if (rawStacks.toString().trimmed().size() > 0 && m_stackModel->rowCount() == 0) {
+        qCWarning(lcFluctusStacks) << "the 'stacks' config value is not empty but no stack could be read from it;"
+                                   << "it is left untouched";
+    }
+    static_cast<void>(m_stackAnchors.healAll(m_stackModel->stacks())); // best effort: the count is not needed
+
+    // A pin copied from another machine or home directory names an anchor path that does not
+    // exist here. Point it at the local anchor, in place (the pin order is untouched), once,
+    // before TasksModel reads the list. The rewrite is idempotent and the result is written
+    // only when it differs, so a settled list is never written again: no write loop.
+    const QStringList launchers = readConfigStringList(QStringLiteral("launchers"));
+    const QStringList fixed = m_stackAnchors.rewriteLaunchers(launchers);
+    if (fixed != launchers) {
+        qCDebug(lcFluctusStacks) << "pointed foreign stack anchors at the local anchor directory;"
+                                << launchers.size() << "->" << fixed.size() << "launchers";
+        if (!writeConfigValue(QStringLiteral("launchers"), fixed)) {
+            qCWarning(lcFluctusStacks) << "could not save the rewritten launcher list";
+        }
+    }
+}
+
+QVariant FluctusApplet::stackAppIconFor(const QString &storageId) const {
+    if (storageId.trimmed().isEmpty()) {
+        return {};
+    }
+    return QVariant::fromValue(StackAppResolver::resolve(storageId).themeIcon);
+}
+
 QVariantMap FluctusApplet::smartLauncherState(const QString &appId, const QUrl &launcherUrl) const {
     return SmartLauncherBackend::instance().stateForApp(appId, launcherUrl.toString());
 }
@@ -544,6 +905,24 @@ void FluctusApplet::setPopupSlideAnimation(int dockEdge, bool animated) {
     applyPopupSlideAnimation();
 }
 
+void FluctusApplet::activatePopupWindow(QObject *object) {
+    QPointer<QWindow> window = qobject_cast<QWindow *>(object);
+    if (!window) {
+        return;
+    }
+    if (!KWindowSystem::isPlatformWayland()) {
+        window->requestActivate();
+        return;
+    }
+    KWaylandExtras::xdgActivationToken(window, QString()).then(this, [window](const QString &token) {
+        if (!window || !window->isVisible()) {
+            return;
+        }
+        KWindowSystem::setCurrentXdgActivationToken(token);
+        KWindowSystem::activateWindow(window);
+    });
+}
+
 void FluctusApplet::setTooltipPopupWindow(QObject *window) {
     if (m_tooltipPopupWindow == window) {
         return;
@@ -555,6 +934,15 @@ void FluctusApplet::setTooltipPopupWindow(QObject *window) {
     if (m_tooltipPopupWindow) {
         m_tooltipPopupWindow->installEventFilter(this);
     }
+    if (m_tooltipPopupHovered) {
+        m_tooltipPopupHovered = false;
+        Q_EMIT tooltipPopupHoveredChanged();
+    }
+}
+
+void FluctusApplet::resetTooltipPopupHovered() {
+    m_tooltipHoverNeedsMotion = true;
+    m_tooltipHoverStalePos.reset();
     if (m_tooltipPopupHovered) {
         m_tooltipPopupHovered = false;
         Q_EMIT tooltipPopupHoveredChanged();
@@ -637,6 +1025,28 @@ bool FluctusApplet::eventFilter(QObject *watched, QEvent *event) {
             break;
         }
         case QEvent::Enter:
+        case QEvent::MouseMove:
+            if (isTooltipPopup && m_tooltipHoverNeedsMotion) {
+                // Real motion only: a synthesized Enter or a move at the stale position is ignored.
+                if (event->type() != QEvent::MouseMove) {
+                    break;
+                }
+                const auto *move = dynamic_cast<const QMouseEvent *>(event);
+                if (!move) {
+                    break;
+                }
+                const QPointF pos = move->position();
+                if (!m_tooltipHoverStalePos) {
+                    m_tooltipHoverStalePos = pos;
+                    break;
+                }
+                if (*m_tooltipHoverStalePos == pos) {
+                    break;
+                }
+                m_tooltipHoverNeedsMotion = false;
+            } else if (event->type() == QEvent::MouseMove) {
+                break; // plain motion is no news while Enter/Leave track hover
+            }
             if (!hoveredFlag) {
                 hoveredFlag = true;
                 if (isGroupPopup) {
@@ -648,6 +1058,9 @@ bool FluctusApplet::eventFilter(QObject *watched, QEvent *event) {
             break;
         case QEvent::Leave:
         case QEvent::Hide:
+            if (isTooltipPopup && event->type() == QEvent::Hide) {
+                m_tooltipHoverNeedsMotion = false;
+            }
             if (hoveredFlag) {
                 hoveredFlag = false;
                 if (isGroupPopup) {
@@ -750,6 +1163,12 @@ void FluctusApplet::openConfigureDialog() const {
     if (QAction *act = internalAction(QStringLiteral("configure")); act && act->isEnabled()) {
         act->trigger();
     }
+}
+
+void FluctusApplet::editStack(const QString &stackId) {
+    m_stackToEdit = stackId;
+    Q_EMIT stackToEditChanged();
+    openConfigureDialog();
 }
 
 bool FluctusApplet::canConfigurePanel() const {

@@ -192,18 +192,26 @@ public:
     [[nodiscard]] qreal hoverAlpha() const noexcept { return m_hoverAlpha; }
     [[nodiscard]] int recommendedPanelThickness() const noexcept { return m_config.recommendedPanelThickness(); }
     [[nodiscard]] int count() const noexcept { return static_cast<int>(m_engine.activeSlotCount()); }
+    /// The fixed logical size every delegate currently has (it follows the settled layout and
+    /// changes only on structural events, never per frame).
     [[nodiscard]] qreal delegateLogicalSize() const noexcept {
-        return m_engine.effectiveDelegateLogicalSize(width(), height());
+        return m_delegateBoxSize > 0.0 ? m_delegateBoxSize
+                                       : m_engine.settledDelegateLogicalSize(width(), height());
     }
     [[nodiscard]] qreal devicePixelRatio() const noexcept { return m_config.devicePixelRatio; }
+    /// The resting icon size the dock settles at. configChanged is emitted whenever it changes,
+    /// including when the dock is full and an icon is added or removed.
     [[nodiscard]] qreal effectiveBaseIconSize() const noexcept {
-        return m_engine.effectiveBaseIconSize(width(), height());
+        return m_engine.settledBaseIconSize(width(), height());
     }
     [[nodiscard]] bool hasAttentionTask() const noexcept { return m_hasAttentionTask; }
 
     Q_INVOKABLE void updatePointer(qreal x, qreal y);
     Q_INVOKABLE void clearPointer();
     Q_INVOKABLE [[nodiscard]] int restingInsertionIndex(qreal x, qreal y) const;
+    /// Active slot whose resting icon square contains the point, or -1 (gap / outside).
+    /// Model-agnostic: the caller decides what the slot at that index is.
+    Q_INVOKABLE [[nodiscard]] int restingSlotAt(qreal x, qreal y, qreal coreFraction = 1.0) const;
     Q_INVOKABLE [[nodiscard]] int restingDragTargetIndex(qreal x, qreal y, int currentIndex) const;
     Q_INVOKABLE [[nodiscard]] QRectF insertionIndicatorRect(int insertionIndex) const;
     Q_INVOKABLE [[nodiscard]] QQuickItem *itemAtIndex(int activeIndex) const;
@@ -279,6 +287,11 @@ private:
     QQuickItem *createDelegateForRow(int row, std::uint64_t slotId, bool startHidden = false);
     void syncDelegateProperties(ManagedDelegate &entry, int activeIndex);
     void syncAllDelegateSizesAndOrigins();
+    /// Resize the delegates and notify QML when the settled metrics changed. Cheap; only acts
+    /// on structural changes.
+    void refreshStructuralMetrics();
+    /// The size a delegate is given; initialises it from the settled metrics on first use.
+    [[nodiscard]] double currentDelegateBoxSize();
     void updateStructuralImplicitSize();
     void applyCurrentFrame(const core::DockFrame &frame);
     void updateAttentionState();
@@ -321,7 +334,9 @@ private:
     bool m_popupMenuOpen{false};
     bool m_appEventFilterInstalled{false};
     bool m_suppressNextLayoutReorder{false};
-    double m_lastDelegateLogicalSize{0.0};
+    // The fixed logical size all delegates have, and the settled base icon size QML last saw.
+    double m_delegateBoxSize{0.0};
+    double m_publishedBaseIconSize{0.0};
 
     // Role ids of m_model by name. libtaskmanager builds roleNames() afresh on every call, and a
     // delegate sync reads ~35 roles, so the lookup is cached per model.

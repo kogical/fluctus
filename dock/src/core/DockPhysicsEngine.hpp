@@ -146,6 +146,18 @@ public:
         double containerHeight
     ) const noexcept;
 
+    /// Active slot index whose resting icon square contains `containerPoint`, or -1 when the
+    /// point is in a gap between icons, outside the row, or the dock is empty. Pure resting
+    /// geometry (same layout as `restingInsertionIndex`, so magnification and ghost slots never
+    /// shift the hit zones); the cross axis spans the resting icon, `edgePadding` from the edge.
+    /// `coreFraction` (0..1] narrows the hit zone along the dock to the middle of the icon.
+    [[nodiscard]] int restingSlotAt(
+        Vec2 containerPoint,
+        double containerWidth,
+        double containerHeight,
+        double coreFraction = 1.0
+    ) const noexcept;
+
     /// Compute the drag-reorder target slot index with boundary hysteresis so dragging
     /// across slot boundaries never oscillates back and forth.
     [[nodiscard]] std::size_t restingDragTargetIndex(
@@ -183,6 +195,16 @@ public:
     [[nodiscard]] double effectiveMaxScaleForContainer(double containerWidth, double containerHeight) const noexcept;
     [[nodiscard]] double effectiveDelegateLogicalSize(double containerWidth, double containerHeight) const noexcept;
 
+    /// The same metrics once every slot spring has reached its target. They change only on
+    /// structural events (slot inserted or removed, config, container), never per frame.
+    [[nodiscard]] double settledBaseIconSize(double containerWidth, double containerHeight) const noexcept;
+    [[nodiscard]] double settledDelegateLogicalSize(double containerWidth, double containerHeight) const noexcept;
+
+    /// The logical size the delegates were actually given (0: assume the live metrics).
+    /// computeFrame() scales and positions every delegate for this size.
+    void setDelegateBoxSize(double size) noexcept;
+    [[nodiscard]] double delegateBoxSize() const noexcept { return m_delegateBoxSize; }
+
 private:
     struct ResolvedMetrics {
         double baseIconSize{48.0};
@@ -200,7 +222,17 @@ private:
         BounceState bounce{};
     };
 
-    [[nodiscard]] ResolvedMetrics resolveMetrics(double containerWidth, double containerHeight) const noexcept;
+    enum class WeightSource : std::uint8_t {
+        Live,    // current spring values (layout of the frame being drawn)
+        Settled, // spring targets (the layout the dock is heading to)
+    };
+
+    [[nodiscard]] double totalSlotWeight(WeightSource source) const noexcept;
+    [[nodiscard]] ResolvedMetrics resolveMetrics(
+        double containerWidth,
+        double containerHeight,
+        WeightSource source = WeightSource::Live
+    ) const noexcept;
     [[nodiscard]] double mapCanonicalCoordinateWith(
         double r,
         double pointerCanonical,
@@ -225,6 +257,7 @@ private:
     // thresholds) as step(), or the driver could stop with the hover spring just short of rest.
     double m_lastContainerWidth{0.0};
     double m_lastContainerHeight{0.0};
+    double m_delegateBoxSize{0.0};
 };
 
 } // namespace fluctus::core

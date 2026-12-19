@@ -4,6 +4,7 @@ import QtQuick.Window
 
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import org.kde.iconthemes as KIconThemes
 import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
 
@@ -244,7 +245,7 @@ PlasmoidItem {
             if (root.externalHoverIndex < 0 || root.externalHoverIndex >= tasksModel.count) {
                 return;
             }
-            const item = dockLayout.itemAtIndex(root.externalHoverIndex);
+            const item = root.dockLayoutItem ? root.dockLayoutItem.itemAtIndex(root.externalHoverIndex) : null;
             if (!item) {
                 return;
             }
@@ -289,6 +290,53 @@ PlasmoidItem {
         onLauncherListChanged: {
             Plasmoid.configuration.launchers = launcherList;
         }
+        onRowsInserted: Qt.callLater(root.refreshRunningAppIds)
+        onRowsRemoved: Qt.callLater(root.refreshRunningAppIds)
+        onModelReset: Qt.callLater(root.refreshRunningAppIds)
+        onDataChanged: Qt.callLater(root.refreshRunningAppIds)
+    }
+
+    // Normalised app ids with an open window, for the running dot of stacks.
+    property var runningAppIds: ({})
+    function normalizedAppId(id) {
+        return String(id || "").trim().toLowerCase().replace(/^applications:/, "").replace(/\.desktop$/, "");
+    }
+    /// The dock's full menu for an app in a stack's grid: its tile's menu when the app has one
+    /// (pinned or running), else a launcher's; plus "Remove from Stack".
+    function openStackAppMenu(stackId, storageId, launcherUrl, name, cellItem) {
+        const wanted = normalizedAppId(storageId);
+        let tile = null;
+        for (let row = 0; row < tasksModel.count && !tile; ++row) {
+            const index = tasksModel.makeModelIndex(row);
+            if (normalizedAppId(tasksModel.data(index, TaskManager.AbstractTasksModel.AppId)) === wanted) {
+                tile = dockLayoutItem ? dockLayoutItem.itemAtIndex(row) : null;
+            }
+        }
+        contextMenu.openForDelegate(tile || {
+            modelIndex: null, appName: name, appId: storageId, isLauncher: true,
+            launcherUrl: launcherUrl, launcherUrlFull: launcherUrl
+        }, {
+            visualParent: cellItem,
+            launch: () => Plasmoid.launchStackApp(stackId, storageId),
+            extraSection: {
+                header: i18n("Stack"),
+                items: [{ text: i18n("Remove from Stack"), icon: "list-remove",
+                          callback: () => Plasmoid.removeAppFromStack(stackId, storageId) }]
+            }
+        });
+    }
+    readonly property bool contextMenuOpen: contextMenu.isOpen
+
+    function refreshRunningAppIds() {
+        const ids = {};
+        for (let row = 0; row < tasksModel.count; ++row) {
+            const index = tasksModel.makeModelIndex(row);
+            if (tasksModel.data(index, TaskManager.AbstractTasksModel.IsWindow)
+                    || tasksModel.data(index, TaskManager.AbstractTasksModel.IsGroupParent)) {
+                ids[normalizedAppId(tasksModel.data(index, TaskManager.AbstractTasksModel.AppId))] = true;
+            }
+        }
+        runningAppIds = ids;
     }
 
     MprisModel {
@@ -296,6 +344,41 @@ PlasmoidItem {
         onRowsInserted: root.mprisRevision += 1
         onRowsRemoved: root.mprisRevision += 1
         onModelReset: root.mprisRevision += 1
+    }
+
+    // Actions of a stack tile's menu.
+    function stackAction(action, stackId) {
+        const info = Plasmoid.stackInfo(stackId);
+        if (action === "open") {
+            const row = tasksModel.launcherPosition(stackAnchorUrl(stackId));
+            taskToolTipDialog.toggleStack(row >= 0 && dockLayoutItem ? dockLayoutItem.itemAtIndex(row) : null);
+        } else if (action === "rename") {
+            stackRenameWindow.openFor(stackId, info.name || "");
+        } else if (action === "icon") {
+            stackIconDialog.stackId = stackId;
+            stackIconDialog.open();
+        }
+    }
+    function stackAnchorUrl(stackId) {
+        for (const entry of tasksModel.launcherList) {
+            const newline = entry.startsWith("[") ? entry.indexOf("\n") : -1;
+            const url = newline > 0 ? entry.substring(newline + 1) : entry;
+            if (Plasmoid.stackIdForLauncher(url) === stackId) {
+                return url;
+            }
+        }
+        return "";
+    }
+    StackRenameWindow {
+        id: stackRenameWindow
+        editor: Plasmoid.stackEditor
+    }
+    KIconThemes.IconDialog {
+        id: stackIconDialog
+        property string stackId: ""
+        onAccepted: if (iconName.length > 0) {
+            Plasmoid.stackEditor.setStackIcon(stackId, iconName);
+        }
     }
 
     TaskContextMenu {
@@ -306,6 +389,7 @@ PlasmoidItem {
         audioTrackerRef: audioTrackerLoader.item
         mprisModelRef: mprisModel
         sectionOrder: Plasmoid.configuration.contextMenuSectionOrder
+        stackActionHandler: (action, stackId) => root.stackAction(action, stackId)
         disabledSections: Plasmoid.configuration.contextMenuDisabledSections
         showSectionHeaders: Plasmoid.configuration.contextMenuShowSectionHeaders
     }
@@ -335,6 +419,69 @@ PlasmoidItem {
         slideDurationMs: Math.max(0, Number(Plasmoid.configuration.popupSlideDurationMs ?? 160))
         morphEnabled: Boolean(Plasmoid.configuration.popupMorphEnabled ?? true)
         morphDurationMs: Math.max(0, Number(Plasmoid.configuration.popupMorphDurationMs ?? 220))
+        // A stack opens inside this tooltip: its grid replaces the name tip.
+        stackOpenOnHover: Boolean(Plasmoid.configuration.stackOpenOnHover ?? false)
+        stackOpenAnimation: Number(Plasmoid.configuration.stackOpenAnimation ?? 0)
+        stackDigitHints: Boolean(Plasmoid.configuration.stackDigitHints ?? true)
+        stackOpenDurationMs: Number(Plasmoid.configuration.stackOpenDurationMs ?? 260)
+        stackIconSize: Number(Plasmoid.configuration.stackIconSize ?? 2)
+        stackColumns: Number(Plasmoid.configuration.stackColumns ?? 0)
+    }
+
+    // ── Dropping apps onto a stack tile ─────────────────────────────────────────────────────
+    // The stack delegate a drag is hovering over (null otherwise) and the action it would be
+    // answered with. Hit-tested against resting coordinates, so magnification never moves it.
+    // The layout item, published by fullRepresentation (its id is not in scope at root level).
+    property var dockLayoutItem: null
+    property var stackDropTarget: null
+    property int stackDropAction: Qt.IgnoreAction
+
+    function stackItemAt(x, y) {
+        if (!dockLayoutItem) {
+            return null;
+        }
+        const slot = dockLayoutItem.restingSlotAt(x, y);
+        if (slot < 0) {
+            return null;
+        }
+        const item = dockLayoutItem.itemAtIndex(slot);
+        return item && item.stackKnown ? item : null;
+    }
+
+    function stackDropOffer(drag) {
+        const taskFormat = "text/x-orgkdeplasmataskmanager_taskurl";
+        const formats = Array.from(drag.formats ?? []);
+        const taskUrls = [];
+        if (!drag.hasUrls && formats.includes(taskFormat)) {
+            String(drag.getDataAsString(taskFormat)).split("\n").forEach(line => taskUrls.push(line));
+        }
+        return {
+            urls: drag.hasUrls ? Array.from(drag.urls) : [],
+            supported: drag.supportedActions,
+            formats: formats,
+            taskUrls: taskUrls
+        };
+    }
+
+    function setStackDropTarget(item, drag) {
+        if (item === stackDropTarget) {
+            return;
+        }
+        if (stackDropTarget) {
+            stackDropTarget.stackDropActive = false;
+        }
+        stackDropTarget = item;
+        stackDropAction = Qt.IgnoreAction;
+        if (item) {
+            // Judged once when the pointer arrives, not on every move: reading another
+            // program's drag data can stall.
+            const offer = stackDropOffer(drag);
+            const verdict = Plasmoid.stackDropVerdict(item.stackId, offer.urls, offer.supported, offer.formats, offer.taskUrls);
+            stackDropAction = verdict.action;
+            // Always breathe over a stack: a duplicate is refused on release (red shake), not
+            // by looking undroppable while hovering.
+            item.stackDropActive = true;
+        }
     }
 
     function activateTaskAtIndex(index) {
@@ -343,6 +490,13 @@ PlasmoidItem {
         }
 
         const modelIndex = tasksModel.makeModelIndex(index);
+        const slotStackId = Plasmoid.stackIdForLauncher(
+            tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon));
+        if (slotStackId.length > 0) {
+            // A stack anchor is never launched: it opens the stack's grid instead.
+            taskToolTipDialog.toggleStackFromKeyboard(dockLayoutItem ? dockLayoutItem.itemAtIndex(index) : null);
+            return;
+        }
         const isGroupParent = Boolean(tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.IsGroupParent));
         const childCount = Number(tasksModel.data(modelIndex, TaskManager.AbstractTasksModel.ChildCount) || 0);
         if (isGroupParent && childCount > 1) {
@@ -388,6 +542,34 @@ PlasmoidItem {
         function onSmartLauncherUpdated() {
             root.smartLauncherRevision += 1;
         }
+        // The Stacks settings page creates and deletes stacks in C++ but pins and unpins through
+        // TasksModel, so a live drag cannot race it. (The only direct write of `launchers` is the
+        // one-off path rewrite in FluctusApplet::initStacks, before TasksModel exists.)
+        function onStackPinRequested(anchorUrl) {
+            tasksModel.requestAddLauncher(anchorUrl);
+        }
+        function onStackUnpinRequested(stackId) {
+            root.unpinStackAnchors(stackId);
+        }
+    }
+
+    // Removes every pinned launcher that is the anchor of this stack, in every activity. It walks
+    // the stored launcher list, not the model rows: with "only this activity" on, pins of other
+    // activities are not rows.
+    function unpinStackAnchors(stackId) {
+        const anchors = [];
+        for (const entry of tasksModel.launcherList) {
+            // An entry may start with "[activity,...]\n" (same rule as StackAnchors::activityPrefixLength).
+            const newline = entry.startsWith("[") ? entry.indexOf("\n") : -1;
+            const url = newline > 0 ? entry.substring(newline + 1) : entry;
+            if (Plasmoid.stackIdForLauncher(url) === stackId && anchors.indexOf(url) < 0) {
+                anchors.push(url);
+            }
+        }
+        // Collected first: removing a pin changes the rows being walked.
+        for (const url of anchors) {
+            tasksModel.requestRemoveLauncher(url);
+        }
     }
 
     fullRepresentation: Item {
@@ -412,8 +594,10 @@ PlasmoidItem {
             property: "popupGlassParameters"
             value: dockSurface.glassParameters
         }
-        Component.onCompleted: Plasmoid.setPanelWindow(container.Window.window)
-        Window.onWindowChanged: Plasmoid.setPanelWindow(container.Window.window)
+        // `Window.window` is undefined while the applet is torn down; pass null, not undefined, so
+        // the call still matches setPanelWindow(QObject*).
+        Component.onCompleted: Plasmoid.setPanelWindow(container.Window.window ?? null)
+        Window.onWindowChanged: Plasmoid.setPanelWindow(container.Window.window ?? null)
 
         // PanelView rewrites the window blur when its background hints or edit mode change.
         Connections {
@@ -522,6 +706,10 @@ PlasmoidItem {
 
         DockLayoutItem {
             id: dockLayout
+            // `dockLayout` is only in scope inside fullRepresentation; root-level code
+            // (stack drops, shortcuts, the hover timer) reaches it through `root.dockLayoutItem`.
+            Component.onCompleted: root.dockLayoutItem = dockLayout
+            Component.onDestruction: if (root.dockLayoutItem === dockLayout) root.dockLayoutItem = null
             anchors.fill: parent
             model: tasksModel
             edge: root.dockEdge
@@ -711,6 +899,19 @@ PlasmoidItem {
             anchors.fill: parent
             onPositionChanged: function(drag) {
                 dockLayout.updatePointer(drag.x, drag.y);
+
+                // Over a stack tile: the drag is a drop into that stack, never a pin or an
+                // insertion. Answer with the action the policy chose (never the proposed one).
+                const overStack = root.stackItemAt(drag.x, drag.y);
+                root.setStackDropTarget(overStack, drag);
+                if (overStack) {
+                    drag.accept(root.stackDropAction);
+                    root.activeDropIndex = -1;
+                    root.externalHoverIndex = -1;
+                    dropHoverTimer.stop();
+                    return;
+                }
+
                 const idx = dockLayout.restingInsertionIndex(drag.x, drag.y);
 
                 let hasDesktopUrls = false;
@@ -739,17 +940,35 @@ PlasmoidItem {
                 }
             }
             onExited: {
+                root.setStackDropTarget(null, null);
                 root.activeDropIndex = -1;
                 root.externalHoverIndex = -1;
                 dropHoverTimer.stop();
                 dockLayout.clearPointer();
             }
             onDropped: function(drop) {
-                const insertIdx = dockLayout.restingInsertionIndex(drop.x, drop.y);
+                const stackItem = root.stackItemAt(drop.x, drop.y);
+                root.setStackDropTarget(null, null);
                 root.activeDropIndex = -1;
                 root.externalHoverIndex = -1;
                 dropHoverTimer.stop();
                 dockLayout.clearPointer();
+                if (stackItem) {
+                    // Only the stack's app list changes; the policy decides the action, so a
+                    // source is never told "moved" for a file it could then delete.
+                    const offer = root.stackDropOffer(drop);
+                    const result = Plasmoid.addAppsToStack(stackItem.stackId, offer.urls, offer.supported,
+                                                           offer.formats, offer.taskUrls);
+                    if (result.added.length > 0) {
+                        drop.accept(result.action);
+                        stackItem.playStackBounce();
+                    } else {
+                        drop.accept(Qt.IgnoreAction);
+                        stackItem.playStackShake();
+                    }
+                    return;
+                }
+                const insertIdx = dockLayout.restingInsertionIndex(drop.x, drop.y);
                 if (!drop.hasUrls || drop.urls.length === 0) {
                     return;
                 }
@@ -775,6 +994,12 @@ PlasmoidItem {
                     tasksModel.syncLaunchers();
                     drop.acceptProposedAction();
                 } else if (fileUrls.length > 0 && insertIdx >= 0 && insertIdx < tasksModel.count) {
+                    // Files on a stack are handled by the stack drop above; never open them with
+                    // the anchor here.
+                    const dropTarget = dockLayout.itemAtIndex(Math.min(insertIdx, tasksModel.count - 1));
+                    if (dropTarget && dropTarget.isStack) {
+                        return;
+                    }
                     const targetIdx = tasksModel.makeModelIndex(Math.min(insertIdx, tasksModel.count - 1));
                     tasksModel.requestOpenUrls(targetIdx, fileUrls);
                     drop.acceptProposedAction();

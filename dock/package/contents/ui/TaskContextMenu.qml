@@ -28,6 +28,16 @@ PlasmaExtras.Menu {
     property bool hasAudioStream: false
     property bool isAudioMuted: false
     property bool isLauncher: false
+    property bool isStack: false
+    property string stackId: ""
+    property bool stackKnown: false
+    /// Called with (action, stackId) for "open", "rename" and "icon"; set by main.qml.
+    property var stackActionHandler: null
+    // Set by openForDelegate's options for one opening (an app in a stack's grid): an extra
+    // `{header, items: [{text, icon, callback}]}` section, and how to launch an app that has
+    // no row in TasksModel.
+    property var extraSection: null
+    property var launchFallback: null
     property bool isWindow: false
     property bool isGroupParent: false
     property bool isMinimized: false
@@ -276,22 +286,37 @@ PlasmaExtras.Menu {
             return { id: "taskActions", header: i18n("Actions"), items: items };
         }
 
-        items.push(createAction(
-            menu.isLauncher ? i18n("Launch") : i18n("Start New Instance"),
-            "window-new",
-            function() {
-                if (!menu.tasksModelRef || !menu.modelIndex) {
-                    return;
+        // A stack anchor is not launchable: it gets its own entries instead of Launch.
+        if (menu.isStack && menu.stackKnown && menu.stackActionHandler) {
+            const id = menu.stackId;
+            const handler = menu.stackActionHandler;
+            items.push(createAction(i18n("Open Stack"), "document-open-folder", () => handler("open", id)));
+            items.push(createAction(i18n("Rename Stack…"), "edit-rename", () => handler("rename", id)));
+            items.push(createAction(i18n("Change Stack Icon…"), "preferences-desktop-icons", () => handler("icon", id)));
+            items.push(createAction(i18n("Edit Stack…"), "document-edit", () => Plasmoid.editStack(id)));
+        }
+        if (!menu.isStack) {
+            items.push(createAction(
+                menu.isLauncher ? i18n("Launch") : i18n("Start New Instance"),
+                "window-new",
+                function() {
+                    if (!menu.modelIndex && menu.launchFallback) {
+                        menu.launchFallback();
+                        return;
+                    }
+                    if (!menu.tasksModelRef || !menu.modelIndex) {
+                        return;
+                    }
+                    if (menu.isLauncher) {
+                        menu.tasksModelRef.requestActivate(menu.modelIndex);
+                    } else {
+                        menu.tasksModelRef.requestNewInstance(menu.modelIndex);
+                    }
                 }
-                if (menu.isLauncher) {
-                    menu.tasksModelRef.requestActivate(menu.modelIndex);
-                } else {
-                    menu.tasksModelRef.requestNewInstance(menu.modelIndex);
-                }
-            }
-        ));
+            ));
+        }
 
-        if (menu.canLaunchOnDiscreteGpu) {
+        if (menu.canLaunchOnDiscreteGpu && !menu.isStack) {
             const targetLauncher = menu.launcherUrl;
             items.push(createAction(i18n("Launch using Dedicated Graphics Card"), "speedometer", function() {
                 if (Plasmoid && typeof Plasmoid.launchOnDiscreteGpu === "function") {
@@ -527,32 +552,41 @@ PlasmaExtras.Menu {
         }
     }
 
-    function openForDelegate(delegateItem) {
+    /// `delegateItem` is a dock tile, or an object with the same properties (an app in a stack
+    /// that has no tile). `options`: `visualParent` (open there instead), `extraSection`, `launch`.
+    function openForDelegate(delegateItem, options) {
         if (!delegateItem) {
             return;
         }
-        visualParent = delegateItem;
+        const opts = options || {};
+        visualParent = opts.visualParent || delegateItem;
+        extraSection = opts.extraSection || null;
+        launchFallback = opts.launch || null;
         modelIndex = delegateItem.modelIndex;
         appPid = delegateItem.appPid || 0;
         appName = delegateItem.appName || "";
         appId = delegateItem.appId || "";
         hasAudioStream = Boolean(delegateItem.hasAudioStream);
         isAudioMuted = Boolean(delegateItem.isAudioMuted);
-        isLauncher = delegateItem.isLauncher;
-        isWindow = delegateItem.isWindow;
-        isGroupParent = delegateItem.isGroupParent;
-        isMinimized = delegateItem.isMinimized;
-        isMaximized = delegateItem.isMaximized;
-        isFullScreen = delegateItem.isFullScreen;
-        isKeepAbove = delegateItem.isKeepAbove;
-        isKeepBelow = delegateItem.isKeepBelow;
-        isClosable = delegateItem.isClosable;
-        isMinimizable = delegateItem.isMinimizable;
-        isMaximizable = delegateItem.isMaximizable;
-        isMovable = delegateItem.isMovable;
-        isResizable = delegateItem.isResizable;
-        isFullScreenable = delegateItem.isFullScreenable;
-        isOnAllVirtualDesktops = delegateItem.isOnAllVirtualDesktops;
+        // An app in a stack without a dock tile is a stand-in object that lacks most of these.
+        isLauncher = Boolean(delegateItem.isLauncher);
+        isStack = Boolean(delegateItem.isStack);
+        stackId = delegateItem.stackId || "";
+        stackKnown = Boolean(delegateItem.stackKnown);
+        isWindow = Boolean(delegateItem.isWindow);
+        isGroupParent = Boolean(delegateItem.isGroupParent);
+        isMinimized = Boolean(delegateItem.isMinimized);
+        isMaximized = Boolean(delegateItem.isMaximized);
+        isFullScreen = Boolean(delegateItem.isFullScreen);
+        isKeepAbove = Boolean(delegateItem.isKeepAbove);
+        isKeepBelow = Boolean(delegateItem.isKeepBelow);
+        isClosable = Boolean(delegateItem.isClosable);
+        isMinimizable = Boolean(delegateItem.isMinimizable);
+        isMaximizable = Boolean(delegateItem.isMaximizable);
+        isMovable = Boolean(delegateItem.isMovable);
+        isResizable = Boolean(delegateItem.isResizable);
+        isFullScreenable = Boolean(delegateItem.isFullScreenable);
+        isOnAllVirtualDesktops = Boolean(delegateItem.isOnAllVirtualDesktops);
         virtualDesktops = delegateItem.virtualDesktops || [];
         activities = delegateItem.activities || [];
         launcherUrl = delegateItem.launcherUrl;
@@ -577,6 +611,15 @@ PlasmaExtras.Menu {
             if (built.items.length > 0) {
                 nonEmpty.push(built);
             }
+        }
+        if (extraSection && extraSection.items.length > 0) {
+            // Before the dock's own section, so the app's actions stay together.
+            const at = nonEmpty.findIndex(sec => sec.id === "config" || sec.id === "close");
+            nonEmpty.splice(at < 0 ? nonEmpty.length : at, 0, {
+                id: "extra",
+                header: extraSection.header,
+                items: extraSection.items.map(item => createAction(item.text, item.icon, item.callback))
+            });
         }
         if (nonEmpty.length === 0) {
             return;

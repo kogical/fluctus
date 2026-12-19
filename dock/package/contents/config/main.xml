@@ -210,6 +210,67 @@
         <entry name="launchers" type="StringList">
             <default>applications:systemsettings.desktop,preferred://filemanager,preferred://browser</default>
         </entry>
+        <!-- This dock's stacks, as JSON: [{"id","name","icon","apps":[...]}]. Owned by the C++
+             applet (JsonStackStore); QML never reads or writes it. Like `launchers` it is
+             deliberately not exposed as a cfg_ property on a Config*.qml page: the stacks
+             settings page edits it through applet invokables. -->
+        <entry name="stacks" type="String">
+            <default></default>
+        </entry>
+        <!-- Stack tile corners (StackShape): where each corner starts, as a fraction of the side
+             (0 to 0.5), and how far the curve reaches into it (0 to 1; 0.55 is about a circle). -->
+        <entry name="stackCornerSize" type="Double">
+            <default>0.28</default>
+            <min>0</min>
+            <max>0.5</max>
+        </entry>
+        <entry name="stackCornerCurve" type="Double">
+            <default>0.62</default>
+            <min>0</min>
+            <max>1</max>
+        </entry>
+        <!-- Hovering a stack opens it (else a click does). -->
+        <entry name="stackOpenOnHover" type="Bool">
+            <default>false</default>
+        </entry>
+        <!-- How a stack opens: 0 the tooltip grows into the grid, 1 slide in, 2 genie (experimental).
+             Each stack can override this and the next three (its "options" in `stacks`). -->
+        <!-- Number the first nine apps when Meta+N opens a stack (the 1-9 keys work either way). -->
+        <entry name="stackDigitHints" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="stackOpenAnimation" type="Int">
+            <default>0</default>
+            <min>0</min>
+            <max>2</max>
+        </entry>
+        <entry name="stackOpenDurationMs" type="Int">
+            <default>260</default>
+            <min>0</min>
+            <max>2000</max>
+        </entry>
+        <!-- Icon size in an open stack: 0 small, 1 medium, 2 large, 3 huge. -->
+        <entry name="stackIconSize" type="Int">
+            <default>2</default>
+            <min>0</min>
+            <max>3</max>
+        </entry>
+        <!-- Columns in an open stack: 0 automatic, 2 to 6 fixed. -->
+        <entry name="stackColumns" type="Int">
+            <default>0</default>
+            <min>0</min>
+            <max>6</max>
+        </entry>
+        <!-- Duration of the tile's drop feedback (breathe, bounce, shake); 0 = none. -->
+        <entry name="stackTileAnimationMs" type="Int">
+            <default>420</default>
+            <min>0</min>
+            <max>2000</max>
+        </entry>
+        <!-- Show the running indicator under a stack when one of its apps has a window. -->
+        <entry name="stackRunningDot" type="Bool">
+            <default>true</default>
+        </entry>
 
         <!-- Context Menu Section Order & Visibility -->
         <entry name="contextMenuSectionOrder" type="StringList">

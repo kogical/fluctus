@@ -18,6 +18,8 @@ add_library(fluctus_core STATIC
     src/core/BouncePhysics.hpp
     src/core/DockPhysicsEngine.hpp
     src/core/DockPhysicsEngine.cpp
+    src/core/Stack.hpp
+    src/core/Stack.cpp
 )
 target_include_directories(fluctus_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(fluctus_core PRIVATE fluctus_warnings)
@@ -32,6 +34,16 @@ set(FLUCTUS_QUICK_SOURCES
     src/quick/DockIconItem.cpp
     src/quick/DockLayoutItem.hpp
     src/quick/DockLayoutItem.cpp
+    src/quick/StackListModel.hpp
+    src/quick/StackListModel.cpp
+    src/quick/StackAppsModel.hpp
+    src/quick/StackAppsModel.cpp
+    src/quick/StackDropPolicy.hpp
+    src/quick/StackDropPolicy.cpp
+    src/quick/StackEditor.hpp
+    src/quick/StackEditor.cpp
+    src/quick/AppPickerModel.hpp
+    src/quick/AppPickerModel.cpp
 )
 
 set(FLUCTUS_PCH_HEADERS
@@ -80,10 +92,17 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/ThumbnailShimmer.qml
     package/contents/ui/ToolTipDelegate.qml
     package/contents/ui/GroupDialog.qml
+    package/contents/ui/StackGrid.qml
+    package/contents/ui/StackShape.qml
+    package/contents/ui/StackShapeEditor.qml
+    package/contents/ui/GenieReveal.qml
+    package/contents/ui/StackRenameWindow.qml
+    package/contents/ui/StackTile.qml
     package/contents/ui/PopupGlassArea.qml
     package/contents/ui/PopupGlassBackdrop.qml
     package/contents/ui/TaskGroupWindows.qml
     package/contents/ui/TaskToolTipDialog.qml
+    package/contents/ui/StackNameTip.qml
     package/contents/ui/ConfigAppearance.qml
     package/contents/ui/ConfigPhysics.qml
     package/contents/ui/ConfigAnimations.qml
@@ -93,6 +112,10 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/ConfigSize.qml
     package/contents/ui/ConfigSlider.qml
     package/contents/ui/ConfigHint.qml
+    package/contents/ui/ConfigStacks.qml
+    package/contents/ui/StackEditorPane.qml
+    package/contents/ui/StackIconButton.qml
+    package/contents/ui/AppPicker.qml
     package/contents/ui/GlassEffectNotice.qml
     package/contents/ui/DockBackground.qml
     package/contents/ui/DockPreview.qml
@@ -121,6 +144,31 @@ if(ECM_FOUND)
     find_package(PlasmaActivitiesStats 6.0 REQUIRED)
     find_package(LibTaskManager REQUIRED)
 
+    # Stack persistence (JSON store) and anchor files. Kept out of the applet target so tests
+    # can link it without Plasma.
+    add_library(fluctus_stacks_io STATIC
+        src/storage/ConfigEntry.hpp
+        src/storage/ConfigEntry.cpp
+        src/storage/JsonStackStore.hpp
+        src/storage/JsonStackStore.cpp
+        src/storage/StackAnchors.hpp
+        src/storage/StackAnchors.cpp
+        src/storage/AnchorHealQueue.hpp
+        src/storage/AnchorHealQueue.cpp
+        src/storage/StackAnchorWatcher.hpp
+        src/storage/StackAnchorWatcher.cpp
+    )
+    target_include_directories(fluctus_stacks_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(fluctus_stacks_io
+        PUBLIC
+            fluctus_core
+            Qt6::Core
+            KF6::ConfigCore
+        PRIVATE
+            fluctus_warnings
+    )
+    set_target_properties(fluctus_stacks_io PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
     plasma_add_applet(${FLUCTUS_APPLET_ID}
         QML_SOURCES ${FLUCTUS_QML_SOURCES}
         RESOURCES ${FLUCTUS_RESOURCES}
@@ -130,6 +178,10 @@ if(ECM_FOUND)
             src/backend/ShortcutManager.cpp
             src/backend/SmartLauncherBackend.hpp
             src/backend/SmartLauncherBackend.cpp
+            src/backend/AppCatalog.hpp
+            src/backend/AppCatalog.cpp
+            src/backend/StackAppResolver.hpp
+            src/backend/StackAppResolver.cpp
             src/backend/TaskBackend.hpp
             src/backend/TaskBackend.cpp
             src/backend/FluctusApplet.hpp
@@ -146,6 +198,7 @@ if(ECM_FOUND)
 
     target_link_libraries(${FLUCTUS_APPLET_ID} PRIVATE
         fluctus_core
+        fluctus_stacks_io
         fluctus_warnings
         Fluctus::GlassClient
         Fluctus::Mpris
@@ -160,6 +213,7 @@ if(ECM_FOUND)
         PW::LibTaskManager
         KF6::CoreAddons
         KF6::ConfigCore
+        KF6::ConfigGui
         KF6::GuiAddons
         KF6::I18n
         KF6::WindowSystem

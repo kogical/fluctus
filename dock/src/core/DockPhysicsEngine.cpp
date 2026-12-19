@@ -339,9 +339,19 @@ std::size_t DockPhysicsEngine::activeSlotCount() const noexcept {
     return count;
 }
 
+double DockPhysicsEngine::totalSlotWeight(WeightSource source) const noexcept {
+    double total = 0.0;
+    for (const auto &slot : m_slots) {
+        const double w = source == WeightSource::Settled ? slot.weightSpring.target : slot.weightSpring.value;
+        total += std::clamp(w, 0.0, 1.0);
+    }
+    return total;
+}
+
 DockPhysicsEngine::ResolvedMetrics DockPhysicsEngine::resolveMetrics(
     double containerWidth,
-    double containerHeight
+    double containerHeight,
+    WeightSource source
 ) const noexcept {
     ResolvedMetrics m{};
     m.baseIconSize = std::max(16.0, m_config.baseIconSize);
@@ -375,26 +385,8 @@ DockPhysicsEngine::ResolvedMetrics DockPhysicsEngine::resolveMetrics(
         }
     }
 
-    if (m_config.clampToContainer && containerPrimary > 0.0 && !m_slots.empty()) {
-        double totalWeight = 0.0;
-        for (const auto &slot : m_slots) {
-            totalWeight += std::clamp(slot.weightSpring.value, 0.0, 1.0);
-        }
-        if (totalWeight > 0.0) {
-            const double gapCount = std::max(0.0, totalWeight - 1.0);
-            const double rawSpan = totalWeight * m.baseIconSize + gapCount * m.iconSpacing;
-            const double usablePrimary = std::max(
-                16.0,
-                containerPrimary - 2.0 * m_config.pillPaddingPrimary
-            );
-            if (rawSpan > usablePrimary && rawSpan > 0.0) {
-                const double ratio = std::clamp(usablePrimary / rawSpan, 0.25, 1.0);
-                m.baseIconSize *= ratio;
-                m.iconSpacing *= ratio;
-            }
-        }
-    }
-
+    // The zoom must fit the panel's thickness. Fitting along the dock below only ever makes the
+    // icons smaller, which leaves more room across it, so this bound stays valid after it.
     if (m_config.clampToContainer && containerCross > 0.0) {
         const double availableCross = std::max(
             16.0,
@@ -402,6 +394,31 @@ DockPhysicsEngine::ResolvedMetrics DockPhysicsEngine::resolveMetrics(
         );
         const double maxFittingScale = std::max(1.0, availableCross / std::max(1.0, m.baseIconSize));
         m.maxScale = std::min(m.maxScale, maxFittingScale);
+    }
+
+    // Fit along the dock: the icons, their gaps AND the room magnification spreads them into on
+    // each side (the same length a Fit Content panel asks for). Icon size, spacing and the
+    // influence radius all scale together, so the needed length is linear in one ratio. A
+    // fixed-length panel that is too short then shrinks everything evenly instead of clipping
+    // the outer icons while zoomed.
+    if (m_config.clampToContainer && containerPrimary > 0.0 && !m_slots.empty()) {
+        const double totalWeight = totalSlotWeight(source);
+        if (totalWeight > 0.0) {
+            const double gapCount = std::max(0.0, totalWeight - 1.0);
+            const double radius = std::max(1.0, m_config.influenceRadiusIcons * (m.baseIconSize + m.iconSpacing));
+            const double neededSpan = totalWeight * m.baseIconSize + gapCount * m.iconSpacing
+                + 2.0 * maxSideSlack(m_config.curve, std::max(1.0, m.maxScale), radius);
+            const double usablePrimary = std::max(
+                16.0,
+                containerPrimary - 2.0 * m_config.pillPaddingPrimary
+            );
+            // Half a pixel of tolerance: a Fit Content panel rounds the length it was asked for.
+            if (neededSpan > usablePrimary + 0.5 && neededSpan > 0.0) {
+                const double ratio = std::clamp(usablePrimary / neededSpan, 0.25, 1.0);
+                m.baseIconSize *= ratio;
+                m.iconSpacing *= ratio;
+            }
+        }
     }
 
     m.influenceRadius = std::max(1.0, m_config.influenceRadiusIcons * (m.baseIconSize + m.iconSpacing));
@@ -414,6 +431,24 @@ double DockPhysicsEngine::effectiveBaseIconSize(
     double containerHeight
 ) const noexcept {
     return resolveMetrics(containerWidth, containerHeight).baseIconSize;
+}
+
+double DockPhysicsEngine::settledBaseIconSize(
+    double containerWidth,
+    double containerHeight
+) const noexcept {
+    return resolveMetrics(containerWidth, containerHeight, WeightSource::Settled).baseIconSize;
+}
+
+double DockPhysicsEngine::settledDelegateLogicalSize(
+    double containerWidth,
+    double containerHeight
+) const noexcept {
+    return resolveMetrics(containerWidth, containerHeight, WeightSource::Settled).delegateLogicalSize;
+}
+
+void DockPhysicsEngine::setDelegateBoxSize(double size) noexcept {
+    m_delegateBoxSize = std::max(0.0, size);
 }
 
 double DockPhysicsEngine::effectiveIconSpacing(
@@ -553,6 +588,51 @@ std::size_t DockPhysicsEngine::restingInsertionIndex(
     }
     const double rawIndex = std::floor((pCanonical + metrics.iconSpacing * 0.5) / pitch);
     return static_cast<std::size_t>(std::clamp(rawIndex, 0.0, static_cast<double>(count)));
+}
+
+int DockPhysicsEngine::restingSlotAt(
+    Vec2 containerPoint,
+    double containerWidth,
+    double containerHeight,
+    double coreFraction
+) const noexcept {
+    const std::size_t count = activeSlotCount();
+    if (count == 0) {
+        return -1;
+    }
+
+    const ResolvedMetrics metrics = resolveMetrics(containerWidth, containerHeight);
+    const double pitch = metrics.baseIconSize + metrics.iconSpacing;
+    if (pitch <= 0.0 || metrics.baseIconSize <= 0.0) {
+        return -1;
+    }
+    const double restingLength = static_cast<double>(count) * metrics.baseIconSize
+        + static_cast<double>(count - 1) * metrics.iconSpacing;
+    const double containerPrimary = m_config.axis.primaryExtent(containerWidth, containerHeight);
+    const double originP = dockOriginPrimary(containerPrimary, restingLength);
+    const double pContainer = m_config.axis.primaryCoord(containerPoint);
+    const double pCanonical = m_config.axis.containerToCanonicalPrimary(pContainer, originP, restingLength);
+
+    // Cross axis: the resting icon square, edgePadding in from the screen edge.
+    const double crossExtent = m_config.axis.crossExtent(containerWidth, containerHeight);
+    const double crossPoint = m_config.axis.crossCoord(containerPoint);
+    const bool nearEdgeIsZero = m_config.axis.edge == DockEdge::Top || m_config.axis.edge == DockEdge::Left;
+    const double fromEdge = nearEdgeIsZero ? crossPoint : crossExtent - crossPoint;
+    if (fromEdge < m_config.edgePadding || fromEdge > m_config.edgePadding + metrics.baseIconSize) {
+        return -1;
+    }
+
+    if (pCanonical < 0.0 || pCanonical > restingLength) {
+        return -1;
+    }
+    const auto index = static_cast<std::size_t>(std::floor(pCanonical / pitch));
+    if (index >= count) {
+        return -1;
+    }
+    // Inside the square (or its middle `coreFraction`) only; the spacing after it is a gap.
+    const double within = pCanonical - static_cast<double>(index) * pitch;
+    const double margin = metrics.baseIconSize * (1.0 - std::clamp(coreFraction, 0.0, 1.0)) * 0.5;
+    return within >= margin && within <= metrics.baseIconSize - margin ? static_cast<int>(index) : -1;
 }
 
 std::size_t DockPhysicsEngine::restingDragTargetIndex(
@@ -817,7 +897,9 @@ DockFrame DockPhysicsEngine::computeFrame(double containerWidth, double containe
     const double containerPrimary = m_config.axis.primaryExtent(containerWidth, containerHeight);
     const double originP = dockOriginPrimary(containerPrimary, restingLength);
     const double pointer = m_hasPointerCanonical ? m_pointerCanonical : restingLength * 0.5;
-    const double delegateSize = metrics.delegateLogicalSize;
+    // Delegates keep one fixed size between structural changes, while the fitted icon size moves
+    // with the slot springs: scale and place them for the size they really have.
+    const double delegateSize = m_delegateBoxSize > 0.0 ? m_delegateBoxSize : metrics.delegateLogicalSize;
     const double invDelegateRatio = metrics.baseIconSize / std::max(1.0, delegateSize);
 
     frame.items.reserve(m_slots.size());
