@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Appearance page: the look, the cover tint, and the glass the widget sits on.
+// Appearance page: the look, the cover tint, and the glass the widget sits on, with a live
+// preview of the card in the header.
 // Kogical.FluctusGlass is only reached through GlassProfileSettings.qml (a Loader), so the page
 // works without Fluctus Glass installed.
 import QtQuick
@@ -9,6 +10,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import org.kde.plasma.plasmoid
 
 KCM.SimpleKCM {
     id: page
@@ -18,6 +20,57 @@ KCM.SimpleKCM {
     property alias cfg_surfaceMaterial: materialCombo.currentIndex
     property string cfg_glassProfile: '{"preset":"global"}'
     property alias cfg_cornerRadius: radiusSlider.value
+    property string cfg_activePreset
+
+    readonly property bool liquidAvailable: Plasmoid.glassEffectState === 2
+
+    // Editing what a preset sets means the widget no longer matches it.
+    function markCustom() {
+        cfg_activePreset = "";
+    }
+
+    header: ColumnLayout {
+        spacing: 0
+
+        MediaPreview {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 11
+            kind: "card"
+            look: lookCombo.currentIndex
+            coverTint: tintCheck.checked
+            material: materialCombo.currentIndex
+            cornerRadius: radiusSlider.value
+            cardBlocks: Plasmoid.configuration.cardBlocks
+            cardLayout: Plasmoid.configuration.cardLayout
+            rowBlocks: Plasmoid.configuration.rowBlocks
+            wallpaper: lightWallpaperSwitch.checked ? 1 : 0
+            liquidAvailable: page.liquidAvailable
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+
+            QQC2.Label {
+                Layout.fillWidth: true
+                text: i18n("Preview with a sample track on a sample wallpaper. Hover it to see the light.")
+                font: Kirigami.Theme.smallFont
+                color: Kirigami.Theme.disabledTextColor
+                elide: Text.ElideRight
+            }
+            QQC2.Switch {
+                id: lightWallpaperSwitch
+                text: i18n("Light wallpaper")
+            }
+        }
+
+        Kirigami.Separator {
+            Layout.fillWidth: true
+        }
+    }
 
     readonly property var lookDescriptions: [
         i18n("Clear glass washed with the cover's color, a light that follows the pointer, and a cover that tilts towards it."),
@@ -40,6 +93,7 @@ KCM.SimpleKCM {
             id: lookCombo
             Kirigami.FormData.label: i18n("Look:")
             model: [i18n("Liquid"), i18n("Ambient"), i18n("Minimal")]
+            onActivated: page.markCustom()
         }
 
         ConfigHint {
@@ -50,6 +104,7 @@ KCM.SimpleKCM {
             id: tintCheck
             Kirigami.FormData.label: i18n("Color:")
             text: i18n("Tint with the cover's color")
+            onToggled: page.markCustom()
         }
 
         ConfigHint {
@@ -65,6 +120,7 @@ KCM.SimpleKCM {
             id: materialCombo
             Kirigami.FormData.label: i18n("Material:")
             model: [i18n("Liquid Glass"), i18n("Frosted"), i18n("Plasma theme")]
+            onActivated: page.markCustom()
         }
 
         ConfigHint {
@@ -102,6 +158,7 @@ KCM.SimpleKCM {
             to: 36
             stepSize: 1
             format: function(v) { return i18n("%1 px", Math.round(v)); }
+            onMoved: page.markCustom()
         }
     }
 }

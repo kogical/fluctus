@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // One source in the list, built from the user's row blocks: cover, app badge, title, artist (or
-// the app's name), volume, play/pause and next (shown on hover). Tapping a row pins its source
+// the app's name), volume, previous, play/pause and next. Tapping a row pins its source
 // as the best one; double-tapping brings the app forward.
 import QtQuick
 import QtQuick.Controls as QQC2
@@ -21,7 +21,7 @@ Item {
     property color textColor: Kirigami.Theme.textColor
     property int look: 0
 
-    readonly property var player: model.player
+    property var player: model.player
     readonly property bool pinned: sources && sources.pinnedKey === model.key
     readonly property real artSize: height - Kirigami.Units.smallSpacing * 2
 
@@ -47,7 +47,11 @@ Item {
         id: hover
     }
     TapHandler {
-        onTapped: row.sources.togglePin(row.player)
+        onTapped: {
+            if (row.sources) {
+                row.sources.togglePin(row.player);
+            }
+        }
         onDoubleTapped: {
             if (row.player && row.player.canRaise) {
                 row.player.raise();
@@ -75,6 +79,7 @@ Item {
                     case "subtitle": return row.has("title") ? null : textComponent;
                     case "volume": return volumeComponent;
                     case "playpause": return playComponent;
+                    case "prev": return prevComponent;
                     case "next": return nextComponent;
                     default: return null;
                     }
@@ -189,21 +194,37 @@ Item {
         }
     }
 
+    // Skip buttons stay put whether or not the player can skip, so rows line up; they fade when
+    // it can't (a browser tab, a stream).
+    component SkipButton: QQC2.ToolButton {
+        id: skip
+        property bool available: false
+        icon.color: row.textColor
+        display: QQC2.AbstractButton.IconOnly
+        enabled: available
+        opacity: available ? 1 : 0.3
+        QQC2.ToolTip.text: text
+        QQC2.ToolTip.visible: hovered
+        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+    }
+
+    Component {
+        id: prevComponent
+        SkipButton {
+            icon.name: "media-skip-backward"
+            text: i18n("Previous")
+            available: row.player !== null && row.player.canGoPrevious
+            onClicked: row.player.previous()
+        }
+    }
+
     Component {
         id: nextComponent
-        QQC2.ToolButton {
+        SkipButton {
             icon.name: "media-skip-forward"
-            icon.color: row.textColor
-            display: QQC2.AbstractButton.IconOnly
             text: i18n("Next")
-            opacity: hover.hovered ? 1 : 0
-            enabled: row.player !== null && row.player.canGoNext
+            available: row.player !== null && row.player.canGoNext
             onClicked: row.player.next()
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Kirigami.Units.shortDuration
-                }
-            }
         }
     }
 }

@@ -16,6 +16,7 @@ How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and 
 ## Choosing what to show
 
 - `MediaSources` keys each player by its lower-cased desktop entry, or its bus name, so one app with two instances counts once in the exclusion list. Keys the widget has seen go into `knownSources` so the Sources page can list apps that aren't running.
+- Plasma Browser Integration mirrors a browser tab the browser also exports itself; while it is there, the browser's own player with the same key is hidden.
 - The best source is the pinned one, else the one that started playing last, else the one active last. Clicking a chip or a row pins it; clicking it again unpins it.
 - Mode Auto shows a card while only one source plays or only one exists, and the list otherwise; Best always shows a card; List always shows the list.
 - Row changes are applied as removes, moves and inserts, never a model reset, so the list's move transitions run and delegates keep their state.
@@ -24,7 +25,8 @@ How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and 
 
 - The card, list row and panel strip each draw an ordered list of blocks the user can hide and reorder (`cardBlocks`, `rowBlocks`, `stripBlocks`, stored as `id,-hiddenId,…`). `parseBlocks` drops unknown and duplicate ids and appends missing ones hidden, so old configs keep working when a block is added.
 - `MediaCard.qml` measures each visible block's height through a `Repeater`, then `fitCard()` picks a shape: column (cover on top), side (cover left), bar (wide and short) or tiny (controls only). It drops optional blocks in a fixed order until the cover reaches its minimum, and Auto scores column against side by cover size minus a cost per dropped block. Blocks never depend on the card's width, so measuring can't feed back into the fit.
-- The settings page for blocks (`ConfigBlocks.qml`, `BlockEditor.qml`) follows [ui/settings-pages.md](../ui/settings-pages.md): a sidebar per block list, a drag-handle list, presets and Reset.
+- The Layout page (`ConfigLayout.qml`, `BlockEditor.qml`) follows [ui/settings-pages.md](../ui/settings-pages.md): the card-or-list choice under a live preview, then a sidebar (Card, List, Panel) with each section's own options and its drag-handle block list.
+- Previews (`MediaPreview.qml`, on Presets, Appearance and Layout) draw the real `MediaCard` and `SourceList` with sample players: `QtObject`s shaped like `MprisPlayer`, with SVG covers. That's why the card and list take their blocks, layout and rows as properties that default to the live config.
 
 ## Colour and looks
 
@@ -34,7 +36,8 @@ How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and 
 ## Volume
 
 - `AudioStreams` talks to PulseAudio (or PipeWire's Pulse server) through KF6PulseAudioQt, and only while some setting needs it: a volume block, *Other apps making sound*, or the panel wheel set to volume.
-- Sink inputs are grouped per app and matched to a player by pid, then by a descendant pid (browsers play from a child process), then by binary or app name. Event sounds (`media.role=event`) are skipped. With no match the volume block falls back to the player's MPRIS volume.
+- *Other apps making sound* lists an app only after it has played for 3 s (`kOtherAppDelay`), so pings don't flash a row in. Event sounds (`media.role=event`) are skipped outright.
+- Sink inputs are grouped per app and matched to a player by pid, then by a descendant pid (browsers play from a child process), then by binary or app name. With no match the volume block falls back to the player's MPRIS volume.
 
 ## Panel
 

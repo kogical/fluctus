@@ -7,6 +7,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QSet>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -303,6 +304,19 @@ void MediaSources::reorder() {
         if (isShown(entry)) {
             shown.push_back(&entry);
         }
+    }
+    // Plasma Browser Integration mirrors the browser's own player with the cover and the page;
+    // when it covers a browser, hide that browser's own player so the tab shows once.
+    QSet<QString> mirrored;
+    for (const Entry *e : shown) {
+        if (core::isBrowserIntegration(e->player->busName().toStdString())) {
+            mirrored.insert(e->key);
+        }
+    }
+    if (!mirrored.isEmpty()) {
+        std::erase_if(shown, [&mirrored](const Entry *e) {
+            return mirrored.contains(e->key) && !core::isBrowserIntegration(e->player->busName().toStdString());
+        });
     }
 
     if (!m_pinnedKey.isEmpty()

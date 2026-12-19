@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The panel strip: the user's strip blocks (cover, title, artist, previous, play/pause, next);
-// just the cover on vertical or short panels. Click unfolds the widget, middle-click plays or
+// just the cover on vertical panels. Click unfolds the widget, middle-click plays or
 // pauses, the wheel changes volume or seeks. With nothing playing it hides, or shows a
 // placeholder; it always shows in Edit Mode so it can still be found.
 import QtQuick
@@ -26,11 +26,14 @@ MouseArea {
         Plasmoid.containment && Plasmoid.containment.corona && Plasmoid.containment.corona.editMode
     )
     readonly property bool hidden: player === null && cfg.panelEmpty === 0 && !inEditMode
-    /// Short or vertical panels have room for the cover alone.
-    readonly property bool coverOnly: isVertical || height < Kirigami.Units.iconSizes.smallMedium + 2
+    /// Vertical panels have room for the cover alone; horizontal ones, however thin, get the strip
+    /// scaled to their height.
+    readonly property bool coverOnly: isVertical
     readonly property real artSize: isVertical
         ? Math.max(Kirigami.Units.iconSizes.small, width - Kirigami.Units.smallSpacing * 2)
-        : Math.max(Kirigami.Units.iconSizes.small, height - Kirigami.Units.smallSpacing * 2)
+        : Math.max(12, Math.min(height - 2, Math.max(Kirigami.Units.iconSizes.small, height - Kirigami.Units.smallSpacing * 2)))
+    /// Thin panels get the small font so text keeps a margin.
+    readonly property font stripFont: height < Kirigami.Units.gridUnit * 1.6 ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
     readonly property var app: player ? (Plasmoid.audio.revision, Plasmoid.audio.appFor(player)) : null
 
     function has(id) {
@@ -77,18 +80,6 @@ MouseArea {
             app.volume = Math.max(0, Math.min(1, app.volume + steps * 0.05));
         } else if (player.canControl) {
             player.setVolume(Math.max(0, Math.min(1, player.volume + steps * 0.05)));
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        radius: Kirigami.Units.cornerRadius
-        color: Kirigami.Theme.textColor
-        opacity: compact.containsMouse ? 0.08 : 0
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Kirigami.Units.shortDuration
-            }
         }
     }
 
@@ -148,6 +139,7 @@ MouseArea {
             text: compact.player
                 ? (compact.player.track.length > 0 ? compact.player.track : compact.player.identity)
                 : i18n("Nothing playing")
+            font: compact.stripFont
             elide: Text.ElideRight
             textFormat: Text.PlainText
             opacity: compact.player ? 1 : 0.6
@@ -160,6 +152,7 @@ MouseArea {
             width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 8)
             visible: compact.player !== null && compact.player.artist.length > 0
             text: compact.player ? compact.player.artist : ""
+            font: compact.stripFont
             opacity: 0.65
             elide: Text.ElideRight
             textFormat: Text.PlainText
@@ -171,6 +164,9 @@ MouseArea {
         implicitHeight: compact.artSize
         display: QQC2.AbstractButton.IconOnly
         enabled: compact.player !== null
+        padding: 0
+        icon.width: Math.round(compact.artSize * 0.8)
+        icon.height: icon.width
     }
 
     Component {

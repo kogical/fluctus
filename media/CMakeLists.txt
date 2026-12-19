@@ -68,9 +68,11 @@ set(FLUCTUS_MEDIA_QML_SOURCES
     package/contents/ui/GlassEffectNotice.qml
     package/contents/ui/GlassProfileSettings.qml
     package/contents/ui/BlockEditor.qml
-    package/contents/ui/ConfigGeneral.qml
+    package/contents/ui/Presets.js
+    package/contents/ui/MediaPreview.qml
+    package/contents/ui/ConfigPresets.qml
     package/contents/ui/ConfigAppearance.qml
-    package/contents/ui/ConfigBlocks.qml
+    package/contents/ui/ConfigLayout.qml
     package/contents/ui/ConfigSources.qml
     package/contents/config/config.qml
 )
@@ -85,7 +87,7 @@ foreach(file IN LISTS FLUCTUS_MEDIA_QML_SOURCES FLUCTUS_MEDIA_RESOURCES)
 endforeach()
 # Imported by path (import "Style.js" as Style), not as a module type. Qt only looks for
 # '.pragma library' in a file's first 128 bytes, which the SPDX header fills.
-set_source_files_properties(package/contents/ui/Style.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(package/contents/ui/Style.js package/contents/ui/Presets.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 
 if(ECM_FOUND)
     find_package(KF6CoreAddons 6.0 REQUIRED)

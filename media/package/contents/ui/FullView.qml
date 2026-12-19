@@ -25,9 +25,17 @@ Item {
         : "empty"
     readonly property int look: cfg.look
     readonly property bool dark: Style.isDark(Kirigami.Theme.textColor)
-    readonly property color accent: cfg.coverTint && coverPalette.valid && kind === "card"
+    readonly property color targetAccent: cfg.coverTint && coverPalette.valid && kind === "card"
         ? Style.accentFor(coverPalette.color, dark || look === 1)
         : Kirigami.Theme.highlightColor
+    /// Follows targetAccent slowly, so a skip morphs the glass from one cover's colour to the next.
+    property color accent: targetAccent
+    Behavior on accent {
+        ColorAnimation {
+            duration: Kirigami.Units.veryLongDuration * 2
+            easing.type: Easing.InOutQuad
+        }
+    }
     /// Ambient puts light text on the darkened cover; the other looks follow the theme.
     readonly property color textColor: look === 1 && kind === "card" && player && player.artUrl.toString().length > 0
         ? "#ffffff"
