@@ -77,7 +77,6 @@ async fn read_device(conn: &Connection, id: &str) -> Option<RawObservation> {
     let dev_path = format!("/modules/kdeconnect/devices/{id}");
     let dev = KdeConnectDeviceProxy::builder(conn)
         .path(dev_path.as_str())
-        .ok()?
         .build()
         .await
         .ok()?;
@@ -115,12 +114,11 @@ async fn read_device(conn: &Connection, id: &str) -> Option<RawObservation> {
 
 async fn read_battery(conn: &Connection, id: &str) -> PowerState {
     let bat_path = format!("/modules/kdeconnect/devices/{id}/battery");
-    let Ok(builder) = KdeConnectBatteryProxy::builder(conn).path(bat_path.as_str()) else {
-        return PowerState::Unavailable {
-            reason: UnavailableReason::UnsupportedProtocol,
-        };
-    };
-    let Ok(bat) = builder.build().await else {
+    let Ok(bat) = KdeConnectBatteryProxy::builder(conn)
+        .path(bat_path.as_str())
+        .build()
+        .await
+    else {
         return PowerState::Unavailable {
             reason: UnavailableReason::UnsupportedProtocol,
         };
