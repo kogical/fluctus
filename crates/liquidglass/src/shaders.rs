@@ -19,22 +19,34 @@ pub mod wgsl {
 
 /// Desktop OpenGL 3.30 core GLSL sources.
 pub mod glsl330 {
-    pub const KAWASE_DOWN_VERT: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_down.glsl330.vert"));
-    pub const KAWASE_DOWN_FRAG: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_down.glsl330.frag"));
-    pub const KAWASE_UP_VERT: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_up.glsl330.vert"));
-    pub const KAWASE_UP_FRAG: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_up.glsl330.frag"));
-    pub const LIQUIDGLASS_VERT: &str = include_str!(concat!(env!("OUT_DIR"), "/liquidglass.glsl330.vert"));
-    pub const LIQUIDGLASS_FRAG: &str = include_str!(concat!(env!("OUT_DIR"), "/liquidglass.glsl330.frag"));
+    pub const KAWASE_DOWN_VERT: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_down.glsl330.vert"));
+    pub const KAWASE_DOWN_FRAG: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_down.glsl330.frag"));
+    pub const KAWASE_UP_VERT: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_up.glsl330.vert"));
+    pub const KAWASE_UP_FRAG: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_up.glsl330.frag"));
+    pub const LIQUIDGLASS_VERT: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/liquidglass.glsl330.vert"));
+    pub const LIQUIDGLASS_FRAG: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/liquidglass.glsl330.frag"));
 }
 
 /// OpenGL ES 3.00 GLSL sources.
 pub mod gles300 {
-    pub const KAWASE_DOWN_VERT: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_down.gles300.vert"));
-    pub const KAWASE_DOWN_FRAG: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_down.gles300.frag"));
-    pub const KAWASE_UP_VERT: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_up.gles300.vert"));
-    pub const KAWASE_UP_FRAG: &str = include_str!(concat!(env!("OUT_DIR"), "/kawase_up.gles300.frag"));
-    pub const LIQUIDGLASS_VERT: &str = include_str!(concat!(env!("OUT_DIR"), "/liquidglass.gles300.vert"));
-    pub const LIQUIDGLASS_FRAG: &str = include_str!(concat!(env!("OUT_DIR"), "/liquidglass.gles300.frag"));
+    pub const KAWASE_DOWN_VERT: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_down.gles300.vert"));
+    pub const KAWASE_DOWN_FRAG: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_down.gles300.frag"));
+    pub const KAWASE_UP_VERT: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_up.gles300.vert"));
+    pub const KAWASE_UP_FRAG: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/kawase_up.gles300.frag"));
+    pub const LIQUIDGLASS_VERT: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/liquidglass.gles300.vert"));
+    pub const LIQUIDGLASS_FRAG: &str =
+        include_str!(concat!(env!("OUT_DIR"), "/liquidglass.gles300.frag"));
 }
 
 /// The optics functions lowered to GLSL for the Qt Quick module (`libs/liquidglass-qml`), which
@@ -58,11 +70,17 @@ mod tests {
         assert!(!blocks.is_empty());
         assert_eq!(textures.len(), n_tex);
         for src in vert.iter().chain(frag) {
-            assert!(blocks.iter().any(|b| src.contains(b)), "no reflected UBO block in:\n{src}");
+            assert!(
+                blocks.iter().any(|b| src.contains(b)),
+                "no reflected UBO block in:\n{src}"
+            );
         }
         for src in frag {
             for tex in textures {
-                assert!(src.contains(tex), "reflected sampler {tex} missing from:\n{src}");
+                assert!(
+                    src.contains(tex),
+                    "reflected sampler {tex} missing from:\n{src}"
+                );
             }
         }
     }
@@ -97,13 +115,17 @@ mod tests {
     /// that copy is stale; `just liquidglass qt-core` (LIQUIDGLASS_BLESS=1) rewrites it.
     #[test]
     fn qt_core_glsl_is_up_to_date() {
-        let qt_module = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../libs/liquidglass-qml");
+        let qt_module =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../libs/liquidglass-qml");
         if !qt_module.join("CMakeLists.txt").is_file() {
             // Built outside the Fluctus tree (e.g. from a crate tarball): nothing to compare.
             return;
         }
         let path = qt_module.join("shaders/liquidglass_core.glsl");
-        if matches!(std::env::var("LIQUIDGLASS_BLESS").as_deref(), Ok("1" | "true")) {
+        if matches!(
+            std::env::var("LIQUIDGLASS_BLESS").as_deref(),
+            Ok("1" | "true")
+        ) {
             std::fs::write(&path, QT_CORE_GLSL).expect("writing liquidglass_core.glsl");
             return;
         }
