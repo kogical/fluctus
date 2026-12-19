@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  A fluid dock, a battery widget, an update widget and real Liquid Glass for KDE Plasma 6.8+.
+  A fluid dock, a battery widget, a media widget, an update widget and real Liquid Glass for KDE Plasma 6.8+.
 </p>
 
 <p align="center">
@@ -29,6 +29,7 @@ Fluctus is a small family of KDE Plasma extensions with one goal: a desktop that
 | --- | --- | --- |
 | **Fluctus Dock** | A task manager for your panel with macOS-style magnification, launch bounce, badges, window previews and glass backgrounds. | [dock/](dock/README.md) |
 | **Fluctus Battery** | Your laptop, phone, earbuds (left, right and case), mice, keyboards and controllers in one widget. | [battery/](battery/README.md) |
+| **Fluctus Media** | What's playing in any app, as a card that reshapes to fit, or a list when several are playing. | [media/](media/README.md) |
 | **Fluctus Updater** | `pacman`, `paru` and Flatpak updates on Arch Linux, with security tracking and a mascot who takes your backlog personally. | [updater/](updater/README.md) |
 | **Fluctus Glass** | A KWin effect that draws real Liquid Glass (refraction, lensing, colour fringing) behind the windows that ask for it, or in place of blur everywhere. | [glass/](glass/README.md) |
 
@@ -53,7 +54,7 @@ You need Plasma 6.8+, Qt 6.8+, CMake, Ninja, a C++23 compiler, Rust and [`just`]
 ```bash
 sudo pacman -S --needed base-devel cmake ninja just rust extra-cmake-modules \
     qt6-base qt6-declarative qt6-shadertools libplasma plasma-activities-stats plasma-workspace kwin \
-    kcoreaddons kconfig ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils vulkan-headers
+    kcoreaddons kconfig ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils pulseaudio-qt vulkan-headers
 ```
 
 Then:
@@ -65,9 +66,9 @@ just install          # builds and installs everything (asks for sudo)
 just glass enable     # turns on Fluctus Glass
 ```
 
-Right-click your panel, choose **Add Widgets…**, and add **Fluctus Dock**, **Fluctus Battery** or **Fluctus Updater**.
+Right-click your panel, choose **Add Widgets…**, and add **Fluctus Dock**, **Fluctus Battery**, **Fluctus Media** or **Fluctus Updater**.
 
-Something missing? `just doctor` checks your tools and libraries, prints the `pacman`, `apt` or `dnf` command for whatever is missing, and notices a Fluctus Glass left behind by a KWin upgrade. Without KWin's development files, `just install` still installs the three widgets and tells you why it skipped the glass effect.
+Something missing? `just doctor` checks your tools and libraries, prints the `pacman`, `apt` or `dnf` command for whatever is missing, and notices a Fluctus Glass left behind by a KWin upgrade. Without KWin's development files, `just install` still installs the four widgets and tells you why it skipped the glass effect.
 
 `just install` also adds a udev rule so Fluctus Battery can read receivers from vendors that skip the standard battery interfaces ([details](battery/README.md#receivers-that-need-permission)).
 

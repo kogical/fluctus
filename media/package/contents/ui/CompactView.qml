@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 Kogical
+// SPDX-License-Identifier: Apache-2.0
+//
+// The panel strip: the user's strip blocks (cover, title, artist, previous, play/pause, next);
+// just the cover on vertical or short panels. Click unfolds the widget, middle-click plays or
+// pauses, the wheel changes volume or seeks. With nothing playing it hides, or shows a
+// placeholder; it always shows in Edit Mode so it can still be found.
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasmoid
+
+MouseArea {
+    id: compact
+
+    required property var sources
+    required property var player
+    required property bool isVertical
+
+    signal toggleRequested()
+
+    readonly property var cfg: Plasmoid.configuration
+    readonly property var blocks: Plasmoid.blocks(cfg.stripBlocks, 2)
+    readonly property bool inEditMode: Boolean(
+        Plasmoid.containment && Plasmoid.containment.corona && Plasmoid.containment.corona.editMode
+    )
+    readonly property bool hidden: player === null && cfg.panelEmpty === 0 && !inEditMode
+    /// Short or vertical panels have room for the cover alone.
+    readonly property bool coverOnly: isVertical || height < Kirigami.Units.iconSizes.smallMedium + 2
+    readonly property real artSize: isVertical
+        ? Math.max(Kirigami.Units.iconSizes.small, width - Kirigami.Units.smallSpacing * 2)
+        : Math.max(Kirigami.Units.iconSizes.small, height - Kirigami.Units.smallSpacing * 2)
+    readonly property var app: player ? (Plasmoid.audio.revision, Plasmoid.audio.appFor(player)) : null
+
+    function has(id) {
+        for (let i = 0; i < blocks.length; ++i) {
+            if (blocks[i].id === id) {
+                return blocks[i].visible;
+            }
+        }
+        return false;
+    }
+
+    hoverEnabled: true
+    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+    visible: !hidden
+
+    Layout.minimumWidth: hidden ? 0 : (isVertical ? artSize : strip.implicitWidth)
+    Layout.preferredWidth: Layout.minimumWidth
+    Layout.maximumWidth: hidden ? 0 : (isVertical ? -1 : strip.implicitWidth)
+    Layout.minimumHeight: hidden ? 0 : (isVertical ? artSize : Kirigami.Units.iconSizes.small)
+    Layout.preferredHeight: Layout.minimumHeight
+
+    onClicked: mouse => {
+        if (mouse.button === Qt.MiddleButton) {
+            if (player) {
+                player.playPause();
+            }
+        } else {
+            compact.toggleRequested();
+        }
+    }
+
+    onWheel: wheel => {
+        if (!player || cfg.panelWheel === 2) {
+            return;
+        }
+        const steps = wheel.angleDelta.y / 120;
+        if (cfg.panelWheel === 1) {
+            if (player.canSeek) {
+                player.seek(Math.round(steps * 5000000));
+            }
+            return;
+        }
+        if (app) {
+            app.volume = Math.max(0, Math.min(1, app.volume + steps * 0.05));
+        } else if (player.canControl) {
+            player.setVolume(Math.max(0, Math.min(1, player.volume + steps * 0.05)));
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: Kirigami.Units.cornerRadius
+        color: Kirigami.Theme.textColor
+        opacity: compact.containsMouse ? 0.08 : 0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Kirigami.Units.shortDuration
+            }
+        }
+    }
+
+    RowLayout {
+        id: strip
+        anchors.fill: parent
+        anchors.leftMargin: compact.isVertical ? 0 : Kirigami.Units.smallSpacing
+        anchors.rightMargin: compact.isVertical ? 0 : Kirigami.Units.smallSpacing
+        spacing: Kirigami.Units.smallSpacing
+
+        Repeater {
+            model: compact.blocks.filter(b => b.visible && (!compact.coverOnly || b.id === "cover"))
+            delegate: Loader {
+                required property var modelData
+                Layout.alignment: Qt.AlignVCenter
+                sourceComponent: {
+                    switch (modelData.id) {
+                    case "cover": return coverComponent;
+                    case "title": return titleComponent;
+                    case "artist": return artistComponent;
+                    case "prev": return prevComponent;
+                    case "playpause": return playComponent;
+                    case "next": return nextComponent;
+                    default: return null;
+                    }
+                }
+            }
+        }
+
+        // A strip with no visible block still needs something to click.
+        Kirigami.Icon {
+            visible: compact.blocks.filter(b => b.visible && (!compact.coverOnly || b.id === "cover")).length === 0
+            Layout.preferredWidth: compact.artSize
+            Layout.preferredHeight: compact.artSize
+            source: "applications-multimedia"
+        }
+    }
+
+    Component {
+        id: coverComponent
+        CoverArt {
+            implicitWidth: compact.artSize
+            implicitHeight: compact.artSize
+            width: compact.artSize
+            height: compact.artSize
+            source: compact.player ? compact.player.artUrl : ""
+            fallbackIcon: compact.sources && compact.player ? compact.sources.iconFor(compact.player) : "media-album-cover"
+            look: 2
+            radius: Math.max(3, width * 0.15)
+        }
+    }
+
+    Component {
+        id: titleComponent
+        QQC2.Label {
+            width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 10)
+            text: compact.player
+                ? (compact.player.track.length > 0 ? compact.player.track : compact.player.identity)
+                : i18n("Nothing playing")
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            opacity: compact.player ? 1 : 0.6
+        }
+    }
+
+    Component {
+        id: artistComponent
+        QQC2.Label {
+            width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 8)
+            visible: compact.player !== null && compact.player.artist.length > 0
+            text: compact.player ? compact.player.artist : ""
+            opacity: 0.65
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+        }
+    }
+
+    component StripButton: QQC2.ToolButton {
+        implicitWidth: compact.artSize
+        implicitHeight: compact.artSize
+        display: QQC2.AbstractButton.IconOnly
+        enabled: compact.player !== null
+    }
+
+    Component {
+        id: prevComponent
+        StripButton {
+            icon.name: "media-skip-backward"
+            text: i18n("Previous")
+            enabled: compact.player !== null && compact.player.canGoPrevious
+            onClicked: compact.player.previous()
+        }
+    }
+
+    Component {
+        id: playComponent
+        StripButton {
+            icon.name: compact.player && compact.player.playing ? "media-playback-pause" : "media-playback-start"
+            text: compact.player && compact.player.playing ? i18n("Pause") : i18n("Play")
+            onClicked: compact.player.playPause()
+        }
+    }
+
+    Component {
+        id: nextComponent
+        StripButton {
+            icon.name: "media-skip-forward"
+            text: i18n("Next")
+            enabled: compact.player !== null && compact.player.canGoNext
+            onClicked: compact.player.next()
+        }
+    }
+}

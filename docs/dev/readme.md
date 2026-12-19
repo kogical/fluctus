@@ -1,6 +1,6 @@
 # Editing the READMEs
 
-Verified: 2026-12-18 · Covers: `README.md`, `dock/README.md`, `battery/README.md`, `updater/README.md`, `glass/README.md`, `libs/glassclient/README.md`, `libs/liquidglass/README.md`, `crates/liquidglass/README.md`, `crates/scintilla/README.md`, `crates/scintilla/HALL-OF-SHAME.md`
+Verified: 2026-12-18 · Covers: `README.md`, `dock/README.md`, `battery/README.md`, `media/README.md`, `updater/README.md`, `glass/README.md`, `libs/glassclient/README.md`, `libs/liquidglass/README.md`, `crates/liquidglass/README.md`, `crates/scintilla/README.md`, `crates/scintilla/HALL-OF-SHAME.md`
 
 Rules for the user-facing `README.md` files at the root and in each component.
 

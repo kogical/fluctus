@@ -1,6 +1,6 @@
 # Problems and the glass fallback
 
-Verified: 2026-12-17 · Covers: `dock/package/contents/ui/GlassEffectNotice.qml`, `dock/package/contents/ui/PopupGlassBackdrop.qml`, `battery/package/contents/ui/WidgetSurface.qml`, `updater/package/contents/ui/WidgetSurface.qml`, `dock/src/backend/FluctusApplet.cpp`
+Verified: 2026-12-17 · Covers: `dock/package/contents/ui/GlassEffectNotice.qml`, `dock/package/contents/ui/PopupGlassBackdrop.qml`, `battery/package/contents/ui/WidgetSurface.qml`, `media/package/contents/ui/WidgetSurface.qml`, `updater/package/contents/ui/WidgetSurface.qml`, `dock/src/backend/FluctusApplet.cpp`
 
 How widgets report missing pieces, and how they keep working when Fluctus Glass isn't there.
 
@@ -14,8 +14,8 @@ How widgets report missing pieces, and how they keep working when Fluctus Glass 
 
 Liquid Glass needs the Fluctus Glass KWin effect and, for QML, the `Kogical.FluctusGlass` module. Without them every widget must still load and look right, using the pre-Liquid-Glass macOS look: dense, softly blurred Frosted glass with a crisp hairline.
 
-- Never import `Kogical.FluctusGlass` from a file the widget needs to start. Only files loaded through a `Loader` import it (`PopupGlassArea.qml` in the dock, `GlassSurface.qml` and `GlassProfileSettings.qml` in battery and updater), and the `Loader` falls back to the Frosted surface when it fails.
-- Options that need Liquid Glass stay listed. Either lock them as *(needs Fluctus Glass)*, as the dock does because its materials have no automatic fallback, or accept them and show the fallback with a `Warning` saying so, as Fluctus Battery does. Never let the user think they got Liquid Glass when they didn't.
+- Never import `Kogical.FluctusGlass` from a file the widget needs to start. Only files loaded through a `Loader` import it (`PopupGlassArea.qml` in the dock, `GlassSurface.qml` and `GlassProfileSettings.qml` in battery, media and updater), and the `Loader` falls back to the Frosted surface when it fails.
+- Options that need Liquid Glass stay listed. Either lock them as *(needs Fluctus Glass)*, as the dock does because its materials have no automatic fallback, or accept them and show the fallback with a `Warning` saying so, as Fluctus Battery and Fluctus Media do. Never let the user think they got Liquid Glass when they didn't.
 - Preset cards that use Liquid Glass say what happens without it, and the preview shows the fallback the user will really get.
 - C++ checks whether the effect is running with `fluctus::glass::GlassRequest::serviceRegistered()`.
 
