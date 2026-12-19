@@ -11,10 +11,12 @@ import path from 'node:path';
 
 import { $ } from 'bun';
 
+import { savedChannel } from '../install/channel.ts';
 import { have, main, MIN_BUN } from '../lib/cli.ts';
 import { cacheValue } from '../lib/cmake.ts';
 import { buildDir, preset, stateDir } from '../lib/paths.ts';
 import { bold, green, red, yellow } from '../lib/term.ts';
+import { checkoutVersion } from '../release/version.ts';
 import { INSTALL, type PackageManager, PACKAGES, packagesFor } from './packages.ts';
 
 const packageManager = (): PackageManager | undefined =>
@@ -116,6 +118,9 @@ async function doctor(): Promise<number> {
   const config = (name: string, label: string, group: 'required' | 'glass'): void =>
     report.check(configs.has(name), label, name, group);
 
+  console.log(
+    `Fluctus ${await checkoutVersion()}, following the ${await savedChannel()} channel (just update channel=stable|main)\n`,
+  );
   console.log(bold('Build tools'));
   for (const tool of ['cmake', 'ninja', 'c++', 'cargo']) report.check(have(tool), tool, tool);
   const pinned = await pinnedBun();

@@ -73,7 +73,7 @@ install:
 uninstall:
     @{{ bun }} {{ ts }}/install/cli.ts uninstall
 
-# Reinstall everything, then restart the glass effect and plasmashell (restart=ask|yes|no)
+# Go to the newest release (channel=stable) or main (channel=main), reinstall all, restart (restart=ask|yes|no)
 [positional-arguments]
 update *args:
     @{{ bun }} {{ ts }}/install/cli.ts update "$@"
@@ -85,3 +85,12 @@ branding:
 # Delete build output: the CMake trees in build/ and Cargo's target/ (install records are kept)
 clean:
     @{{ bun }} {{ ts }}/build/cli.ts clean
+
+# Print this checkout's version (a release, or how far past one it is)
+version:
+    @{{ bun }} {{ ts }}/release/version.ts
+
+# Cut a release: `prepare X.Y.Z` bumps and drafts the changelog for a PR; `publish` tags it after merge
+[positional-arguments]
+release *args:
+    @{{ bun }} {{ ts }}/release/cli.ts "$@"

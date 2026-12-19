@@ -9,7 +9,7 @@ How to get a machine building Fluctus, and the commands used every day.
 - You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024), `just` and Bun 1.5+ (every recipe runs a TypeScript script; see [scripts.md](scripts.md)). The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
 - `just doctor` (`scripts/ts/src/doctor/cli.ts`) checks tools and libraries, prints the `pacman`, `apt` or `dnf` line for anything missing, and spots a Fluctus Glass left stale by a KWin upgrade.
 - Without KWin development files, `just install` still installs the applets and says why the effect was skipped.
-- Nix: `nix build` (`flake.nix`). Arch package: `cd packaging/arch && makepkg -si`.
+- Nix: `nix build` (`flake.nix`). Arch packages: `makepkg -si` in `packaging/arch/fluctus` (latest release) or `packaging/arch/fluctus-git` (`main`).
 
 ## Everyday commands
 
@@ -23,7 +23,7 @@ Run from the root; `just` lists every recipe, grouped by component. Component re
 | clang-tidy + clippy | `just lint` |
 | Check `docs/` | `just docs-check` |
 | What CI runs | `just ci` |
-| Rebuild, reinstall, restart plasmashell | `just update` (`restart=ask`, `yes` or `no`) |
+| Move to the newest release, rebuild, reinstall, restart plasmashell | `just update` (`channel=stable` or `main`, `restart=ask`, `yes` or `no`; see [releases.md](releases.md)) |
 | One component | `just dock update`, `just battery update`, `just media update`, `just updater update`, `just glass update` |
 | An installed applet in its own window | `just dock preview` (also `battery`, `media`, `updater`) |
 | The fresh effect in a throwaway nested KWin | `just glass nested` |

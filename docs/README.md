@@ -13,6 +13,7 @@ Start here. Each file is short and covers one topic; the code is the full refere
 | Set up a machine, build, test, install over a running session | [dev/setup.md](dev/setup.md) |
 | Understand CMake, Cargo, the justfiles and CI, or add a component | [dev/build-system.md](dev/build-system.md) |
 | Write or change a script behind a recipe (TypeScript, Bun) | [dev/scripts.md](dev/scripts.md) |
+| Understand versions and update channels, or cut a release | [dev/releases.md](dev/releases.md) |
 | Follow the C++, QML and Rust rules, regenerate headers or GLSL | [dev/coding-standards.md](dev/coding-standards.md) |
 | Edit a user-facing `README.md` | [dev/readme.md](dev/readme.md) |
 | Build or change a settings page, add a config key or QML file | [ui/settings-pages.md](ui/settings-pages.md) |
@@ -38,7 +39,7 @@ Start here. Each file is short and covers one topic; the code is the full refere
 
 - [WRITING.md](WRITING.md): rules for writing and keeping these docs
 - overview/: [architecture.md](overview/architecture.md), [decisions.md](overview/decisions.md)
-- dev/: [setup.md](dev/setup.md), [build-system.md](dev/build-system.md), [scripts.md](dev/scripts.md), [coding-standards.md](dev/coding-standards.md), [readme.md](dev/readme.md)
+- dev/: [setup.md](dev/setup.md), [build-system.md](dev/build-system.md), [scripts.md](dev/scripts.md), [releases.md](dev/releases.md), [coding-standards.md](dev/coding-standards.md), [readme.md](dev/readme.md)
 - ui/: [settings-pages.md](ui/settings-pages.md), [glass-fallback.md](ui/glass-fallback.md)
 - dock/: [architecture.md](dock/architecture.md), [physics.md](dock/physics.md), [plasma-panel.md](dock/plasma-panel.md)
 - glass/: [effect.md](glass/effect.md), [optics.md](glass/optics.md), [apple-reference.md](glass/apple-reference.md), [performance.md](glass/performance.md)
