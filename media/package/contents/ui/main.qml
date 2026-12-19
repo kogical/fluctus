@@ -71,6 +71,11 @@ PlasmoidItem {
         property: "hideBrowsers"
         value: root.cfg.hideBrowsers
     }
+    Binding {
+        target: root.sources
+        property: "pausedTimeout"
+        value: root.cfg.pausedTimeout * 1000
+    }
 
     // Remembers every source seen, so the Sources page can list apps that are not open now.
     Connections {

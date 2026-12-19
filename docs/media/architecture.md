@@ -16,6 +16,7 @@ How Fluctus Media turns MPRIS players into a card, a list or a panel strip, and 
 ## Choosing what to show
 
 - `MediaSources` keys each player by its lower-cased desktop entry, or its bus name, so one app with two instances counts once in the exclusion list. Keys the widget has seen go into `knownSources` so the Sources page can list apps that aren't running.
+- With `pausedTimeout` set, a source that stopped playing leaves once the time is up (a pinned one stays), so the widget can fall back to "Nothing playing". A timer re-checks a few times per timeout.
 - A player that is stopped with no track (a browser with no media tab) is left out until a track arrives.
 - Plasma Browser Integration mirrors a browser tab the browser also exports itself; while it is there, the browser's own player with the same key is hidden.
 - The best source is the pinned one, else the one that started playing last, else the one active last. Clicking a chip or a row pins it; clicking it again unpins it.

@@ -36,7 +36,7 @@ The panel shows the cover, the title, play/pause and next. Middle-click plays or
 
 ## Leaving apps out
 
-The **Sources** page lists every app that has played something while the widget was running; it doesn't scan what you have installed. Untick one to leave it out. Web browsers and KDE Connect devices each have one switch that also covers browsers and devices the widget hasn't met yet.
+The **Sources** page lists every app that has played something while the widget was running; it doesn't scan what you have installed. Untick one to leave it out. **Paused apps** chooses whether a paused song stays on the widget, ready to resume, or leaves after a minute or 10 minutes so the widget shows *Nothing playing*. Web browsers and KDE Connect devices each have one switch that also covers browsers and devices the widget hasn't met yet.
 
 ## Install
 

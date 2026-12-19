@@ -19,6 +19,9 @@ KCM.SimpleKCM {
     property var cfg_knownSources: []
     property bool cfg_hideKdeConnect
     property bool cfg_hideBrowsers
+    property int cfg_pausedTimeout
+
+    readonly property var pausedChoices: [0, 60, 600]
 
     readonly property var known: {
         const list = [];
@@ -95,6 +98,20 @@ KCM.SimpleKCM {
     }
 
     Kirigami.FormLayout {
+        QQC2.ComboBox {
+            id: pausedCombo
+            Kirigami.FormData.label: i18n("Paused apps:")
+            model: [i18n("Keep showing them"), i18n("Hide them after a minute"), i18n("Hide them after 10 minutes")]
+            currentIndex: Math.max(0, page.pausedChoices.indexOf(page.cfg_pausedTimeout))
+            onActivated: page.cfg_pausedTimeout = page.pausedChoices[currentIndex]
+        }
+
+        ConfigHint {
+            text: pausedCombo.currentIndex === 0
+                ? i18n("A paused song stays on the widget, ready to resume.")
+                : i18n("Once nothing is playing, the widget shows “Nothing playing”. An app you pinned stays.")
+        }
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: i18n("Media Apps")
