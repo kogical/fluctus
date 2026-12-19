@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use crate::core::{
-    expand_for_iterations, kawase_for_strength, push_clipped_quad_verts, strength_for_frost,
     GlassUniforms, KawaseUniforms, LgBackdropDesc, LgPixelFormat, LgRect, LgShape, LgTargetDesc,
-    LgYOrigin,
+    LgYOrigin, expand_for_iterations, kawase_for_strength, push_clipped_quad_verts,
+    strength_for_frost,
 };
 use crate::shaders::wgsl as wgsl_src;
 
@@ -40,10 +40,19 @@ struct BlurPool {
     full: Option<BlurLevel>,
 }
 
-fn blur_level(device: &wgpu::Device, width: u32, height: u32, format: wgpu::TextureFormat) -> BlurLevel {
+fn blur_level(
+    device: &wgpu::Device,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+) -> BlurLevel {
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("lg_kawase_level"),
-        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -52,7 +61,12 @@ fn blur_level(device: &wgpu::Device, width: u32, height: u32, format: wgpu::Text
         view_formats: &[],
     });
     let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-    BlurLevel { _texture: tex, view, width, height }
+    BlurLevel {
+        _texture: tex,
+        view,
+        width,
+        height,
+    }
 }
 
 impl BlurPool {
@@ -87,7 +101,12 @@ impl BlurPool {
             let h = (base_size[1] >> i).max(1);
             self.levels.push(blur_level(device, w, h, format));
         }
-        self.full = Some(blur_level(device, base_size[0].max(1), base_size[1].max(1), format));
+        self.full = Some(blur_level(
+            device,
+            base_size[0].max(1),
+            base_size[1].max(1),
+            format,
+        ));
     }
 }
 
@@ -222,16 +241,18 @@ impl WgpuRenderer {
             source: wgpu::ShaderSource::Wgsl(wgsl_src::LIQUIDGLASS.into()),
         });
 
-        let kawase_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("lg_kawase_pl"),
-            bind_group_layouts: &[Some(&kawase_bgl)],
-            immediate_size: 0,
-        });
-        let glass_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("lg_glass_pl"),
-            bind_group_layouts: &[Some(&glass_bgl)],
-            immediate_size: 0,
-        });
+        let kawase_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("lg_kawase_pl"),
+                bind_group_layouts: &[Some(&kawase_bgl)],
+                immediate_size: 0,
+            });
+        let glass_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("lg_glass_pl"),
+                bind_group_layouts: &[Some(&glass_bgl)],
+                immediate_size: 0,
+            });
 
         let kawase_uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("lg_kawase_ubo"),
@@ -311,34 +332,36 @@ impl WgpuRenderer {
             return;
         }
         let make_kawase = |label: &str, module: &wgpu::ShaderModule| {
-            self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&self.kawase_pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            })
+            self.device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&self.kawase_pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module,
+                        entry_point: Some("vs_main"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers: &[],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module,
+                        entry_point: Some("fs_main"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                })
         };
 
-        self.kawase_down_pipeline = Some(make_kawase("lg_kawase_down_pipe", &self.kawase_down_shader));
+        self.kawase_down_pipeline =
+            Some(make_kawase("lg_kawase_down_pipe", &self.kawase_down_shader));
         self.kawase_up_pipeline = Some(make_kawase("lg_kawase_up_pipe", &self.kawase_up_shader));
         self.glass_pipeline = Some(self.device.create_render_pipeline(
             &wgpu::RenderPipelineDescriptor {
@@ -389,15 +412,25 @@ impl WgpuRenderer {
             offset,
             flip_y: 1.0, // wgpu textures have TopLeft origin; flip NDC-derived uv.y
         };
-        self.queue.write_buffer(&self.kawase_uniform_buf, 0, bytemuck::bytes_of(&ubo));
+        self.queue
+            .write_buffer(&self.kawase_uniform_buf, 0, bytemuck::bytes_of(&ubo));
 
         let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("lg_kawase_bg"),
             layout: &self.kawase_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.kawase_uniform_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(src_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.kawase_uniform_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(src_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
             ],
         });
 
@@ -407,7 +440,10 @@ impl WgpuRenderer {
                 view: dst_view,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,
@@ -443,7 +479,12 @@ impl WgpuRenderer {
             max_scale = max_scale.max(s.scale);
         }
         let step = kawase_for_strength(max_strength, max_scale);
-        self.blur_pool.ensure(&self.device, [backdrop.width, backdrop.height], step.iterations, format);
+        self.blur_pool.ensure(
+            &self.device,
+            [backdrop.width, backdrop.height],
+            step.iterations,
+            format,
+        );
 
         // Execute Dual Kawase downsample + upsample chain down to level 1 (each step submits in order
         // because we reuse one uniform buffer; with <= 4 levels that's tiny and zero-alloc).
@@ -453,28 +494,58 @@ impl WgpuRenderer {
             let up_pipe = self.kawase_up_pipeline.as_ref().unwrap();
             let n = self.blur_pool.levels.len();
             for i in 0..n {
-                let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                let mut enc = self
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
                 let (src_v, sw, sh) = if i == 0 {
                     (backdrop_view, backdrop.width, backdrop.height)
                 } else {
                     let prev = &self.blur_pool.levels[i - 1];
                     (&prev.view, prev.width, prev.height)
                 };
-                self.run_kawase_step(&mut enc, down_pipe, src_v, &self.blur_pool.levels[i].view, sw, sh, step.offset);
+                self.run_kawase_step(
+                    &mut enc,
+                    down_pipe,
+                    src_v,
+                    &self.blur_pool.levels[i].view,
+                    sw,
+                    sh,
+                    step.offset,
+                );
                 self.queue.submit(Some(enc.finish()));
             }
             for i in (1..n).rev() {
-                let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                let mut enc = self
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
                 let src = &self.blur_pool.levels[i];
                 let dst = &self.blur_pool.levels[i - 1];
-                self.run_kawase_step(&mut enc, up_pipe, &src.view, &dst.view, src.width, src.height, step.offset);
+                self.run_kawase_step(
+                    &mut enc,
+                    up_pipe,
+                    &src.view,
+                    &dst.view,
+                    src.width,
+                    src.height,
+                    step.offset,
+                );
                 self.queue.submit(Some(enc.finish()));
             }
             // Final upsample from half to full resolution.
             if let Some(full) = self.blur_pool.full.as_ref() {
-                let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                let mut enc = self
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
                 let l0 = &self.blur_pool.levels[0];
-                self.run_kawase_step(&mut enc, up_pipe, &l0.view, &full.view, l0.width, l0.height, step.offset);
+                self.run_kawase_step(
+                    &mut enc,
+                    up_pipe,
+                    &l0.view,
+                    &full.view,
+                    l0.width,
+                    l0.height,
+                    step.offset,
+                );
                 self.queue.submit(Some(enc.finish()));
             }
         }
@@ -503,26 +574,49 @@ impl WgpuRenderer {
                     mapped_at_creation: false,
                 });
             }
-            self.queue.write_buffer(&self.vertex_buf, 0, bytemuck::cast_slice(&self.scratch_verts));
+            self.queue.write_buffer(
+                &self.vertex_buf,
+                0,
+                bytemuck::cast_slice(&self.scratch_verts),
+            );
 
             // Only frosted shapes read the blur; a frost-0 shape next to a frosted one stays sharp.
             let shape_blur = use_blur && strength_for_frost(shape.material.frost) > 0;
-            let ubo = GlassUniforms::pack(shape, backdrop, target, shape_blur, blur_size, step.offset);
-            self.queue.write_buffer(&self.glass_uniform_buf, 0, bytemuck::bytes_of(&ubo));
+            let ubo =
+                GlassUniforms::pack(shape, backdrop, target, shape_blur, blur_size, step.offset);
+            self.queue
+                .write_buffer(&self.glass_uniform_buf, 0, bytemuck::bytes_of(&ubo));
 
             let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("lg_glass_bg"),
                 layout: &self.glass_bgl,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: self.glass_uniform_buf.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(backdrop_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(blur_view) },
-                    wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.glass_uniform_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(backdrop_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(blur_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
                 ],
             });
 
-            let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            let mut enc = self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             {
                 let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("lg_glass_pass"),
@@ -530,7 +624,10 @@ impl WgpuRenderer {
                         view: target_view,
                         depth_slice: None,
                         resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
                     })],
                     depth_stencil_attachment: None,
                     timestamp_writes: None,
@@ -565,7 +662,11 @@ impl WgpuRenderer {
             ));
         }
 
-        let extent = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
+        let extent = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
         let backdrop_tex = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("lg_cpu_backdrop"),
             size: extent,
@@ -573,7 +674,9 @@ impl WgpuRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         self.queue.write_texture(
@@ -594,13 +697,21 @@ impl WgpuRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
 
         // Seed target with backdrop so premultiplied glass composites over it identically to a compositor.
-        let mut init_enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        init_enc.copy_texture_to_texture(backdrop_tex.as_image_copy(), target_tex.as_image_copy(), extent);
+        let mut init_enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        init_enc.copy_texture_to_texture(
+            backdrop_tex.as_image_copy(),
+            target_tex.as_image_copy(),
+            extent,
+        );
         self.queue.submit(Some(init_enc.finish()));
 
         let backdrop_view = backdrop_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -631,7 +742,9 @@ impl WgpuRenderer {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         enc.copy_texture_to_buffer(
             target_tex.as_image_copy(),
             wgpu::TexelCopyBufferInfo {

@@ -533,21 +533,27 @@ mod tests {
         );
 
         // Opt-in deduplication merges them and picks KDE Connect regardless of input order.
-        for pair in [vec![bt, kdec.clone()], vec![kdec, RawObservation {
-            addresses: vec![DeviceAddress::BluetoothMac(mac)],
-            name: Some("Pixel 9".to_string()),
-            vendor: None,
-            model: None,
-            vendor_id: None,
-            product_id: None,
-            category: DeviceCategory::Phone,
-            transport: Transport::Ble,
-            power: PowerState::Available(BatteryReport::single(
-                20.0,
-                ChargingState::Unknown,
-                ReadSource::BleGattBas,
-            )),
-        }]] {
+        for pair in [
+            vec![bt, kdec.clone()],
+            vec![
+                kdec,
+                RawObservation {
+                    addresses: vec![DeviceAddress::BluetoothMac(mac)],
+                    name: Some("Pixel 9".to_string()),
+                    vendor: None,
+                    model: None,
+                    vendor_id: None,
+                    product_id: None,
+                    category: DeviceCategory::Phone,
+                    transport: Transport::Ble,
+                    power: PowerState::Available(BatteryReport::single(
+                        20.0,
+                        ChargingState::Unknown,
+                        ReadSource::BleGattBas,
+                    )),
+                },
+            ],
+        ] {
             let devices = deduplicate_by_accuracy(correlate(pair));
             assert_eq!(devices.len(), 1);
             assert_eq!(devices[0].addresses.len(), 2);

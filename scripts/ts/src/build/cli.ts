@@ -9,7 +9,8 @@
 //   build        build everything, or one component's plugins
 //   test         every test (the Rust crates, then all C++ tests), or one component's C++ tests
 //   test-san     the C++ tests under AddressSanitizer + UndefinedBehaviorSanitizer
-//   lint         clang-tidy over our C++ sources, plus clippy
+//   fmt          rustfmt over the Rust crates
+//   lint         rustfmt --check, clang-tidy over our C++ sources, plus clippy
 //   reconfigure  run CMake's configure step again (after installing libraries or changing options)
 //   clean        delete build/ and target/ (install records are kept)
 import { rmSync } from "node:fs";
@@ -50,6 +51,7 @@ async function componentVerb(verb: string, name: ComponentName): Promise<void> {
 }
 
 export async function lint(): Promise<void> {
+  await $`cargo fmt --all --check`.cwd(ROOT);
   need(["run-clang-tidy"], "part of clang-tools-extra / clang");
   await compile(preset());
   await crateVerb("liquidglass", "lint");
@@ -72,6 +74,9 @@ async function repoVerb(verb: string): Promise<void> {
     case "test-san":
       await compile(SAN_PRESET);
       await ctest(SAN_PRESET);
+      break;
+    case "fmt":
+      await $`cargo fmt --all`.cwd(ROOT);
       break;
     case "lint":
       await lint();
