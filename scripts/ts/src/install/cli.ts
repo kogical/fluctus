@@ -5,8 +5,11 @@
 // every component that can be built here (Fluctus Glass only when CMake found KWin).
 //
 // Usage: bun src/install/cli.ts install|uninstall|update [component ...] [restart=ask|yes|no]
+//          [channel=stable|main]
 //   component  dock, battery, updater, media or glass
 //   restart    update only: restart plasmashell afterwards (default ask)
+//   channel    update of everything only: `stable` follows the newest release, `main` the main
+//              branch. Saved for next time; the default is `stable`. See channel.ts.
 //
 // Installing asks for sudo when the prefix ($FLUCTUS_PREFIX, default /usr) is not writable.
 import { mkdirSync, unlinkSync } from 'node:fs';
@@ -16,11 +19,12 @@ import { $ } from 'bun';
 
 import { glassSkipped } from '../doctor/glass-skipped.ts';
 import { disableIfInstalled, reload } from '../glass/effect.ts';
-import { args, die, main, str } from '../lib/cli.ts';
+import { args, die, main, oneOf, str } from '../lib/cli.ts';
 import { compile, configure, glassConfigured } from '../lib/cmake.ts';
 import { APPLETS, type ComponentName, COMPONENTS, isApplet, isComponent, NAMES } from '../lib/components.ts';
 import { buildDir, prefix, preset, stateDir } from '../lib/paths.ts';
 import { type Restart, restartMode, restartPlasmashell } from '../lib/plasma.ts';
+import { CHANNELS, follow, saveChannel, savedChannel } from './channel.ts';
 import { finishDockUpdate, legacyManifest } from './dock-migrate.ts';
 import { removeManifest, writable } from './manifest.ts';
 
@@ -76,7 +80,7 @@ export async function update(names: ComponentName[], all: boolean, restart: Rest
 
 if (import.meta.main) {
   await main(import.meta.path, async () => {
-    const a = args({ restart: { type: 'string', default: 'ask' } });
+    const a = args({ restart: { type: 'string', default: 'ask' }, channel: { type: 'string' } });
     const [verb, ...rest] = a.positionals;
     const restart = restartMode(str(a, 'restart', 'ask'));
     for (const name of rest) if (!isComponent(name)) die(`unknown component '${name}' (${NAMES.join(', ')})`, 2);
@@ -85,7 +89,22 @@ if (import.meta.main) {
 
     if (verb === 'install') await install(names, all);
     else if (verb === 'uninstall') await uninstall(names);
-    else if (verb === 'update') await update(names, all, restart);
-    else die('usage: cli.ts install|uninstall|update [component ...] [restart=ask|yes|no]', 2);
+    else if (verb === 'update') {
+      // Following a channel moves the whole checkout, so only an update of everything does it.
+      if (all && !Bun.env.FLUCTUS_FOLLOWED) {
+        const asked = str(a, 'channel');
+        const channel = asked ? oneOf('channel', asked, CHANNELS) : await savedChannel();
+        await saveChannel(channel);
+        if (await follow(channel)) {
+          // Run the rest with the scripts of the version just checked out.
+          const again = Bun.spawn([process.execPath, import.meta.path, 'update', `restart=${restart}`], {
+            env: { ...process.env, FLUCTUS_FOLLOWED: '1' },
+            stdio: ['inherit', 'inherit', 'inherit'],
+          });
+          process.exit(await again.exited);
+        }
+      } else if (str(a, 'channel')) die('channel= applies only to `just update` of everything', 2);
+      await update(names, all, restart);
+    } else die('usage: cli.ts install|uninstall|update [component ...] [restart=ask|yes|no]', 2);
   });
 }

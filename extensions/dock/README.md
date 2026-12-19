@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/branding/logos/fluctus-mark-on-dark.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/branding/logos/fluctus-mark-on-dark.svg" />
   <img src="../../assets/branding/logos/fluctus-mark-on-light.svg" alt="Fluctus" width="112" />
 </picture>
 
