@@ -225,6 +225,26 @@ private Q_SLOTS:
         QCOMPARE(sources.best(), nullptr);
     }
 
+    void stoppedEmptyPlayersAreLeftOut() {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("no D-Bus session bus");
+        }
+        auto idle = fakePlayer(QStringLiteral("fluctusmediaidle"), QStringLiteral("org.example.Idle"), QStringLiteral("Stopped"));
+        idle->player->metadata = {};
+        auto paused = fakePlayer(QStringLiteral("fluctusmediap"), QStringLiteral("org.example.Paused"), QStringLiteral("Paused"));
+        QVERIFY(idle->registerOnBus());
+        QVERIFY(paused->registerOnBus());
+
+        backend::MediaSources sources;
+        QTRY_COMPARE(sources.count(), 1);
+        QCOMPARE(sources.playerAt(0)->identity(), QStringLiteral("fluctusmediap"));
+
+        // Loading a track makes it a source.
+        idle->player->metadata = {{QStringLiteral("xesam:title"), QStringLiteral("Song")}};
+        idle->announce(QStringLiteral("org.mpris.MediaPlayer2.Player"), {{QStringLiteral("Metadata"), idle->player->metadata}});
+        QTRY_COMPARE(sources.count(), 2);
+    }
+
     void browserIntegrationHidesTheBrowsersOwnPlayer() {
         if (!QDBusConnection::sessionBus().isConnected()) {
             QSKIP("no D-Bus session bus");
