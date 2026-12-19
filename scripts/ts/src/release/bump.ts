@@ -3,7 +3,7 @@
 //
 // Set the one Fluctus version everywhere it is written down. scintilla keeps its own version: it
 // is a standalone crate, released on its own.
-import path from 'node:path';
+import path from "node:path";
 
 /** A file holding the version, and how to set it there. */
 interface Spot {
@@ -15,31 +15,51 @@ interface Spot {
 const one =
   (pattern: RegExp, format: (v: string) => string = (v) => v) =>
   (text: string, version: string): string => {
-    const global = new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`);
+    const global = new RegExp(
+      pattern.source,
+      `${pattern.flags.replace("g", "")}g`,
+    );
     const count = [...text.matchAll(global)].length;
-    if (count !== 1) throw new Error(`expected one match of ${pattern} (found ${count})`);
-    return text.replace(pattern, (_all, before: string) => `${before}${format(version)}`);
+    if (count !== 1)
+      throw new Error(`expected one match of ${pattern} (found ${count})`);
+    return text.replace(
+      pattern,
+      (_all, before: string) => `${before}${format(version)}`,
+    );
   };
 
 /** `"Version": "…"` inside KPlugin, added after `"Name"` the first time. */
 function pluginVersion(text: string, version: string): string {
-  if (/"Version": "[^"]*"/.test(text)) return one(/("Version": ")[^"]*/)(text, version);
+  if (/"Version": "[^"]*"/.test(text))
+    return one(/("Version": ")[^"]*/)(text, version);
   // KPlugin's own Name, not an author's: the one at KPlugin's indentation.
-  return one(/(\n {8}"Name": "[^"]*")/, (v) => `,\n        "Version": "${v}"`)(text, version);
+  return one(/(\n {8}"Name": "[^"]*")/, (v) => `,\n        "Version": "${v}"`)(
+    text,
+    version,
+  );
 }
 
 export const SPOTS: readonly Spot[] = [
-  { file: 'CMakeLists.txt', set: one(/(project\(fluctus\s+VERSION )\d+\.\d+\.\d+/) },
-  { file: 'Cargo.toml', set: one(/(\[workspace\.package\]\nversion = ")[^"]+/) },
-  { file: 'Cargo.lock', set: one(/(name = "liquidglass"\nversion = ")[^"]+/) },
-  { file: 'flake.nix', set: one(/(pname = "fluctus";\n\s+version = ")[^"]+/) },
-  { file: 'packaging/arch/fluctus/PKGBUILD', set: one(/(^pkgver=).*/m) },
-  { file: 'packaging/arch/fluctus-git/PKGBUILD', set: one(/(^pkgver=).*/m, (v) => `${v}.r0.g0000000`) },
-  ...['dock', 'battery', 'updater', 'media'].map((name) => ({
+  {
+    file: "CMakeLists.txt",
+    set: one(/(project\(fluctus\s+VERSION )\d+\.\d+\.\d+/),
+  },
+  {
+    file: "Cargo.toml",
+    set: one(/(\[workspace\.package\]\nversion = ")[^"]+/),
+  },
+  { file: "Cargo.lock", set: one(/(name = "liquidglass"\nversion = ")[^"]+/) },
+  { file: "flake.nix", set: one(/(pname = "fluctus";\n\s+version = ")[^"]+/) },
+  { file: "packaging/arch/fluctus/PKGBUILD", set: one(/(^pkgver=).*/m) },
+  {
+    file: "packaging/arch/fluctus-git/PKGBUILD",
+    set: one(/(^pkgver=).*/m, (v) => `${v}.r0.g0000000`),
+  },
+  ...["dock", "battery", "updater", "media"].map((name) => ({
     file: `extensions/${name}/package/metadata.json`,
     set: pluginVersion,
   })),
-  { file: 'extensions/glass/src/metadata.json', set: pluginVersion },
+  { file: "extensions/glass/src/metadata.json", set: pluginVersion },
 ];
 
 /** Write `version` into every spot under `root`; returns the files that changed. */
@@ -52,7 +72,10 @@ export async function bump(root: string, version: string): Promise<string[]> {
     try {
       after = spot.set(before, version);
     } catch (error) {
-      throw new Error(`${spot.file}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      throw new Error(
+        `${spot.file}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
     }
     if (after !== before) {
       await Bun.write(file, after);

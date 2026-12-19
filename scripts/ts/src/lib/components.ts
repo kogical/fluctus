@@ -4,8 +4,8 @@
 // The installable components: their CMake install component, build targets, tests and Plasma
 // plugin id. Everything that builds, tests or installs one component reads it from here.
 
-export type Applet = 'dock' | 'battery' | 'updater' | 'media';
-export type ComponentName = Applet | 'glass';
+export type Applet = "dock" | "battery" | "updater" | "media";
+export type ComponentName = Applet | "glass";
 
 export interface Component {
   name: ComponentName;
@@ -20,58 +20,68 @@ export interface Component {
 
 export const COMPONENTS: Record<ComponentName, Component> = {
   dock: {
-    name: 'dock',
-    title: 'Fluctus Dock',
-    applet: 'com.kogical.fluctus.dock',
-    targets: ['com.kogical.fluctus.dock'],
+    name: "dock",
+    title: "Fluctus Dock",
+    applet: "com.kogical.fluctus.dock",
+    targets: ["com.kogical.fluctus.dock"],
     tests: [
-      'test_dock_physics',
-      'test_dock_layout_item',
-      'test_stacks',
-      'test_stack_apps_model',
-      'test_stack_drop_policy',
-      'test_stack_editor',
-      'test_app_picker_model',
-      'test_stack_store',
-      'test_stack_config_entry',
-      'test_stack_anchors',
+      "test_dock_physics",
+      "test_dock_layout_item",
+      "test_stacks",
+      "test_stack_apps_model",
+      "test_stack_drop_policy",
+      "test_stack_editor",
+      "test_app_picker_model",
+      "test_stack_store",
+      "test_stack_config_entry",
+      "test_stack_anchors",
     ],
   },
   battery: {
-    name: 'battery',
-    title: 'Fluctus Battery',
-    applet: 'com.kogical.fluctus.battery',
-    targets: ['com.kogical.fluctus.battery'],
-    tests: ['test_battery_core'],
+    name: "battery",
+    title: "Fluctus Battery",
+    applet: "com.kogical.fluctus.battery",
+    targets: ["com.kogical.fluctus.battery"],
+    tests: ["test_battery_core"],
   },
   updater: {
-    name: 'updater',
-    title: 'Fluctus Updater',
-    applet: 'com.kogical.fluctus.updater',
-    targets: ['com.kogical.fluctus.updater'],
-    tests: ['test_updater_core'],
+    name: "updater",
+    title: "Fluctus Updater",
+    applet: "com.kogical.fluctus.updater",
+    targets: ["com.kogical.fluctus.updater"],
+    tests: ["test_updater_core"],
   },
   media: {
-    name: 'media',
-    title: 'Fluctus Media',
-    applet: 'com.kogical.fluctus.media',
-    targets: ['com.kogical.fluctus.media'],
-    tests: ['test_media_core'],
+    name: "media",
+    title: "Fluctus Media",
+    applet: "com.kogical.fluctus.media",
+    targets: ["com.kogical.fluctus.media"],
+    tests: ["test_media_core"],
   },
   glass: {
-    name: 'glass',
-    title: 'Fluctus Glass',
-    targets: ['fluctusglass', 'kwin_fluctusglass_config', 'fluctus_glass_qmlplugin'],
-    tests: ['test_glass_logic'],
+    name: "glass",
+    title: "Fluctus Glass",
+    targets: [
+      "fluctusglass",
+      "kwin_fluctusglass_config",
+      "fluctus_glass_qmlplugin",
+    ],
+    tests: ["test_glass_logic"],
   },
 };
 
 /** The Plasma applets, in install order. */
-export const APPLETS: readonly Applet[] = ['dock', 'battery', 'updater', 'media'];
+export const APPLETS: readonly Applet[] = [
+  "dock",
+  "battery",
+  "updater",
+  "media",
+];
 
-export const NAMES: readonly ComponentName[] = [...APPLETS, 'glass'];
+export const NAMES: readonly ComponentName[] = [...APPLETS, "glass"];
 
-export const isApplet = (name: string): name is Applet => APPLETS.some((a) => a === name);
+export const isApplet = (name: string): name is Applet =>
+  APPLETS.some((a) => a === name);
 
 export function isComponent(name: string): name is ComponentName {
   return NAMES.some((n) => n === name);

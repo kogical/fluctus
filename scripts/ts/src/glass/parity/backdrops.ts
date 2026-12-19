@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The 1280×800 backdrops the nested KWin shows behind the glass in each parity case.
-import { blank, paste, resize, type Rgb } from './image.ts';
+import { blank, paste, resize, type Rgb } from "./image.ts";
 
 export const W = 1280;
 export const H = 800;
 
 /** The 1600×1200 registered Tahoe wallpaper at exactly 2/3 scale (1067×800), centred, edges extended. */
-export async function tahoeBackdrop(wallpaper: Rgb): Promise<{ image: Rgb; xOff: number; sw: number; sh: number }> {
+export async function tahoeBackdrop(
+  wallpaper: Rgb,
+): Promise<{ image: Rgb; xOff: number; sw: number; sh: number }> {
   const [sw, sh] = [1067, 800];
   const scaled = await resize(wallpaper, sw, sh);
   const xOff = Math.floor((W - sw) / 2); // 106
@@ -26,22 +28,24 @@ export async function tahoeBackdrop(wallpaper: Rgb): Promise<{ image: Rgb; xOff:
   return { image, xOff, sw, sh };
 }
 
-const BARS: readonly [x0: number, x1: number, rgb: [number, number, number]][] = [
-  [660, 740, [240, 235, 210]],
-  [740, 820, [30, 95, 225]],
-  [820, 900, [55, 200, 220]],
-  [900, 980, [220, 65, 130]],
-  [980, 1060, [20, 35, 95]],
-  [1060, 1140, [245, 185, 65]],
-  [1140, 1220, [40, 165, 120]],
-];
+const BARS: readonly [x0: number, x1: number, rgb: [number, number, number]][] =
+  [
+    [660, 740, [240, 235, 210]],
+    [740, 820, [30, 95, 225]],
+    [820, 900, [55, 200, 220]],
+    [900, 980, [220, 65, 130]],
+    [980, 1060, [20, 35, 95]],
+    [1060, 1140, [245, 185, 65]],
+    [1140, 1220, [40, 165, 120]],
+  ];
 
 const clip = (v: number): number => Math.trunc(Math.min(255, Math.max(0, v)));
 
 /** A crisp, high-contrast optical test chart: gradient, diagonal ribbons, a 40 px grid and colour bars. */
 export function opticalGrid(): Rgb {
   const img = blank(W, H);
-  const set = (x: number, y: number, rgb: readonly number[]) => img.data.set(rgb, (y * W + x) * 3);
+  const set = (x: number, y: number, rgb: readonly number[]) =>
+    img.data.set(rgb, (y * W + x) * 3);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       // Smooth diagonal blue/teal/gold/magenta gradient.
@@ -63,7 +67,8 @@ export function opticalGrid(): Rgb {
   // Vertical colour bars with 36 px stripes, for pill and circle refraction.
   for (const [x0, x1, rgb] of BARS) {
     for (let y = 100; y < 520; y++) {
-      for (let x = x0; x < x1; x++) set(x, y, y % 36 < 4 ? [250, 250, 255] : rgb);
+      for (let x = x0; x < x1; x++)
+        set(x, y, y % 36 < 4 ? [250, 250, 255] : rgb);
     }
   }
   return img;

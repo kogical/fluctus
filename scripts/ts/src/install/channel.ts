@@ -5,27 +5,28 @@
 // until the first release; `main` follows the main branch. The choice is saved in the state
 // directory. Only a checkout that `just update` itself put somewhere is moved: one on `main`, or
 // detached at a release tag, with no local changes. Anything else is rebuilt as it is.
-import { existsSync, mkdirSync } from 'node:fs';
-import path from 'node:path';
+import { existsSync, mkdirSync } from "node:fs";
+import path from "node:path";
 
-import { $ } from 'bun';
+import { $ } from "bun";
 
-import { ROOT } from '../lib/cli.ts';
-import { stateDir } from '../lib/paths.ts';
-import { warn } from '../lib/term.ts';
+import { ROOT } from "../lib/cli.ts";
+import { stateDir } from "../lib/paths.ts";
+import { warn } from "../lib/term.ts";
 
-export const CHANNELS = ['stable', 'main'] as const;
+export const CHANNELS = ["stable", "main"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
-const isChannel = (value: string): value is Channel => CHANNELS.some((c) => c === value);
+const isChannel = (value: string): value is Channel =>
+  CHANNELS.some((c) => c === value);
 
-const channelFile = (): string => path.join(stateDir(), 'channel');
+const channelFile = (): string => path.join(stateDir(), "channel");
 
 /** The saved channel (`stable` when none is saved). */
 export async function savedChannel(): Promise<Channel> {
   const file = Bun.file(channelFile());
-  const saved = (await file.exists()) ? (await file.text()).trim() : '';
-  return isChannel(saved) ? saved : 'stable';
+  const saved = (await file.exists()) ? (await file.text()).trim() : "";
+  return isChannel(saved) ? saved : "stable";
 }
 
 export async function saveChannel(channel: Channel): Promise<void> {
@@ -48,10 +49,22 @@ const git = (strings: TemplateStringsArray, ...values: (string | string[])[]) =>
     .quiet();
 
 /** Where the checkout is: the branch it is on, or the release tag HEAD is detached at. */
-async function position(): Promise<{ branch: string; tag: string; dirty: boolean }> {
-  const branch = (await git`git symbolic-ref --quiet --short HEAD`.text()).trim();
-  const tag = branch ? '' : (await git`git describe --tags --exact-match --match ${'v[0-9]*'} HEAD`.text()).trim();
-  const dirty = (await git`git status --porcelain --untracked-files=no`.text()).trim() !== '';
+async function position(): Promise<{
+  branch: string;
+  tag: string;
+  dirty: boolean;
+}> {
+  const branch = (
+    await git`git symbolic-ref --quiet --short HEAD`.text()
+  ).trim();
+  const tag = branch
+    ? ""
+    : (
+        await git`git describe --tags --exact-match --match ${"v[0-9]*"} HEAD`.text()
+      ).trim();
+  const dirty =
+    (await git`git status --porcelain --untracked-files=no`.text()).trim() !==
+    "";
   return { branch, tag, dirty };
 }
 
@@ -60,13 +73,19 @@ async function position(): Promise<{ branch: string; tag: string; dirty: boolean
  * run the update again with the new scripts.
  */
 export async function follow(channel: Channel): Promise<boolean> {
-  if (!existsSync(path.join(ROOT, '.git'))) return false;
+  if (!existsSync(path.join(ROOT, ".git"))) return false;
   const here = await position();
-  const movable = !here.dirty && (here.branch === 'main' || (here.branch === '' && here.tag !== ''));
+  const movable =
+    !here.dirty &&
+    (here.branch === "main" || (here.branch === "" && here.tag !== ""));
   if (!movable) {
-    const where = here.branch ? `branch ${here.branch}` : here.tag ? `tag ${here.tag}` : 'a detached HEAD';
+    const where = here.branch
+      ? `branch ${here.branch}`
+      : here.tag
+        ? `tag ${here.tag}`
+        : "a detached HEAD";
     warn(
-      `Not following the ${channel} channel: the checkout is on ${where}${here.dirty ? ' with local changes' : ''}. Rebuilding it as it is.`,
+      `Not following the ${channel} channel: the checkout is on ${where}${here.dirty ? " with local changes" : ""}. Rebuilding it as it is.`,
     );
     return false;
   }
@@ -75,22 +94,33 @@ export async function follow(channel: Channel): Promise<boolean> {
     warn("Couldn't reach origin; rebuilding the current checkout.");
     return false;
   }
-  const tags = (await git`git tag --list ${'v*'}`.text()).split('\n').filter(Boolean);
-  const release = channel === 'stable' ? newestRelease(tags) : undefined;
+  const tags = (await git`git tag --list ${"v*"}`.text())
+    .split("\n")
+    .filter(Boolean);
+  const release = channel === "stable" ? newestRelease(tags) : undefined;
   if (release) {
-    if ((await git`git -c advice.detachedHead=false checkout --detach ${release}`).exitCode !== 0) {
+    if (
+      (await git`git -c advice.detachedHead=false checkout --detach ${release}`)
+        .exitCode !== 0
+    ) {
       warn(`Couldn't check out ${release}; rebuilding the current checkout.`);
       return false;
     }
   } else {
-    if (here.branch !== 'main') await git`git checkout main`;
+    if (here.branch !== "main") await git`git checkout main`;
     if ((await git`git merge --ff-only origin/main`).exitCode !== 0) {
-      warn('main has local commits that origin/main lacks; rebuilding it as it is.');
+      warn(
+        "main has local commits that origin/main lacks; rebuilding it as it is.",
+      );
       return false;
     }
   }
   const after = (await git`git rev-parse HEAD`.text()).trim();
-  const target = release ?? 'main';
-  console.log(after === before ? `Already on the newest ${target}.` : `Moved to ${target} (${after.slice(0, 7)}).`);
+  const target = release ?? "main";
+  console.log(
+    after === before
+      ? `Already on the newest ${target}.`
+      : `Moved to ${target} (${after.slice(0, 7)}).`,
+  );
   return after !== before;
 }
