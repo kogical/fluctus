@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Kogical -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+                          http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name="kwinrc"/>
+    <group name="Effect-fluctusparticles">
+        <entry name="Enabled" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="Intensity" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="Wind" type="Double">
+            <default>18.0</default>
+        </entry>
+        <entry name="MaxSnowHeight" type="Double">
+            <default>18.0</default>
+        </entry>
+        <entry name="AccumulationRate" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="Opacity" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="SpawnTopFraction" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="MinFlakeSize" type="Double">
+            <default>1.4</default>
+        </entry>
+        <entry name="MaxFlakeSize" type="Double">
+            <default>6.4</default>
+        </entry>
+        <entry name="FallSpeed" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="Turbulence" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="CursorRadius" type="Double">
+            <default>14.0</default>
+        </entry>
+        <entry name="MeltSpeed" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="AccumulateWindows" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="AccumulatePanels" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="AccumulatePlasmoids" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="AccumulateScreenBottom" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="CursorInteraction" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="BackgroundLayer" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="ForegroundLayer" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="PauseOnFullscreen" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="IgnoredElements" type="StringList">
+            <default></default>
+        </entry>
+    </group>
+</kcfg>

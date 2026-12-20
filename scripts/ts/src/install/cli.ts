@@ -20,8 +20,17 @@ import { $ } from "bun";
 
 import { glassSkipped } from "../doctor/glass-skipped.ts";
 import { disableIfInstalled, reload } from "../glass/effect.ts";
+import {
+  disableIfInstalled as disableParticlesIfInstalled,
+  reload as reloadParticles,
+} from "../particles/effect.ts";
 import { args, die, main, oneOf, str, linuxOnly } from "../lib/cli.ts";
-import { compile, configure, glassConfigured } from "../lib/cmake.ts";
+import {
+  compile,
+  configure,
+  glassConfigured,
+  particlesConfigured,
+} from "../lib/cmake.ts";
 import {
   APPLETS,
   type ComponentName,
@@ -78,6 +87,11 @@ export async function install(
     if (!all) process.exit(1);
     names = names.filter((name) => name !== "glass");
   }
+  if (names.includes("particles") && !(await particlesConfigured(p))) {
+    await glassSkipped(p);
+    if (!all) process.exit(1);
+    names = names.filter((name) => name !== "particles");
+  }
   await compile(
     p,
     names.flatMap((name) => COMPONENTS[name].targets),
@@ -90,6 +104,7 @@ export async function install(
 export async function uninstall(names: ComponentName[]): Promise<void> {
   for (const name of names) {
     if (name === "glass") await disableIfInstalled();
+    if (name === "particles") await disableParticlesIfInstalled();
     await removeManifest(manifestOf(name));
     rmSync(versionOf(name), { force: true });
     if (name === "dock") await removeManifest(legacyManifest());
@@ -104,6 +119,7 @@ export async function update(
 ): Promise<void> {
   const installed = await install(names, all);
   if (installed.includes("glass")) await reload();
+  if (installed.includes("particles")) await reloadParticles();
   if (installed.includes("dock")) await finishDockUpdate(restart);
   else if (installed.some((name) => isApplet(name)))
     await restartPlasmashell(restart);
@@ -124,7 +140,7 @@ if (import.meta.main) {
     const names =
       rest.length > 0
         ? rest.filter(isComponent)
-        : [...APPLETS, "glass" as const];
+        : [...APPLETS, "glass" as const, "particles" as const];
     const all = rest.length === 0;
 
     if (verb === "install") await install(names, all);

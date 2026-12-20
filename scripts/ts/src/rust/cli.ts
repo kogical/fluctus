@@ -7,6 +7,7 @@
 //
 // Usage: bun src/rust/cli.ts <crate> <verb>
 //   liquidglass  test | test-gpu | check | lint | header | qt-core | doc
+//   particles    test | check | lint | header | doc
 //   scintilla    test | check | lint | doc
 import { $ } from "bun";
 
@@ -41,6 +42,29 @@ const CRATES: Record<string, Record<string, Step[]>> = {
     doc: [
       { cargo: ["doc", "--no-deps", "--features", "gl,ffi,wgpu", "--open"] },
     ],
+  },
+  particles: {
+    test: [{ cargo: ["test"] }],
+    check: [
+      { cargo: ["check", "--no-default-features", "--features", "gl,ffi"] },
+    ],
+    lint: [
+      {
+        cargo: [
+          "clippy",
+          "--no-default-features",
+          "--features",
+          "gl,ffi",
+          "--",
+          "-D",
+          "warnings",
+        ],
+      },
+    ],
+    header: [
+      { cargo: ["build", "--no-default-features", "--features", "ffi"] },
+    ],
+    doc: [{ cargo: ["doc", "--no-deps", "--features", "gl,ffi", "--open"] }],
   },
   scintilla: {
     test: [

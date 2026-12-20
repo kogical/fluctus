@@ -18,7 +18,13 @@ import path from "node:path";
 import { $ } from "bun";
 import { glassSkipped } from "../doctor/glass-skipped.ts";
 import { args, die, main, need, ROOT } from "../lib/cli.ts";
-import { compile, configure, ctest, glassConfigured } from "../lib/cmake.ts";
+import {
+  compile,
+  configure,
+  ctest,
+  glassConfigured,
+  particlesConfigured,
+} from "../lib/cmake.ts";
 import {
   COMPONENTS,
   type ComponentName,
@@ -29,7 +35,7 @@ import { buildDir, preset, SAN_PRESET } from "../lib/paths.ts";
 import { crateVerb } from "../rust/cli.ts";
 
 /** Our C++ sources, as the regular expression run-clang-tidy matches against absolute paths. */
-const TIDY_SOURCES = `^${ROOT}/(extensions/(dock|battery|updater|media)/src|libs/glassclient|libs/mpris|extensions/glass/(src|kcm))/.*\\.cpp$`;
+const TIDY_SOURCES = `^${ROOT}/(extensions/(dock|battery|updater|media)/src|libs/glassclient|libs/mpris|extensions/glass/(src|kcm)|extensions/particles/effect/(src|kcm))/.*\\.cpp$`;
 
 /** Stop with the reason when CMake skipped Fluctus Glass (missing KWin or Vulkan headers). */
 async function needGlass(p: string): Promise<void> {
@@ -39,10 +45,18 @@ async function needGlass(p: string): Promise<void> {
   process.exit(1);
 }
 
+async function needParticles(p: string): Promise<void> {
+  await configure(p);
+  if (await particlesConfigured(p)) return;
+  await glassSkipped(p);
+  process.exit(1);
+}
+
 async function componentVerb(verb: string, name: ComponentName): Promise<void> {
   const c = COMPONENTS[name];
   const p = verb === "test-san" ? SAN_PRESET : preset();
   if (name === "glass") await needGlass(p);
+  if (name === "particles") await needParticles(p);
   if (verb === "build") await compile(p, c.targets);
   else if (verb === "test" || verb === "test-san") {
     await compile(p, c.tests);
@@ -55,6 +69,7 @@ export async function lint(): Promise<void> {
   need(["run-clang-tidy"], "part of clang-tools-extra / clang");
   await compile(preset());
   await crateVerb("liquidglass", "lint");
+  await crateVerb("particles", "lint");
   await crateVerb("scintilla", "lint");
   // Qt adds this GCC-only flag to GCC builds; clang-tidy (always clang) rejects it.
   await $`run-clang-tidy -quiet -removed-arg=-mno-direct-extern-access -p ${buildDir()} ${TIDY_SOURCES}`;
@@ -67,6 +82,7 @@ async function repoVerb(verb: string): Promise<void> {
       break;
     case "test":
       await crateVerb("liquidglass", "test");
+      await crateVerb("particles", "test");
       await crateVerb("scintilla", "test");
       await compile(preset());
       await ctest(preset());

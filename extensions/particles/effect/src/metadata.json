@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Kogical"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Interactive desktop particles (Snow) that collide and accumulate on windows, panels and plasmoids",
+        "EnabledByDefault": false,
+        "License": "GPL-3.0-or-later",
+        "Name": "Fluctus Particles",
+        "Version": "0.3.1",
+        "Website": "https://github.com/kogical/fluctus/tree/main/extensions/particles"
+    },
+    "X-KDE-ConfigModule": "kwin_fluctusparticles_config"
+}

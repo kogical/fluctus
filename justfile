@@ -30,6 +30,8 @@ mod updater 'scripts/just/updater.just'
 mod media 'scripts/just/media.just'
 # Fluctus Glass, the KWin Liquid Glass effect
 mod glass 'scripts/just/glass.just'
+# Fluctus Particles, interactive desktop particles (Snow) for KWin and Plasma
+mod particles 'scripts/just/particles.just'
 # liquidglass, the Rust rendering engine behind Fluctus Glass
 mod liquidglass 'scripts/just/liquidglass.just'
 # scintilla, the standalone async device discovery and battery crate
