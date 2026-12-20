@@ -5,7 +5,7 @@
 // plugin id. Everything that builds, tests or installs one component reads it from here.
 
 export type Applet = "dock" | "battery" | "updater" | "media";
-export type ComponentName = Applet | "glass";
+export type ComponentName = Applet | "glass" | "particles";
 
 export interface Component {
   name: ComponentName;
@@ -68,6 +68,12 @@ export const COMPONENTS: Record<ComponentName, Component> = {
     ],
     tests: ["test_glass_logic"],
   },
+  particles: {
+    name: "particles",
+    title: "Fluctus Particles",
+    targets: ["fluctusparticles", "kwin_fluctusparticles_config"],
+    tests: ["test_particles_logic"],
+  },
 };
 
 /** The Plasma applets, in install order. */
@@ -78,7 +84,11 @@ export const APPLETS: readonly Applet[] = [
   "media",
 ];
 
-export const NAMES: readonly ComponentName[] = [...APPLETS, "glass"];
+export const NAMES: readonly ComponentName[] = [
+  ...APPLETS,
+  "glass",
+  "particles",
+];
 
 export const isApplet = (name: string): name is Applet =>
   APPLETS.some((a) => a === name);

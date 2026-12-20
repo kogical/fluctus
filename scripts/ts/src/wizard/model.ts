@@ -45,6 +45,7 @@ export const EXTENSION_NAMES: Record<ComponentName, string> = {
   updater: "Fluctus Updater",
   media: "Fluctus Media",
   glass: "Fluctus Glass",
+  particles: "Fluctus Particles",
 };
 
 export const EXTENSION_SHORT_NAMES: Record<ComponentName, string> = {
@@ -53,6 +54,7 @@ export const EXTENSION_SHORT_NAMES: Record<ComponentName, string> = {
   updater: "Updater",
   media: "Media",
   glass: "Glass",
+  particles: "Particles",
 };
 
 export const EXTENSION_DESCRIPTIONS: Record<ComponentName, string> = {
@@ -61,6 +63,7 @@ export const EXTENSION_DESCRIPTIONS: Record<ComponentName, string> = {
   updater: "Arch & Flatpak updates",
   media: "Now playing media widget",
   glass: "KWin Liquid Glass effect",
+  particles: "KWin desktop particles (Snow) effect",
 };
 
 export function isWizardAction(value: string): value is WizardAction {
@@ -151,7 +154,7 @@ export function detectExtensionStatus(paths: WizardPaths): ExtensionStatus[] {
         ? readInstalledVersion(paths.stateDir, id)
         : undefined,
       legacyInstalled,
-      buildable: id === "glass" ? glassBuildable : true,
+      buildable: id === "glass" || id === "particles" ? glassBuildable : true,
       manifestPath,
     };
   });
