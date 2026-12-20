@@ -185,5 +185,5 @@ plugin=org.kde.plasma.comic
     }
 };
 
-QTEST_MAIN(ParticlesLogicTests)
+QTEST_GUILESS_MAIN(ParticlesLogicTests)
 #include "test_particles_logic.moc"
