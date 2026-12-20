@@ -49,7 +49,22 @@ For developers there are also a [glass client library](libs/glassclient/README.m
 
 ## Install
 
-You need Plasma 6.8+, Qt 6.8+, CMake, Ninja, a C++23 compiler, Rust, [`just`](https://github.com/casey/just) and [Bun](https://bun.sh) 1.5+. On Arch Linux:
+Fluctus runs on KDE Plasma 6.8+ and Qt 6.8+. To try it out with the interactive wizard:
+
+```bash
+git clone https://github.com/kogical/fluctus.git
+cd fluctus
+./scripts/bash/setup.sh --install
+```
+
+`setup.sh --install` installs `git`, [`just`](https://github.com/casey/just) and [Bun](https://bun.sh) 1.5+ if they are missing, then opens `just wizard`. The wizard checks your build tools and libraries (installing missing packages on Arch Linux, or printing the `apt` or `dnf` command elsewhere), lets you pick the stable release or `main`, and builds and installs the extensions you check. Already have `just` and Bun 1.5+? Run `just wizard` directly.
+
+Right-click your panel, choose **Add Widgets…**, and add **Fluctus Dock**, **Fluctus Battery**, **Fluctus Media** or **Fluctus Updater**. If you installed **Fluctus Glass**, log out and back in so KWin loads it.
+
+<details>
+<summary>Manual install (dependencies and direct commands)</summary>
+
+You need CMake, Ninja, a C++23 compiler, Rust, `just` and Bun 1.5+. On Arch Linux:
 
 ```bash
 sudo pacman -S --needed base-devel cmake ninja just rust extra-cmake-modules \
@@ -57,26 +72,24 @@ sudo pacman -S --needed base-devel cmake ninja just rust extra-cmake-modules \
     kcoreaddons kconfig ki18n kitemmodels kwindowsystem kglobalaccel kservice kio kcmutils pulseaudio-qt vulkan-headers
 ```
 
-If your distribution's Bun is older than 1.5, install it from [bun.sh](https://bun.sh).
-
-Then:
+If your distribution's Bun is older than 1.5, install it from [bun.sh](https://bun.sh). Then from the repository root:
 
 ```bash
-git clone https://github.com/kogical/fluctus.git
-cd fluctus
 just install          # builds and installs everything (asks for sudo)
 just glass enable     # turns on Fluctus Glass
 ```
 
-Right-click your panel, choose **Add Widgets…**, and add **Fluctus Dock**, **Fluctus Battery**, **Fluctus Media** or **Fluctus Updater**.
+</details>
 
 Something missing? `just doctor` checks your tools and libraries, prints the `pacman`, `apt` or `dnf` command for whatever is missing, and notices a Fluctus Glass left behind by a KWin upgrade. Without KWin's development files, `just install` still installs the four widgets and tells you why it skipped the glass effect.
 
-`just install` also adds a udev rule so Fluctus Battery can read receivers from vendors that skip the standard battery interfaces ([details](extensions/battery/README.md#receivers-that-need-permission)).
+Installing Fluctus Battery also adds a udev rule so it can read receivers from vendors that skip the standard battery interfaces ([details](extensions/battery/README.md#receivers-that-need-permission)).
 
 Arch users can build a package instead: `makepkg -si` in `packaging/arch/fluctus` builds the latest release, in `packaging/arch/fluctus-git` the `main` branch. Nix users can run `nix build`.
 
 ## Keeping it up to date
+
+Run `just wizard` to add or remove extensions, update installed ones, or switch between `stable` and `main`. From the command line:
 
 ```bash
 just update                # move to the newest release, rebuild, reinstall, offer to restart plasmashell

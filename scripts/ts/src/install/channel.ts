@@ -1,23 +1,26 @@
+#!/usr/bin/env bun
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Update channels for `just update`. `stable` follows the newest release tag (vX.Y.Z), or `main`
-// until the first release; `main` follows the main branch. The choice is saved in the state
-// directory. Only a checkout that `just update` itself put somewhere is moved: one on `main`, or
-// detached at a release tag, with no local changes. Anything else is rebuilt as it is.
+// Update channels for `just update` and `just wizard`. `stable` follows the newest release tag
+// (vX.Y.Z), or `main` until the first release; `main` follows the main branch. The choice is saved
+// in the state directory. Only a checkout that `just update` itself put somewhere is moved: one on
+// `main`, or detached at a release tag, with no local changes. Anything else is rebuilt as it is.
+//
+// Usage: bun src/install/channel.ts follow <stable|main>
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 import { $ } from "bun";
 
-import { ROOT } from "../lib/cli.ts";
+import { args, die, main, oneOf, ROOT } from "../lib/cli.ts";
 import { stateDir } from "../lib/paths.ts";
 import { warn } from "../lib/term.ts";
 
 export const CHANNELS = ["stable", "main"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
-const isChannel = (value: string): value is Channel =>
+export const isChannel = (value: string): value is Channel =>
   CHANNELS.some((c) => c === value);
 
 const channelFile = (): string => path.join(stateDir(), "channel");
@@ -42,30 +45,62 @@ export function newestRelease(tags: readonly string[]): string | undefined {
     .at(0);
 }
 
-const git = (strings: TemplateStringsArray, ...values: (string | string[])[]) =>
-  $(strings, ...values)
-    .cwd(ROOT)
-    .nothrow()
-    .quiet();
+const gitIn =
+  (root: string) =>
+  (strings: TemplateStringsArray, ...values: (string | string[])[]) =>
+    $(strings, ...values)
+      .cwd(root)
+      .nothrow()
+      .quiet();
 
-/** Where the checkout is: the branch it is on, or the release tag HEAD is detached at. */
-async function position(): Promise<{
+const git = gitIn(ROOT);
+
+export interface CheckoutPosition {
+  hasGit: boolean;
   branch: string;
   tag: string;
   dirty: boolean;
-}> {
+  movable: boolean;
+  latestRelease: string | undefined;
+}
+
+/** Inspect where the checkout sits locally (no network) and whether `follow()` may move it. */
+export async function inspectCheckout(root = ROOT): Promise<CheckoutPosition> {
+  if (!existsSync(path.join(root, ".git"))) {
+    return {
+      hasGit: false,
+      branch: "",
+      tag: "",
+      dirty: false,
+      movable: false,
+      latestRelease: undefined,
+    };
+  }
+  const run = gitIn(root);
   const branch = (
-    await git`git symbolic-ref --quiet --short HEAD`.text()
+    await run`git symbolic-ref --quiet --short HEAD`.text()
   ).trim();
   const tag = branch
     ? ""
     : (
-        await git`git describe --tags --exact-match --match ${"v[0-9]*"} HEAD`.text()
+        await run`git describe --tags --exact-match --match ${"v[0-9]*"} HEAD`.text()
       ).trim();
   const dirty =
-    (await git`git status --porcelain --untracked-files=no`.text()).trim() !==
+    (await run`git status --porcelain --untracked-files=no`.text()).trim() !==
     "";
-  return { branch, tag, dirty };
+  const tags = (await run`git tag --list ${"v*"}`.text())
+    .split("\n")
+    .filter(Boolean);
+  const movable =
+    !dirty && (branch === "main" || (branch === "" && tag !== ""));
+  return {
+    hasGit: true,
+    branch,
+    tag,
+    dirty,
+    movable,
+    latestRelease: newestRelease(tags),
+  };
 }
 
 /**
@@ -73,12 +108,9 @@ async function position(): Promise<{
  * run the update again with the new scripts.
  */
 export async function follow(channel: Channel): Promise<boolean> {
-  if (!existsSync(path.join(ROOT, ".git"))) return false;
-  const here = await position();
-  const movable =
-    !here.dirty &&
-    (here.branch === "main" || (here.branch === "" && here.tag !== ""));
-  if (!movable) {
+  const here = await inspectCheckout(ROOT);
+  if (!here.hasGit) return false;
+  if (!here.movable) {
     const where = here.branch
       ? `branch ${here.branch}`
       : here.tag
@@ -90,9 +122,10 @@ export async function follow(channel: Channel): Promise<boolean> {
     return false;
   }
   const before = (await git`git rev-parse HEAD`.text()).trim();
-  if ((await git`git fetch --tags --force origin main`).exitCode !== 0) {
-    warn("Couldn't reach origin; rebuilding the current checkout.");
-    return false;
+  const fetched =
+    (await git`git fetch --tags --force origin main`).exitCode === 0;
+  if (!fetched) {
+    warn("Couldn't reach origin; using local tags and branches.");
   }
   const tags = (await git`git tag --list ${"v*"}`.text())
     .split("\n")
@@ -107,8 +140,16 @@ export async function follow(channel: Channel): Promise<boolean> {
       return false;
     }
   } else {
-    if (here.branch !== "main") await git`git checkout main`;
-    if ((await git`git merge --ff-only origin/main`).exitCode !== 0) {
+    if (here.branch !== "main") {
+      if ((await git`git checkout main`).exitCode !== 0) {
+        warn("Couldn't check out main; rebuilding the current checkout.");
+        return false;
+      }
+    }
+    if (
+      fetched &&
+      (await git`git merge --ff-only origin/main`).exitCode !== 0
+    ) {
       warn(
         "main has local commits that origin/main lacks; rebuilding it as it is.",
       );
@@ -123,4 +164,16 @@ export async function follow(channel: Channel): Promise<boolean> {
       : `Moved to ${target} (${after.slice(0, 7)}).`,
   );
   return after !== before;
+}
+
+if (import.meta.main) {
+  await main(import.meta.path, async () => {
+    const [verb, rawChannel] = args({}).positionals;
+    if (verb !== "follow" || !rawChannel) {
+      die("usage: channel.ts follow <stable|main>", 2);
+    }
+    const channel = oneOf("channel", rawChannel, CHANNELS);
+    await saveChannel(channel);
+    await follow(channel);
+  });
 }
