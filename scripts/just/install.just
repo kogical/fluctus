@@ -8,6 +8,13 @@
 doctor:
     @bun scripts/ts/src/doctor/cli.ts
 
+# Interactive install, update, uninstall, status, and doctor wizard
+[group('install')]
+[positional-arguments]
+wizard *args:
+    @bun -e "import { existsSync } from 'node:fs'; if (!existsSync('scripts/ts/node_modules/@kogical/kit')) { const r = Bun.spawnSync(['bun', 'install', '--frozen-lockfile', '--silent'], { cwd: 'scripts/ts', stdio: ['inherit', 'inherit', 'inherit'] }); if (r.exitCode !== 0) process.exit(r.exitCode ?? 1); }"
+    @bun scripts/ts/src/wizard/cli.ts "$@"
+
 # Install every component that can be built here (asks for sudo when needed)
 [group('install')]
 install:
