@@ -152,6 +152,74 @@ class Report {
   }
 }
 
+export const REQUIRED_TOOLS = ["cmake", "ninja", "c++", "cargo"] as const;
+
+export const REQUIRED_CMAKE_CONFIGS: readonly (readonly [
+  key: string,
+  label: string,
+])[] = [
+  ["ECM", "extra-cmake-modules"],
+  ["Qt6Core", "Qt 6 Core"],
+  ["Qt6Gui", "Qt 6 Gui"],
+  ["Qt6DBus", "Qt 6 DBus"],
+  ["Qt6Network", "Qt 6 Network"],
+  ["Qt6Qml", "Qt 6 Qml"],
+  ["Qt6Quick", "Qt 6 Quick"],
+  ["Qt6ShaderTools", "Qt 6 ShaderTools"],
+  ["Qt6Test", "Qt 6 Test"],
+  ["KF6WindowSystem", "KF6 WindowSystem"],
+  ["KF6CoreAddons", "KF6 CoreAddons"],
+  ["KF6Config", "KF6 Config"],
+  ["KF6GuiAddons", "KF6 GuiAddons"],
+  ["KF6I18n", "KF6 I18n"],
+  ["KF6ItemModels", "KF6 ItemModels"],
+  ["KF6GlobalAccel", "KF6 GlobalAccel"],
+  ["KF6Service", "KF6 Service"],
+  ["KF6KIO", "KF6 KIO"],
+  ["Plasma", "libplasma"],
+  ["KF6PulseAudioQt", "PulseAudioQt (per-app volume in Fluctus Media)"],
+  ["PlasmaActivitiesStats", "Plasma Activities Stats"],
+  ["LibTaskManager", "Plasma task manager library"],
+];
+
+export interface RequiredDepProbe {
+  hasBin?: ((bin: string) => boolean) | undefined;
+  cmakeConfigs?: ReadonlyMap<string, string> | undefined;
+}
+
+export interface RequiredDepCheck {
+  pm: PackageManager | undefined;
+  missing: readonly { key: string; label: string }[];
+}
+
+/**
+ * Fast required-only dependency check shared with `just wizard` (skips optional
+ * Glass header/library/ELF probes and shares `PACKAGES` as the single source of truth).
+ */
+export function checkRequiredBuildDeps(
+  probe: RequiredDepProbe = {},
+): RequiredDepCheck {
+  const hasBin = probe.hasBin ?? have;
+  const pm: PackageManager | undefined = hasBin("pacman")
+    ? "pacman"
+    : hasBin("apt-get")
+      ? "apt"
+      : hasBin("dnf")
+        ? "dnf"
+        : undefined;
+  const configs = probe.cmakeConfigs ?? cmakeConfigs();
+  const missing: { key: string; label: string }[] = [];
+
+  for (const tool of REQUIRED_TOOLS) {
+    if (!hasBin(tool)) missing.push({ key: tool, label: tool });
+  }
+  for (const [key, label] of REQUIRED_CMAKE_CONFIGS) {
+    if (!configs.has(key)) missing.push({ key, label });
+  }
+
+  return { pm, missing };
+}
+
 async function doctor(): Promise<number> {
   const pm = packageManager();
   const report = new Report(pm);
@@ -166,8 +234,7 @@ async function doctor(): Promise<number> {
     `Fluctus ${await checkoutVersion()}, following the ${await savedChannel()} channel (just update channel=stable|main)\n`,
   );
   console.log(bold("Build tools"));
-  for (const tool of ["cmake", "ninja", "c++", "cargo"])
-    report.check(have(tool), tool, tool);
+  for (const tool of REQUIRED_TOOLS) report.check(have(tool), tool, tool);
   const pinned = await pinnedBun();
   const bunOk = Bun.semver.satisfies(Bun.version, `>=${MIN_BUN}`);
   console.log(
@@ -186,40 +253,9 @@ async function doctor(): Promise<number> {
   console.log(
     `\n${bold("Libraries for Fluctus Dock, Battery, Updater and Media")}`,
   );
-  config("ECM", "extra-cmake-modules", "required");
-  for (const module of [
-    "Core",
-    "Gui",
-    "DBus",
-    "Network",
-    "Qml",
-    "Quick",
-    "ShaderTools",
-    "Test",
-  ]) {
-    config(`Qt6${module}`, `Qt 6 ${module}`, "required");
+  for (const [key, label] of REQUIRED_CMAKE_CONFIGS) {
+    config(key, label, "required");
   }
-  for (const fw of [
-    "WindowSystem",
-    "CoreAddons",
-    "Config",
-    "GuiAddons",
-    "I18n",
-    "ItemModels",
-    "GlobalAccel",
-    "Service",
-    "KIO",
-  ]) {
-    config(`KF6${fw}`, `KF6 ${fw}`, "required");
-  }
-  config("Plasma", "libplasma", "required");
-  config(
-    "KF6PulseAudioQt",
-    "PulseAudioQt (per-app volume in Fluctus Media)",
-    "required",
-  );
-  config("PlasmaActivitiesStats", "Plasma Activities Stats", "required");
-  config("LibTaskManager", "Plasma task manager library", "required");
 
   console.log(
     `\n${bold("Libraries for Fluctus Glass (optional; the rest builds without them)")}`,
