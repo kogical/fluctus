@@ -1,13 +1,13 @@
 # Setup and the everyday loop
 
-Verified: 2026-12-19 · Covers: `justfile`, `scripts/bash/setup.sh`, `scripts/ts/src/doctor`, `scripts/ts/src/install`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
+Verified: 2026-12-20 · Covers: `justfile`, `scripts/bash/setup.sh`, `scripts/ts/src/doctor`, `scripts/ts/src/install`, `scripts/ts/src/wizard`, `CMakePresets.json`, `flake.nix`, `packaging/arch`
 
 How to get a machine building Fluctus, and the commands used every day.
 
 ## Machine
 
 - You need Plasma 6.8+, Qt 6.8+, CMake 3.29+, Ninja, a C++23 compiler, Rust (edition 2024; with rustup, `rust-toolchain.toml` picks the version CI uses), `just` and Bun 1.5+ (every recipe runs a TypeScript script; see [scripts.md](scripts.md)). The root `README.md` has the Arch package list; CI's list is in `.github/workflows/ci.yml`.
-- On a fresh machine, `scripts/bash/setup.sh` checks the tools needed before anything else runs (`--install` installs them).
+- On a fresh machine, `scripts/bash/setup.sh` checks the bootstrap tools (`git`, `just`, Bun 1.5+); `--install` installs them and launches `just wizard` (which checks/installs remaining build deps on Arch).
 - `just doctor` (`scripts/ts/src/doctor/cli.ts`) checks tools and libraries, prints the `pacman`, `apt` or `dnf` line for anything missing, and spots a Fluctus Glass left stale by a KWin upgrade.
 - Without KWin development files, `just install` still installs the applets and says why the effect was skipped.
 - Nix: `nix build` (`flake.nix`). Arch packages: `makepkg -si` in `packaging/arch/fluctus` (latest release) or `packaging/arch/fluctus-git` (`main`).
@@ -18,6 +18,7 @@ Run from anywhere in the repository; `just` lists every recipe by topic, and `ju
 
 | Task | Command |
 | --- | --- |
+| Interactive install, update, uninstall and status wizard | `just wizard` (`--boring`, `--json`, `--dry-run`) |
 | Build everything | `just build` |
 | Format | `just fmt` |
 | Run every test (scripts, Rust, then C++) | `just test` |

@@ -2,16 +2,15 @@
 # SPDX-FileCopyrightText: 2026 Kogical
 # SPDX-License-Identifier: Apache-2.0
 #
-# Check that a fresh machine has the tools Fluctus needs before anything else can run: git, a
-# C++ compiler, CMake, Ninja, Rust, just and Bun. Everything after that, the Qt, KDE and KWin
-# libraries included, is checked by `just doctor`.
+# Check (or with --install, install) only the bootstrap tools needed to launch
+# the Fluctus wizard: git, just, and Bun. The wizard checks and installs the
+# remaining C++/Rust/KDE build dependencies.
 #
 # Usage: scripts/bash/setup.sh [--install]
-#   --install  install what's missing with pacman, apt or dnf (asks for sudo). Bun is pinned in
-#              scripts/ts/package.json, so it is left to its own installer; the script prints the
-#              command.
+#   --install  install missing bootstrap tools, then launch `just wizard`
+#              (or instruct you to restart your shell first if Bun's PATH needs it).
 #
-# Exits 1 when something is still missing.
+# Exits 1 when something is still missing (without --install).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -19,7 +18,7 @@ install=false
 case "${1:-}" in
     --install) install=true ;;
     "") ;;
-    -h | --help) sed -n '5,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '5,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "usage: scripts/bash/setup.sh [--install]" >&2; exit 2 ;;
 esac
 
@@ -31,14 +30,9 @@ elif command -v dnf >/dev/null; then pm=dnf
 else pm=""
 fi
 
-# tool, what it's for, then its package for pacman, apt and dnf.
 tools=(
     "git|fetching updates|git|git|git"
-    "c++|compiling the C++|base-devel|g++|gcc-c++"
-    "cmake|configuring the build|cmake|cmake|cmake"
-    "ninja|building|ninja|ninja-build|ninja-build"
-    "cargo|building the Rust crates|rust|cargo|cargo"
-    "just|running every recipe|just|just|just"
+    "just|running repository recipes|just|just|just"
 )
 
 missing=()
@@ -69,30 +63,66 @@ if command -v bun >/dev/null; then
         printf '  old      bun %s (the scripts need %s or newer)\n' "$version" "$pinned_bun"
     fi
 else
-    printf '  missing  bun (running every script)\n'
-fi
-if $install && [ ${#packages[@]} -gt 0 ]; then
-    case "$pm" in
-        pacman) sudo pacman -S --needed "${packages[@]}" ;;
-        apt) sudo apt-get install "${packages[@]}" ;;
-        dnf) sudo dnf install "${packages[@]}" ;;
-    esac
-    exec "$0"
+    printf '  missing  bun (running the wizard and repository scripts)\n'
 fi
 
 if [ ${#missing[@]} -eq 0 ] && $bun_ok; then
+    if $install; then
+        cd "$root"
+        exec just wizard
+    fi
     echo
-    echo "All set. Next: just doctor"
+    echo "All set. Next: just wizard"
     exit 0
 fi
 
-echo
+if ! $install; then
+    echo
+    if [ ${#packages[@]} -gt 0 ]; then
+        echo "Run scripts/bash/setup.sh --install, or install: ${packages[*]}"
+    elif [ ${#missing[@]} -gt 0 ]; then
+        echo "Install with your package manager: ${missing[*]}"
+    fi
+    if ! $bun_ok; then
+        echo "Install Bun $pinned_bun: curl -fsSL https://bun.sh/install | bash -s \"bun-v$pinned_bun\""
+    fi
+    exit 1
+fi
+
+install_with_pm() {
+    case "$pm" in
+        pacman) sudo pacman -S --needed "$@" ;;
+        apt) sudo apt-get update && sudo apt-get install -y "$@" ;;
+        dnf) sudo dnf install -y "$@" ;;
+        *) echo "error: no supported package manager found (pacman, apt, dnf)" >&2; exit 1 ;;
+    esac
+}
+
 if [ ${#packages[@]} -gt 0 ]; then
-    echo "Run scripts/bash/setup.sh --install, or install: ${packages[*]}"
-elif [ ${#missing[@]} -gt 0 ]; then
-    echo "Install with your package manager: ${missing[*]}"
+    install_with_pm "${packages[@]}"
 fi
+
+shell_restart_needed=false
 if ! $bun_ok; then
-    echo "Install Bun $pinned_bun: curl -fsSL https://bun.sh/install | bash -s \"bun-v$pinned_bun\""
+    if command -v bun >/dev/null; then
+        bun upgrade
+    else
+        if ! command -v unzip >/dev/null; then
+            install_with_pm unzip
+        fi
+        curl -fsSL https://bun.sh/install | bash
+        if [[ ":${PATH}:" != *":${HOME}/.bun/bin:"* ]]; then
+            shell_restart_needed=true
+        fi
+    fi
 fi
-exit 1
+
+if $shell_restart_needed || ! command -v bun >/dev/null || ! command -v just >/dev/null; then
+    echo
+    echo "Bootstrap tools installed. Restart your shell so PATH updates take effect, then run:"
+    echo "  just wizard"
+    exit 0
+fi
+
+cd "$root"
+exec just wizard

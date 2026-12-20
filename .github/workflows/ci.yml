@@ -94,6 +94,11 @@ jobs:
         with:
           bun-version-file: scripts/ts/package.json
 
+      - name: Upgrade Bun to latest 1.5+ release
+        run: |
+          bun upgrade
+          bun --version
+
       - name: Zero ccache stats
         run: ccache -z
 
