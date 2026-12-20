@@ -1,19 +1,37 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Extension install-state inspection, command planning, and CLI flag validation
-// for `just wizard`. Reuses `lib/components.ts` and `lib/paths.ts`.
+// Extension install-state inspection, version/channel awareness, desired-state
+// diffing, command planning, and CLI flag validation for `just wizard`.
+// Reuses `lib/components.ts`, `lib/paths.ts`, `install/channel.ts`, and
+// `release/version.ts`.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import {
+  type Channel,
+  CHANNELS,
+  inspectCheckout,
+  isChannel,
+  savedChannel,
+} from "../install/channel.ts";
 import { legacyManifest } from "../install/dock-migrate.ts";
-import { type ComponentName, isComponent, NAMES } from "../lib/components.ts";
+import {
+  type ComponentName,
+  isApplet,
+  isComponent,
+  NAMES,
+} from "../lib/components.ts";
 import { buildDir, stateDir } from "../lib/paths.ts";
+import { checkoutVersion } from "../release/version.ts";
 
 export type WizardAction =
-  "install" | "update" | "uninstall" | "status" | "doctor";
+  "manage" | "install" | "update" | "uninstall" | "status" | "doctor";
+
+export type MenuAction = "manage" | "update" | "channel" | "doctor";
 
 export const VALID_ACTIONS: readonly WizardAction[] = [
+  "manage",
   "install",
   "update",
   "uninstall",
@@ -21,11 +39,27 @@ export const VALID_ACTIONS: readonly WizardAction[] = [
   "doctor",
 ];
 
+export const EXTENSION_NAMES: Record<ComponentName, string> = {
+  dock: "Fluctus Dock",
+  battery: "Fluctus Battery",
+  updater: "Fluctus Updater",
+  media: "Fluctus Media",
+  glass: "Fluctus Glass",
+};
+
+export const EXTENSION_SHORT_NAMES: Record<ComponentName, string> = {
+  dock: "Dock",
+  battery: "Battery",
+  updater: "Updater",
+  media: "Media",
+  glass: "Glass",
+};
+
 export const EXTENSION_DESCRIPTIONS: Record<ComponentName, string> = {
-  dock: "Plasma task manager applet",
-  battery: "Adaptive Liquid Glass battery applet",
-  updater: "System update widget",
-  media: "Now playing MPRIS widget",
+  dock: "Panel task manager",
+  battery: "Battery & device widget",
+  updater: "Arch & Flatpak updates",
+  media: "Now playing media widget",
   glass: "KWin Liquid Glass effect",
 };
 
@@ -36,6 +70,7 @@ export function isWizardAction(value: string): value is WizardAction {
 export interface ExtensionStatus {
   id: ComponentName;
   installed: boolean;
+  installedVersion?: string | undefined;
   legacyInstalled: boolean;
   /** True when CMake has not been configured yet or reports KWin support for glass. */
   buildable: boolean;
@@ -48,11 +83,38 @@ export interface WizardPaths {
   legacyDockManifest: string;
 }
 
+export interface WizardVersionInfo {
+  checkoutVersion: string;
+  channel: Channel;
+  latestRelease: string | undefined;
+  branch: string;
+  tag: string;
+  dirty: boolean;
+  movable: boolean;
+}
+
 export function resolveWizardPaths(): WizardPaths {
   return {
     stateDir: stateDir(),
     buildDir: buildDir(),
     legacyDockManifest: legacyManifest(),
+  };
+}
+
+export async function detectVersionInfo(): Promise<WizardVersionInfo> {
+  const [version, channel, pos] = await Promise.all([
+    checkoutVersion(),
+    savedChannel(),
+    inspectCheckout(),
+  ]);
+  return {
+    checkoutVersion: version,
+    channel,
+    latestRelease: pos.latestRelease,
+    branch: pos.branch,
+    tag: pos.tag,
+    dirty: pos.dirty,
+    movable: pos.movable,
   };
 }
 
@@ -65,20 +127,85 @@ export function detectGlassConfigured(cmakeBuildDir: string): boolean {
   return /^FLUCTUS_GLASS_KWIN_VERSION:/m.test(readFileSync(cachePath, "utf8"));
 }
 
+function readInstalledVersion(
+  stateRoot: string,
+  id: ComponentName,
+): string | undefined {
+  const versionPath = path.join(stateRoot, `${id}.version`);
+  if (!existsSync(versionPath)) return undefined;
+  const text = readFileSync(versionPath, "utf8").trim();
+  return text.length > 0 ? text : undefined;
+}
+
 export function detectExtensionStatus(paths: WizardPaths): ExtensionStatus[] {
   const glassBuildable = detectGlassConfigured(paths.buildDir);
   return NAMES.map((id) => {
     const manifestPath = path.join(paths.stateDir, `${id}.manifest`);
     const legacyInstalled =
       id === "dock" && existsSync(paths.legacyDockManifest);
+    const installed = existsSync(manifestPath) || legacyInstalled;
     return {
       id,
-      installed: existsSync(manifestPath) || legacyInstalled,
+      installed,
+      installedVersion: installed
+        ? readInstalledVersion(paths.stateDir, id)
+        : undefined,
       legacyInstalled,
       buildable: id === "glass" ? glassBuildable : true,
       manifestPath,
     };
   });
+}
+
+/** Installed extensions whose recorded version differs from `currentVersion`. */
+export function outdatedExtensions(
+  statuses: readonly ExtensionStatus[],
+  currentVersion: string,
+): ExtensionStatus[] {
+  return statuses.filter(
+    (s) =>
+      s.installed &&
+      s.installedVersion !== undefined &&
+      s.installedVersion !== currentVersion,
+  );
+}
+
+export interface ManagePlan {
+  desired: ComponentName[];
+  toInstall: ComponentName[];
+  toUninstall: ComponentName[];
+  toUpdate: ComponentName[];
+  kept: ComponentName[];
+}
+
+/**
+ * Computes the diff between currently installed extensions and the user's
+ * desired checked set, preserving canonical `NAMES` order.
+ */
+export function planManageChanges(
+  statuses: readonly ExtensionStatus[],
+  desired: readonly ComponentName[],
+  toUpdate: readonly ComponentName[] = [],
+): ManagePlan {
+  const desiredSet = new Set<ComponentName>(desired);
+  const installedSet = new Set<ComponentName>(
+    statuses.filter((s) => s.installed).map((s) => s.id),
+  );
+  const updateSet = new Set<ComponentName>(toUpdate);
+
+  return {
+    desired: NAMES.filter((id) => desiredSet.has(id)),
+    toInstall: NAMES.filter(
+      (id) => desiredSet.has(id) && !installedSet.has(id),
+    ),
+    toUninstall: NAMES.filter(
+      (id) => installedSet.has(id) && !desiredSet.has(id),
+    ),
+    toUpdate: NAMES.filter(
+      (id) => installedSet.has(id) && desiredSet.has(id) && updateSet.has(id),
+    ),
+    kept: NAMES.filter((id) => installedSet.has(id) && desiredSet.has(id)),
+  };
 }
 
 export interface PlannedCommand {
@@ -89,35 +216,116 @@ export interface PlannedCommand {
 export interface PlanOptions {
   restartPlasmashell?: boolean | undefined;
   enableGlass?: boolean | undefined;
+  channel?: Channel | undefined;
+  followChannel?: boolean | undefined;
+  latestRelease?: string | undefined;
+}
+
+function channelFollowCommand(
+  options: PlanOptions,
+): PlannedCommand | undefined {
+  if (!options.followChannel || !options.channel) return undefined;
+  return {
+    args: [
+      "bun",
+      "scripts/ts/src/install/channel.ts",
+      "follow",
+      options.channel,
+    ],
+    label: `follow ${options.channel} channel`,
+  };
+}
+
+export function buildManageCommands(
+  plan: ManagePlan,
+  options: PlanOptions = {},
+): PlannedCommand[] {
+  const commands: PlannedCommand[] = [];
+  const installCli = "scripts/ts/src/install/cli.ts";
+
+  if (plan.toInstall.length > 0 || plan.toUpdate.length > 0) {
+    const followCmd = channelFollowCommand(options);
+    if (followCmd) commands.push(followCmd);
+  }
+
+  if (plan.toUninstall.length > 0) {
+    commands.push({
+      args: ["bun", installCli, "uninstall", ...plan.toUninstall],
+      label: `uninstall ${plan.toUninstall.join(", ")}`,
+    });
+  }
+
+  if (plan.toInstall.length > 0) {
+    commands.push({
+      args: ["bun", installCli, "install", ...plan.toInstall],
+      label: `install ${plan.toInstall.join(", ")}`,
+    });
+    if (options.enableGlass && plan.toInstall.includes("glass")) {
+      commands.push({
+        args: ["just", "glass", "enable"],
+        label: "just glass enable",
+      });
+    }
+  }
+
+  if (plan.toUpdate.length > 0) {
+    const restart = options.restartPlasmashell ? "yes" : "no";
+    commands.push({
+      args: [
+        "bun",
+        installCli,
+        "update",
+        ...plan.toUpdate,
+        `restart=${restart}`,
+      ],
+      label: `update ${plan.toUpdate.join(", ")} (restart=${restart})`,
+    });
+  }
+
+  return commands;
 }
 
 /**
- * Plans commands for install, update, uninstall, or doctor.
+ * Plans commands for manage, install, update, uninstall, or doctor.
  * Routes mutations through `scripts/ts/src/install/cli.ts` (the exact backend
  * used by `just install` / `just update` / `just uninstall`) so old mapped
  * plugins are always unlinked first, targets build in one CMake pass, and
- * `plasmashell` restarts at most once.
+ * `plasmashell` restarts at most once. When `followChannel` is set, runs
+ * `channel.ts follow <channel>` first so the build/install uses the newly
+ * checked-out version.
  */
 export function buildWizardCommands(
   action: WizardAction,
   extensions: readonly ComponentName[],
   options: PlanOptions = {},
+  statuses: readonly ExtensionStatus[] = [],
+  managePlanOverride?: ManagePlan,
 ): PlannedCommand[] {
   if (action === "doctor") {
     return [{ args: ["just", "doctor"], label: "just doctor" }];
   }
-  if (action === "status" || extensions.length === 0) {
+  if (action === "status") {
+    return [];
+  }
+  if (action === "manage") {
+    return buildManageCommands(
+      managePlanOverride ?? planManageChanges(statuses, extensions),
+      options,
+    );
+  }
+  if (extensions.length === 0) {
     return [];
   }
 
   const installCli = "scripts/ts/src/install/cli.ts";
   if (action === "install") {
-    const commands: PlannedCommand[] = [
-      {
-        args: ["bun", installCli, "install", ...extensions],
-        label: `install ${extensions.join(", ")}`,
-      },
-    ];
+    const commands: PlannedCommand[] = [];
+    const followCmd = channelFollowCommand(options);
+    if (followCmd) commands.push(followCmd);
+    commands.push({
+      args: ["bun", installCli, "install", ...extensions],
+      label: `install ${extensions.join(", ")}`,
+    });
     if (options.enableGlass && extensions.includes("glass")) {
       commands.push({
         args: ["just", "glass", "enable"],
@@ -136,18 +344,21 @@ export function buildWizardCommands(
     ];
   }
 
+  const commands: PlannedCommand[] = [];
+  const followCmd = channelFollowCommand(options);
+  if (followCmd) commands.push(followCmd);
   const restart = options.restartPlasmashell ? "yes" : "no";
-  return [
-    {
-      args: ["bun", installCli, "update", ...extensions, `restart=${restart}`],
-      label: `update ${extensions.join(", ")} (restart=${restart})`,
-    },
-  ];
+  commands.push({
+    args: ["bun", installCli, "update", ...extensions, `restart=${restart}`],
+    label: `update ${extensions.join(", ")} (restart=${restart})`,
+  });
+  return commands;
 }
 
 export interface RawWizardFlags {
   action?: string | undefined;
   extensions?: string | undefined;
+  channel?: string | undefined;
   yes: boolean;
   json: boolean;
   dryRun: boolean;
@@ -158,6 +369,7 @@ export interface RawWizardFlags {
 export interface ResolvedWizardFlags {
   action?: WizardAction;
   extensions?: ComponentName[];
+  channel?: Channel;
   confirmed?: boolean;
   restartPlasmashell?: boolean;
   enableGlass: boolean;
@@ -193,37 +405,66 @@ export function resolveWizardArgs(
     };
   }
 
+  if (input.channel !== undefined) {
+    if (!isChannel(input.channel)) {
+      return {
+        ok: false,
+        error: `invalid --channel "${input.channel}" (expected ${CHANNELS.join(", ")})`,
+      };
+    }
+    if (
+      value.action === "uninstall" ||
+      value.action === "status" ||
+      value.action === "doctor"
+    ) {
+      return {
+        ok: false,
+        error: `--channel does not apply to --action ${value.action}`,
+      };
+    }
+    value.channel = input.channel;
+  }
+
   const needsExtensions =
+    value.action === "manage" ||
     value.action === "install" ||
     value.action === "update" ||
     value.action === "uninstall";
 
   if (input.extensions !== undefined) {
-    const raw = input.extensions
-      .split(",")
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-    if (raw.length === 0) {
-      return {
-        ok: false,
-        error: "--extensions must name at least one extension",
-      };
-    }
-    const parsed: ComponentName[] = [];
-    for (const item of raw) {
-      if (!isComponent(item)) {
+    const trimmed = input.extensions.trim();
+    if (
+      value.action === "manage" &&
+      (trimmed.length === 0 || trimmed.toLowerCase() === "none")
+    ) {
+      value.extensions = [];
+    } else {
+      const raw = trimmed
+        .split(",")
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0);
+      if (raw.length === 0) {
         return {
           ok: false,
-          error: `unknown extension "${item}" (expected one of: ${NAMES.join(", ")})`,
+          error: "--extensions must name at least one extension",
         };
       }
-      if (!parsed.includes(item)) parsed.push(item);
+      const parsed: ComponentName[] = [];
+      for (const item of raw) {
+        if (!isComponent(item)) {
+          return {
+            ok: false,
+            error: `unknown extension "${item}" (expected one of: ${NAMES.join(", ")})`,
+          };
+        }
+        if (!parsed.includes(item)) parsed.push(item);
+      }
+      value.extensions = parsed;
     }
-    value.extensions = parsed;
   } else if (input.json && needsExtensions) {
     return {
       ok: false,
-      error: `missing required flag --extensions (${NAMES.join(",")}) in --json mode`,
+      error: `missing required flag --extensions (${NAMES.join(",")}${value.action === "manage" ? "|none" : ""}) in --json mode`,
     };
   }
 
@@ -242,16 +483,294 @@ export function resolveWizardArgs(
 
 export function formatStatusLines(
   statuses: readonly ExtensionStatus[],
+  currentVersion?: string,
 ): string[] {
   return NAMES.map((id) => {
     const status = statuses.find((s) => s.id === id);
-    const state = status?.installed
-      ? status.legacyInstalled
-        ? "installed (legacy id)"
-        : "installed"
-      : status?.buildable === false
-        ? "unavailable (missing KWin)"
-        : "not installed";
+    let state: string;
+    if (status?.installed) {
+      if (status.legacyInstalled) {
+        state = "installed (legacy id)";
+      } else if (status.installedVersion) {
+        const outdated =
+          currentVersion !== undefined &&
+          status.installedVersion !== currentVersion;
+        state = outdated
+          ? `installed (${status.installedVersion} -> ${currentVersion} available)`
+          : `installed (${status.installedVersion})`;
+      } else {
+        state = "installed";
+      }
+    } else if (status?.buildable === false) {
+      state = "unavailable (missing KWin)";
+    } else {
+      state = "not installed";
+    }
     return `  ${id.padEnd(8)} ${state}`;
   });
+}
+
+function checkoutSourceLabel(info: WizardVersionInfo): string {
+  if (info.movable) return `${info.channel} channel`;
+  if (info.branch) return info.branch;
+  if (info.tag) return info.tag;
+  return "local";
+}
+
+/** Compact header shown at the top of the interactive wizard. */
+export function formatVersionHeader(
+  info: WizardVersionInfo,
+  statuses: readonly ExtensionStatus[],
+): string {
+  const installed = statuses.filter((s) => s.installed);
+  const base = info.movable
+    ? `Fluctus ${info.checkoutVersion} · ${info.channel}`
+    : `Fluctus ${info.checkoutVersion} (${checkoutSourceLabel(info)})`;
+
+  if (installed.length === 0) {
+    return `${base} · 0/${statuses.length} installed`;
+  }
+
+  const outdated = outdatedExtensions(statuses, info.checkoutVersion);
+  if (outdated.length > 0) {
+    const oldVersions = [
+      ...new Set(
+        outdated
+          .map((s) => s.installedVersion)
+          .filter((v): v is string => v !== undefined),
+      ),
+    ];
+    return `${base} · ${installed.length}/${statuses.length} installed (from ${oldVersions.join(", ")})`;
+  }
+
+  if (installed.length === statuses.length) {
+    return `${base} · ${installed.length}/${statuses.length} installed`;
+  }
+
+  const shortList = installed
+    .map((s) => EXTENSION_SHORT_NAMES[s.id])
+    .join(", ");
+  return `${base} · ${installed.length}/${statuses.length}: ${shortList}`;
+}
+
+export function formatManageOptionHint(
+  status: ExtensionStatus,
+  firstTime: boolean,
+  currentVersion?: string,
+): string {
+  const desc = EXTENSION_DESCRIPTIONS[status.id];
+  if (!status.installed && !status.buildable) {
+    return `${desc} · missing KWin dev files`;
+  }
+  if (firstTime) {
+    return desc;
+  }
+  if (status.installed) {
+    if (status.legacyInstalled) return `${desc} · installed (legacy id)`;
+    if (status.installedVersion) {
+      if (currentVersion && status.installedVersion !== currentVersion) {
+        return `${desc} · ${status.installedVersion} -> ${currentVersion}`;
+      }
+      return `${desc} · installed (${status.installedVersion})`;
+    }
+    return `${desc} · installed`;
+  }
+  return `${desc} · not installed`;
+}
+
+export type PlanLineKind = "install" | "remove" | "update" | "detail";
+
+export interface PlanSummaryLine {
+  kind: PlanLineKind;
+  prefix: string;
+  text: string;
+}
+
+function joinShortNames(ids: readonly ComponentName[]): string {
+  return ids.map((id) => EXTENSION_SHORT_NAMES[id]).join(", ");
+}
+
+function formatVersionPlanLine(
+  options: PlanOptions,
+): PlanSummaryLine | undefined {
+  if (!options.followChannel || !options.channel) return undefined;
+  const text =
+    options.channel === "stable"
+      ? options.latestRelease
+        ? `stable channel (latest release ${options.latestRelease})`
+        : "stable channel (latest release)"
+      : "main channel (latest commits)";
+  return { kind: "update", prefix: "~ Version", text };
+}
+
+/** Human-readable preview of what the wizard is about to run. */
+export function formatActionPlanLines(
+  action: WizardAction,
+  extensions: readonly ComponentName[],
+  options: PlanOptions = {},
+  managePlan?: ManagePlan,
+): PlanSummaryLine[] {
+  const lines: PlanSummaryLine[] = [];
+  const versionLine = formatVersionPlanLine(options);
+
+  if (action === "manage" && managePlan) {
+    if (
+      (managePlan.toInstall.length > 0 || managePlan.toUpdate.length > 0) &&
+      versionLine
+    ) {
+      lines.push(versionLine);
+    }
+    if (managePlan.toInstall.length > 0) {
+      lines.push({
+        kind: "install",
+        prefix: "+ Install",
+        text: joinShortNames(managePlan.toInstall),
+      });
+      if (options.enableGlass && managePlan.toInstall.includes("glass")) {
+        lines.push({
+          kind: "detail",
+          prefix: "* Enable",
+          text: "Fluctus Glass in KWin",
+        });
+      }
+    }
+    if (managePlan.toUpdate.length > 0) {
+      lines.push({
+        kind: "update",
+        prefix: "~ Update",
+        text: joinShortNames(managePlan.toUpdate),
+      });
+      if (options.restartPlasmashell && managePlan.toUpdate.some(isApplet)) {
+        lines.push({
+          kind: "detail",
+          prefix: "* Restart",
+          text: "plasmashell once afterwards",
+        });
+      }
+    }
+    if (managePlan.toUninstall.length > 0) {
+      lines.push({
+        kind: "remove",
+        prefix: "- Remove",
+        text: joinShortNames(managePlan.toUninstall),
+      });
+    }
+    return lines;
+  }
+
+  if (action === "install" && extensions.length > 0) {
+    if (versionLine) lines.push(versionLine);
+    lines.push({
+      kind: "install",
+      prefix: "+ Install",
+      text: joinShortNames(extensions),
+    });
+    if (options.enableGlass && extensions.includes("glass")) {
+      lines.push({
+        kind: "detail",
+        prefix: "* Enable",
+        text: "Fluctus Glass in KWin",
+      });
+    }
+    return lines;
+  }
+
+  if (action === "uninstall" && extensions.length > 0) {
+    lines.push({
+      kind: "remove",
+      prefix: "- Remove",
+      text: joinShortNames(extensions),
+    });
+    return lines;
+  }
+
+  if (action === "update" && extensions.length > 0) {
+    if (versionLine) lines.push(versionLine);
+    lines.push({
+      kind: "update",
+      prefix: "~ Update",
+      text: joinShortNames(extensions),
+    });
+    if (options.restartPlasmashell && extensions.some(isApplet)) {
+      lines.push({
+        kind: "detail",
+        prefix: "* Restart",
+        text: "plasmashell once afterwards",
+      });
+    }
+  }
+
+  return lines;
+}
+
+export function confirmPromptCopy(
+  action: WizardAction,
+  managePlan?: ManagePlan,
+): { message: string; active: string } {
+  if (action === "manage" && managePlan) {
+    if (
+      managePlan.toInstall.length > 0 &&
+      managePlan.toUninstall.length === 0 &&
+      managePlan.toUpdate.length === 0
+    ) {
+      return { message: "Install these extensions?", active: "Install" };
+    }
+    if (
+      managePlan.toUninstall.length > 0 &&
+      managePlan.toInstall.length === 0 &&
+      managePlan.toUpdate.length === 0
+    ) {
+      return { message: "Remove these extensions?", active: "Remove" };
+    }
+    return { message: "Apply these changes?", active: "Apply" };
+  }
+  if (action === "install") {
+    return { message: "Install these extensions?", active: "Install" };
+  }
+  if (action === "uninstall") {
+    return { message: "Remove these extensions?", active: "Remove" };
+  }
+  if (action === "update") {
+    return { message: "Update these extensions?", active: "Update" };
+  }
+  return { message: "Proceed?", active: "Run" };
+}
+
+/** Helpful post-run tips tailored to what was just installed or updated. */
+export function formatNextSteps(
+  installedNow: readonly ComponentName[],
+  updatedNow: readonly ComponentName[],
+  enableGlass: boolean,
+  keptOutdated: readonly ComponentName[] = [],
+  currentVersion?: string,
+): string[] {
+  const notes: string[] = [];
+
+  if (installedNow.some(isApplet)) {
+    notes.push(
+      "Add widgets to your panel: right-click a panel -> Add Widgets... -> search for Fluctus.",
+    );
+  }
+
+  const touchedGlass =
+    installedNow.includes("glass") || updatedNow.includes("glass");
+  if (touchedGlass) {
+    notes.push(
+      "Fluctus Glass: log out and back in for KWin to load the new build (or test with `just glass nested`).",
+    );
+  }
+
+  if (installedNow.includes("glass") && !enableGlass) {
+    notes.push(
+      "Enable Fluctus Glass later with `just glass enable` (or in System Settings -> Desktop Effects).",
+    );
+  }
+
+  if (keptOutdated.length > 0 && currentVersion) {
+    notes.push(
+      `Older versions still installed (${joinShortNames(keptOutdated)}): run "Update installed" to bring everything to ${currentVersion}.`,
+    );
+  }
+
+  return notes;
 }

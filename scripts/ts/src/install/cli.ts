@@ -13,7 +13,7 @@
 //              branch. Saved for next time; the default is `stable`. See channel.ts.
 //
 // Installing asks for sudo when the prefix ($FLUCTUS_PREFIX, default /usr) is not writable.
-import { mkdirSync, unlinkSync } from "node:fs";
+import { mkdirSync, rmSync, unlinkSync } from "node:fs";
 import path from "node:path";
 
 import { $ } from "bun";
@@ -36,6 +36,7 @@ import {
   restartMode,
   restartPlasmashell,
 } from "../lib/plasma.ts";
+import { checkoutVersion } from "../release/version.ts";
 import { CHANNELS, follow, saveChannel, savedChannel } from "./channel.ts";
 import { finishDockUpdate, legacyManifest } from "./dock-migrate.ts";
 import { removeManifest, writable } from "./manifest.ts";
@@ -43,16 +44,23 @@ import { removeManifest, writable } from "./manifest.ts";
 const manifestOf = (name: ComponentName): string =>
   path.join(stateDir(), `${name}.manifest`);
 
+const versionOf = (name: ComponentName): string =>
+  path.join(stateDir(), `${name}.version`);
+
 /** Install one built component, replacing (unlinking) the files of its previous install. */
-async function installComponent(name: ComponentName): Promise<void> {
+async function installComponent(
+  name: ComponentName,
+  version: string,
+): Promise<void> {
   await removeManifest(manifestOf(name));
   const sudo = writable(prefix()) ? [] : ["sudo"];
   await $`${sudo} cmake --install ${buildDir()} --prefix ${prefix()} --component ${name}`;
   mkdirSync(stateDir(), { recursive: true });
   const record = path.join(buildDir(), `install_manifest_${name}.txt`);
   await Bun.write(manifestOf(name), Bun.file(record));
+  await Bun.write(versionOf(name), `${version}\n`);
   unlinkSync(record);
-  console.log(`Installed ${name} into ${prefix()}.`);
+  console.log(`Installed ${name} (${version}) into ${prefix()}.`);
 }
 
 /**
@@ -74,7 +82,8 @@ export async function install(
     p,
     names.flatMap((name) => COMPONENTS[name].targets),
   );
-  for (const name of names) await installComponent(name);
+  const version = await checkoutVersion();
+  for (const name of names) await installComponent(name, version);
   return names;
 }
 
@@ -82,6 +91,7 @@ export async function uninstall(names: ComponentName[]): Promise<void> {
   for (const name of names) {
     if (name === "glass") await disableIfInstalled();
     await removeManifest(manifestOf(name));
+    rmSync(versionOf(name), { force: true });
     if (name === "dock") await removeManifest(legacyManifest());
   }
 }

@@ -18,7 +18,7 @@ Run from anywhere in the repository; `just` lists every recipe by topic, and `ju
 
 | Task | Command |
 | --- | --- |
-| Interactive install, update, uninstall and status wizard | `just wizard` (`--boring`, `--json`, `--dry-run`) |
+| Interactive extension manager and setup wizard | `just wizard` (`--boring`, `--json`, `--dry-run`) |
 | Build everything | `just build` |
 | Format | `just fmt` |
 | Run every test (scripts, Rust, then C++) | `just test` |
@@ -41,7 +41,7 @@ Run `just fmt && just test`, and `just test-san` after touching `extensions/dock
 
 ## Installing over a running session
 
-- Install only through the justfiles. `scripts/ts/src/install/` records each component's files in `$XDG_STATE_HOME/fluctus/<component>.manifest` and unlink the previous files before installing, because plasmashell and KWin keep plugins memory-mapped.
+- Install only through the justfiles. `scripts/ts/src/install/` records each component's files and installed version in `$XDG_STATE_HOME/com.kogical.fluctus/<component>.{manifest,version}` and unlinks the previous files before installing, because plasmashell and KWin keep plugins memory-mapped.
 - Uninstall prunes only directories named `com.kogical.*` or `Kogical`.
 - After `just glass update` the running KWin still executes the effect it loaded at login (`just glass reload` restarts the effect, not its code). Test new effect or `crates/liquidglass` code after logging out and in, or in `just glass nested`, and never report a live result for a new effect build without that.
 - After a KWin upgrade, rebuild the effect: it is built against KWin's private headers and an old build won't load.
