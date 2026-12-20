@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Install records. Each installed component's files are listed in
-// $XDG_STATE_HOME/fluctus/<component>.manifest. Reinstalling deletes those files first:
+// $XDG_STATE_HOME/com.kogical.fluctus/<component>.manifest. Reinstalling deletes those files first:
 // plasmashell and KWin keep their plugins memory-mapped, and unlinking (rather than overwriting)
 // them keeps the running session from crashing.
 import {

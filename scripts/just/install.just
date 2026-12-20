@@ -8,7 +8,7 @@
 doctor:
     @bun scripts/ts/src/doctor/cli.ts
 
-# Interactive install, update, uninstall, status, and doctor wizard
+# Interactive extension manager and setup wizard
 [group('install')]
 [positional-arguments]
 wizard *args:
