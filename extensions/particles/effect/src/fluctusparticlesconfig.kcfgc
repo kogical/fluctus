@@ -1,0 +1,4 @@
+File=fluctusparticles.kcfg
+ClassName=FluctusParticlesConfig
+Singleton=true
+Mutators=true

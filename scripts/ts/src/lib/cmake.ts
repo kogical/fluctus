@@ -61,3 +61,8 @@ export function parseCache(text: string): Record<string, string> {
 export async function glassConfigured(p: string): Promise<boolean> {
   return (await cacheValue(p, "FLUCTUS_GLASS_KWIN_VERSION")) !== undefined;
 }
+
+/** True when CMake found KWin for the Fluctus Particles effect. */
+export async function particlesConfigured(p: string): Promise<boolean> {
+  return (await cacheValue(p, "FLUCTUS_PARTICLES_KWIN_VERSION")) !== undefined;
+}

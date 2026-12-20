@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Kogical
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "particles"
+description = "Framework-agnostic, zero-copy GPU particle & surface-accumulation engine (OpenGL + Vulkan-ready SPIR-V)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[lib]
+name = "particles"
+crate-type = ["rlib", "staticlib"]
+
+[features]
+default = ["core"]
+# Zero-GPU-dep simulation, occlusion clipping, 1D accumulation heightfields, vertex packing & WGSL/SPIR-V shaders.
+core = []
+# Zero-copy OpenGL / OpenGL ES 3.0 backend borrowing the host GL context and bound FBO.
+gl = ["core", "dep:glow"]
+# Allocation-free C ABI + cbindgen-generated include/particles.h.
+ffi = ["core"]
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+glow = { version = "0.18", optional = true }
+
+[build-dependencies]
+cbindgen = "0.29"
+naga = { version = "30.0", features = ["wgsl-in", "wgsl-out", "glsl-out", "spv-out"] }

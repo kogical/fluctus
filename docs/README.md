@@ -22,6 +22,7 @@ Start here. Each file is short and covers one topic; the code is the full refere
 | Change magnification, springs or bounce | [dock/physics.md](dock/physics.md) |
 | Deal with panel blur, headroom, shortcuts or minimize geometry | [dock/plasma-panel.md](dock/plasma-panel.md) |
 | Change the KWin effect, global mode or the glass D-Bus protocol | [glass/effect.md](glass/effect.md) |
+| Work on Fluctus Particles (Snow engine, KWin stub, Desktop Effects KCM) | [particles/architecture.md](particles/architecture.md) |
 | Change how glass looks | [glass/optics.md](glass/optics.md) |
 | Compare against Apple's Liquid Glass | [glass/apple-reference.md](glass/apple-reference.md) |
 | Measure or quote what glass costs | [glass/performance.md](glass/performance.md) |
@@ -43,6 +44,7 @@ Start here. Each file is short and covers one topic; the code is the full refere
 - ui/: [settings-pages.md](ui/settings-pages.md), [glass-fallback.md](ui/glass-fallback.md)
 - dock/: [architecture.md](dock/architecture.md), [physics.md](dock/physics.md), [plasma-panel.md](dock/plasma-panel.md)
 - glass/: [effect.md](glass/effect.md), [optics.md](glass/optics.md), [apple-reference.md](glass/apple-reference.md), [performance.md](glass/performance.md)
+- particles/: [architecture.md](particles/architecture.md)
 - liquidglass/: [engine.md](liquidglass/engine.md)
 - mpris/: [client.md](mpris/client.md)
 - battery/: [architecture.md](battery/architecture.md)

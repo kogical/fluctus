@@ -96,7 +96,7 @@ jobs:
 
       - name: Upgrade Bun to latest 1.5+ release
         run: |
-          bun upgrade
+          bun upgrade || true
           bun --version
 
       - name: Zero ccache stats
@@ -135,4 +135,6 @@ jobs:
             build/release/bin/plasma/applets/com.kogical.fluctus.media.so
             build/release/bin/fluctusglass.so
             build/release/bin/kwin_fluctusglass_config.so
+            build/release/bin/fluctusparticles.so
+            build/release/bin/kwin_fluctusparticles_config.so
           retention-days: 14
