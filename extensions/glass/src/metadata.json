@@ -10,7 +10,7 @@
         "EnabledByDefault": false,
         "License": "GPL-3.0-or-later",
         "Name": "Fluctus Glass",
-        "Version": "0.3.0",
+        "Version": "0.3.1",
         "Website": "https://github.com/kogical/fluctus/tree/main/extensions/glass"
     },
     "X-KDE-ConfigModule": "kwin_fluctusglass_config"

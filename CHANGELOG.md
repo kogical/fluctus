@@ -2,6 +2,19 @@
 
 Every release of Fluctus, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.3.1 - 2026-12-20
+
+### Added
+
+- `just wizard`: interactive extension manager for installing, removing, and updating Fluctus extensions in one checklist, checking build dependencies, switching between `stable` and `main`, and keeping installed extensions aligned on one version.
+- `scripts/bash/setup.sh --install`: bootstraps `git`, `just`, and Bun 1.5+ on a fresh machine, then launches `just wizard`.
+- `compat/plasma.json`: tracks which KDE Plasma releases Fluctus has been tested on.
+
+### Changed
+
+- Install state (manifests, recorded versions, and update channel) moved from `$XDG_STATE_HOME/fluctus` to `$XDG_STATE_HOME/com.kogical.fluctus`, migrating existing files automatically.
+- Building from source needs Rust 1.90 or newer.
+
 ## 0.3.0 - 2026-12-19
 
 The first tagged release. Everything below is in it.
