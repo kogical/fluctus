@@ -410,7 +410,13 @@ ParticlesEffectConfig::ParticlesEffectConfig(QObject *parent, const KPluginMetaD
     surfGrid->addWidget(m_accumPanels, 0, 1);
     surfGrid->addWidget(m_accumPlasmoids, 1, 0);
     surfGrid->addWidget(m_accumBottom, 1, 1);
-    for (QCheckBox *cb : {m_accumWindows, m_accumPanels, m_accumPlasmoids, m_accumBottom}) {
+    m_bottomInFront = new QCheckBox(i18n("Draw screen-bottom snow on top of windows"), surfGroup);
+    connect(m_accumBottom, &QCheckBox::toggled, m_bottomInFront, &QWidget::setEnabled);
+    surfGrid->addWidget(m_bottomInFront, 2, 0, 1, 2);
+    m_slideOffWidgets = new QCheckBox(i18n("Let snow slide off the sides of desktop widgets"), surfGroup);
+    connect(m_accumPlasmoids, &QCheckBox::toggled, m_slideOffWidgets, &QWidget::setEnabled);
+    surfGrid->addWidget(m_slideOffWidgets, 3, 0, 1, 2);
+    for (QCheckBox *cb : {m_accumWindows, m_accumPanels, m_accumPlasmoids, m_accumBottom, m_bottomInFront, m_slideOffWidgets}) {
         connect(cb, &QCheckBox::toggled, this, [this]() { markChanged(); });
     }
     surfOuter->addLayout(surfGrid);
@@ -713,8 +719,10 @@ bool ParticlesEffectConfig::matchesDefaults() const {
         && m_accumPanels->isChecked()
         && m_accumPlasmoids->isChecked()
         && m_accumBottom->isChecked()
+        && !m_bottomInFront->isChecked()
+        && m_slideOffWidgets->isChecked()
         && m_cursorInteraction->isChecked()
-        && m_cursorRadius.slider->value() == 14
+        && m_cursorRadius.slider->value() == 18
         && m_ignoredList->count() == 0;
 }
 
@@ -749,6 +757,10 @@ void ParticlesEffectConfig::load() {
     m_accumPanels->setChecked(FluctusParticlesConfig::accumulatePanels());
     m_accumPlasmoids->setChecked(FluctusParticlesConfig::accumulatePlasmoids());
     m_accumBottom->setChecked(FluctusParticlesConfig::accumulateScreenBottom());
+    m_bottomInFront->setChecked(FluctusParticlesConfig::screenBottomInFront());
+    m_bottomInFront->setEnabled(m_accumBottom->isChecked());
+    m_slideOffWidgets->setChecked(FluctusParticlesConfig::slideOffWidgets());
+    m_slideOffWidgets->setEnabled(m_accumPlasmoids->isChecked());
     m_cursorInteraction->setChecked(FluctusParticlesConfig::cursorInteraction());
     setSliderValue(m_cursorRadius, roundedInt(FluctusParticlesConfig::cursorRadius()));
     populateIgnoredList(FluctusParticlesConfig::ignoredElements());
@@ -782,8 +794,10 @@ void ParticlesEffectConfig::defaults() {
     m_accumPanels->setChecked(true);
     m_accumPlasmoids->setChecked(true);
     m_accumBottom->setChecked(true);
+    m_bottomInFront->setChecked(false);
+    m_slideOffWidgets->setChecked(true);
     m_cursorInteraction->setChecked(true);
-    setSliderValue(m_cursorRadius, 14);
+    setSliderValue(m_cursorRadius, 18);
     m_ignoredList->clear();
     m_updating = false;
 
@@ -819,6 +833,8 @@ void ParticlesEffectConfig::save() {
     FluctusParticlesConfig::setAccumulatePanels(m_accumPanels->isChecked());
     FluctusParticlesConfig::setAccumulatePlasmoids(m_accumPlasmoids->isChecked());
     FluctusParticlesConfig::setAccumulateScreenBottom(m_accumBottom->isChecked());
+    FluctusParticlesConfig::setScreenBottomInFront(m_bottomInFront->isChecked());
+    FluctusParticlesConfig::setSlideOffWidgets(m_slideOffWidgets->isChecked());
     FluctusParticlesConfig::setCursorInteraction(m_cursorInteraction->isChecked());
     FluctusParticlesConfig::setCursorRadius(static_cast<double>(m_cursorRadius.slider->value()));
     FluctusParticlesConfig::setIgnoredElements(collectIgnoredEntries());

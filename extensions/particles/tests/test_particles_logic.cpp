@@ -31,6 +31,14 @@ private Q_SLOTS:
             {QString(protocol::key::kMeltSpeed), 5.0},
             {QString(protocol::key::kAccumulatePlasmoids), false},
         });
+        QCOMPARE(svc.config().slide_off_widgets, uint8_t{1});
+        svc.SetConfig(QVariantMap{{QString(protocol::key::kSlideOffWidgets), false}});
+        QCOMPARE(svc.GetState().value(QString(protocol::key::kSlideOffWidgets)).toBool(), false);
+        // Snow never covers windows unless asked to.
+        QCOMPARE(svc.config().screen_bottom_in_front, uint8_t{0});
+        svc.SetConfig(QVariantMap{{QString(protocol::key::kScreenBottomInFront), true}});
+        QCOMPARE(svc.config().screen_bottom_in_front, uint8_t{1});
+        QCOMPARE(svc.GetState().value(QString(protocol::key::kScreenBottomInFront)).toBool(), true);
         QCOMPARE(svc.config().intensity, 2.5F);
         QCOMPARE(svc.config().wind, -180.0F);
         QCOMPARE(svc.config().max_snow_height, 4.0F);
@@ -103,7 +111,7 @@ private Q_SLOTS:
             .ignored = 0,
             .occludes = 1,
             .accumulates = 1,
-            ._pad = 0,
+            .glass = 0,
         }};
 
         FpFrameInput input{
@@ -121,6 +129,8 @@ private Q_SLOTS:
             ._pad = 0,
             .colliders = colliders.data(),
             .collider_count = static_cast<uint32_t>(colliders.size()),
+            .frozen = nullptr,
+            .frozen_count = 0,
         };
 
         for (int i = 0; i < 180; ++i) {

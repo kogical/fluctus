@@ -11,7 +11,7 @@
 //
 //   GetState() -> a{sv}
 //   SetConfig(a{sv} params)
-//   SetPlasmoidColliders(av colliders)            each item: { key, label, x, y, width, height, radius, hasBackground }
+//   SetPlasmoidColliders(av colliders)            each item: { key, label, x, y, width, height, radius, hasBackground, glass }
 //   StartIgnorePicker()
 //   CancelIgnorePicker()
 //   AddIgnored(s key, s label)
@@ -61,6 +61,8 @@ inline constexpr QLatin1StringView kAccumulateWindows{"accumulateWindows"};
 inline constexpr QLatin1StringView kAccumulatePanels{"accumulatePanels"};
 inline constexpr QLatin1StringView kAccumulatePlasmoids{"accumulatePlasmoids"};
 inline constexpr QLatin1StringView kAccumulateScreenBottom{"accumulateScreenBottom"};
+inline constexpr QLatin1StringView kScreenBottomInFront{"screenBottomInFront"};
+inline constexpr QLatin1StringView kSlideOffWidgets{"slideOffWidgets"};
 inline constexpr QLatin1StringView kCursorInteraction{"cursorInteraction"};
 inline constexpr QLatin1StringView kBackgroundLayer{"backgroundLayer"};
 inline constexpr QLatin1StringView kForegroundLayer{"foregroundLayer"};
@@ -79,6 +81,7 @@ inline constexpr QLatin1StringView kWidth{"width"};
 inline constexpr QLatin1StringView kHeight{"height"};
 inline constexpr QLatin1StringView kRadius{"radius"};
 inline constexpr QLatin1StringView kHasBackground{"hasBackground"};
+inline constexpr QLatin1StringView kGlass{"glass"};
 } // namespace collider
 
 /// Deterministic 64-bit FNV-1a hash mapping string collider keys (window UUIDs, plasmoid IDs,
