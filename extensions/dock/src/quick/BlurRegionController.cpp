@@ -12,11 +12,24 @@
 
 namespace fluctus::quick {
 
+namespace {
+
+/// Longer than PanelView's floating animation at normal speed (Kirigami's long duration).
+constexpr int kConfirmDelayMs = 400;
+
+} // namespace
+
 BlurRegionController::BlurRegionController(QObject *parent)
     : QObject(parent) {
     m_applyTimer.setSingleShot(true);
     m_applyTimer.setInterval(0);
     connect(&m_applyTimer, &QTimer::timeout, this, &BlurRegionController::applyNow);
+    // PanelView also rewrites the blur when its floating animation ends, even one that changed
+    // nothing, and emits no signal for it. That happens at every login, so send the region once
+    // more when things have settled.
+    m_confirmTimer.setSingleShot(true);
+    m_confirmTimer.setInterval(kConfirmDelayMs);
+    connect(&m_confirmTimer, &QTimer::timeout, this, &BlurRegionController::applyNow);
 }
 
 BlurRegionController::~BlurRegionController() {
@@ -48,6 +61,11 @@ void BlurRegionController::setWindow(QWindow *window) {
         connect(m_window, &QWindow::yChanged, this, &BlurRegionController::reapply);
         connect(m_window, &QWindow::screenChanged, this, &BlurRegionController::reapply);
         connect(m_window, &QWindow::visibleChanged, this, &BlurRegionController::reapply);
+        const QMetaObject *mo = m_window->metaObject();
+        if (const int hints = mo->indexOfSignal("backgroundHintsChanged()"); hints >= 0) {
+            const QMetaMethod slot = metaObject()->method(metaObject()->indexOfSlot("reapply()"));
+            m_panelConnections.append(connect(m_window, mo->method(hints), this, slot));
+        }
         watchPanelRoot();
         reapply();
     }
@@ -69,7 +87,7 @@ void BlurRegionController::watchPanelRoot() {
             continue;
         }
         m_panelRoot = child;
-        for (const char *signature : {"panelMaskChanged()", "floatingnessChanged()", "panelOpacityChanged()"}) {
+        for (const char *signature : {"panelMaskChanged()", "floatingnessChanged()", "floatingnessTargetChanged()", "panelOpacityChanged()"}) {
             const int idx = mo->indexOfSignal(signature);
             if (idx >= 0) {
                 m_panelConnections.append(connect(child, mo->method(idx), this, slot));
@@ -194,6 +212,12 @@ void BlurRegionController::reapply() {
     if (!m_applyTimer.isActive()) {
         m_applyTimer.start();
     }
+    int delay = kConfirmDelayMs;
+    if (m_panelRoot) {
+        // Slowed-down system animations make the floating animation longer.
+        delay = std::max(delay, m_panelRoot->property("floatingnessAnimationDuration").toInt() + 100);
+    }
+    m_confirmTimer.start(delay);
 }
 
 void BlurRegionController::applyNow() {
@@ -217,6 +241,11 @@ void BlurRegionController::applyNow() {
     // visible panel background blurred by blurring the union.
     KWindowEffects::enableBlurBehind(m_window, true, region.united(panelBackgroundRegion()));
     m_appliedBlur = true;
+    // The compositor only takes the region over with the next frame, and an idle dock draws none.
+    if (auto *quickWindow = qobject_cast<QQuickWindow *>(m_window.data())) {
+        quickWindow->update();
+    }
+    Q_EMIT applied();
 
     if (m_contrast.enabled) {
         KWindowEffects::enableBackgroundContrast(

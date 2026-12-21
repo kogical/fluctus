@@ -2,6 +2,7 @@
 
 #include <Plasma/Applet>
 #include <Plasma/Containment>
+#include <Plasma/Theme>
 #include <QHash>
 #include <QPointF>
 #include <QPointer>
@@ -297,6 +298,7 @@ private:
     int m_tooltipPopupSlideEdge{0};
     bool m_tooltipPopupSlideAnimated{true};
     KConfigWatcher::Ptr m_kdeGlobalsWatcher;
+    Plasma::Theme m_plasmaTheme;
     qreal m_systemAnimationDurationFactor{1.0};
     QMetaObject::Connection m_thicknessConnection;
     QMetaObject::Connection m_opacityModeConnection;
