@@ -41,7 +41,7 @@
             <default>1.0</default>
         </entry>
         <entry name="CursorRadius" type="Double">
-            <default>14.0</default>
+            <default>18.0</default>
         </entry>
         <entry name="MeltSpeed" type="Double">
             <default>0.0</default>
@@ -56,6 +56,12 @@
             <default>true</default>
         </entry>
         <entry name="AccumulateScreenBottom" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="ScreenBottomInFront" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="SlideOffWidgets" type="Bool">
             <default>true</default>
         </entry>
         <entry name="CursorInteraction" type="Bool">

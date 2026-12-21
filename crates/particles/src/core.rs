@@ -62,7 +62,8 @@ pub struct FpCollider {
     pub occludes: u8,
     /// Non-zero if snow may accumulate on this collider's top edge.
     pub accumulates: u8,
-    pub _pad: u8,
+    /// Non-zero for a desktop widget with a see-through card: snow behind it shows, frosted.
+    pub glass: u8,
 }
 
 /// User-tunable simulation configuration.
@@ -80,6 +81,10 @@ pub struct FpConfig {
     pub accumulate_plasmoids: u8,
     /// Allow a gentle snowbank along the bottom edge of each screen.
     pub accumulate_screen_bottom: u8,
+    /// Draw the screen-bottom snowbank in front of windows instead of behind them.
+    pub screen_bottom_in_front: u8,
+    /// Snow on desktop widgets keeps creeping outward and pours off their sides.
+    pub slide_off_widgets: u8,
     /// Enable cursor air-wake and snow-brushing interaction.
     pub cursor_interaction: u8,
     /// Draw distant snow behind windows (desktop layer).
@@ -107,7 +112,7 @@ pub struct FpConfig {
     pub fall_speed: f32,
     /// Wind gusts and horizontal sway multiplier (`0.0..=2.5`, default `1.0`).
     pub turbulence: f32,
-    /// Mouse brush radius on snowcaps in logical px (`6.0..=48.0`, default `14.0`);
+    /// Mouse brush radius on snowcaps in logical px (`6.0..=48.0`, default `18.0`);
     /// also scales the falling-flake cursor air-wake.
     pub cursor_radius: f32,
     /// Steady natural snow melt rate in logical px/s (`0.0..=2.0`, default `0.0` = no melt while active).
@@ -123,6 +128,8 @@ impl Default for FpConfig {
             accumulate_panels: 1,
             accumulate_plasmoids: 1,
             accumulate_screen_bottom: 1,
+            screen_bottom_in_front: 0,
+            slide_off_widgets: 1,
             cursor_interaction: 1,
             background_layer: 1,
             foreground_layer: 0,
@@ -136,10 +143,37 @@ impl Default for FpConfig {
             max_flake_size: 6.4,
             fall_speed: 1.0,
             turbulence: 1.0,
-            cursor_radius: 14.0,
+            cursor_radius: 18.0,
             melt_speed: 0.0,
         }
     }
+}
+
+/// Axis-aligned rectangle. Logical screen coordinates unless stated otherwise.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FpRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl FpRect {
+    #[inline]
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.width && y < self.y + self.height
+    }
+}
+
+/// Integer scissor rectangle in GL window coordinates (origin at the bottom left).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FpClipRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 /// Per-frame host inputs passed from KWin into `fp_engine_step`.
@@ -168,6 +202,10 @@ pub struct FpFrameInput {
     /// Bottom-to-top list of visible colliders for this frame.
     pub colliders: *const FpCollider,
     pub collider_count: u32,
+    /// Screen areas nobody can see (an output covered by a fullscreen app). Snow inside them is
+    /// kept exactly as it is and costs nothing until the area is visible again.
+    pub frozen: *const FpRect,
+    pub frozen_count: u32,
 }
 
 /// Host render-target description for one output pass (borrowed directly, zero FBO copies).
@@ -185,6 +223,12 @@ pub struct FpRenderTarget {
     pub output_y: f32,
     pub output_width: f32,
     pub output_height: f32,
+    /// Extra opacity multiplier for this pass (fades, window animations).
+    pub opacity: f32,
+    /// Scissor rects limiting drawing to the repainted region. Null draws unclipped; non-null
+    /// with a zero count draws nothing.
+    pub clip: *const FpClipRect,
+    pub clip_count: u32,
 }
 
 /// Result of hit-testing colliders at a pointer coordinate during click-to-ignore pick mode.
@@ -203,6 +247,7 @@ pub struct FpPickResult {
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FpStats {
     pub active_flakes: u32,
+    pub active_clumps: u32,
     pub active_puffs: u32,
     pub active_surfaces: u32,
     pub exposed_segments: u32,
@@ -223,7 +268,8 @@ pub struct FrameUniforms {
     pub projection: [f32; 16],
     pub reference_white_time: [f32; 4],
     pub cursor_scale_opacity: [f32; 4],
-    /// x = active plasmoid mask count (as f32; 0 when unmasked), yzw = reserved.
+    /// x = active plasmoid mask count (as f32; 0 when unmasked), y = seconds since the flakes
+    /// were packed (the vertex shader moves them on by that much), zw = reserved.
     pub mask_meta: [f32; 4],
     /// Desktop plasmoid rounded-rect cutouts: xy = logical center, zw = half-size.
     pub mask_rects: [[f32; 4]; MAX_PLASMOID_MASKS],
@@ -231,24 +277,27 @@ pub struct FrameUniforms {
     pub mask_radii: [[f32; 4]; MAX_PLASMOID_MASKS / 4],
 }
 
-/// Per-instance GPU data for `flakes.wgsl` (32 bytes, 16-byte aligned).
+/// Per-instance GPU data for `flakes.wgsl` (48 bytes, 16-byte aligned).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct FlakeInstance {
     /// xy = logical pos, z = radius (logical px), w = rotation (rad).
     pub pos_radius_rot: [f32; 4],
-    /// x = depth (0..1), y = alpha (0..1), z = seed (0..1), w = kind (0 = flake, 1 = puff).
+    /// xy = velocity (logical px/s), z = spin (rad/s), w = alpha (0..1).
+    pub motion: [f32; 4],
+    /// x = depth (0..1), y = seed (0..1), z = kind (0 = flake, 1 = powder, 2 = clump), w unused.
     pub style: [f32; 4],
 }
 
-/// Per-vertex GPU data for `snowcap.wgsl` (32 bytes, 16-byte aligned).
+/// Per-vertex GPU data for `snowcap.wgsl` (24 bytes). Drawn as a triangle strip with two
+/// vertices per column; even vertices are the bottom lip, odd ones the crest.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct SnowcapVertex {
-    /// xy = logical pos, z = u (0..1 along ledge), w = v (0 = bottom lip, 1 = crest).
-    pub pos_uv: [f32; 4],
-    /// x = local thickness (px), y = world x, z = end taper (0..1), w = melt/water fraction.
-    pub metrics: [f32; 4],
+    /// x = logical x, y = logical y of the ledge, z = snow height (px), w = x along the ledge.
+    pub column: [f32; 4],
+    /// x = crest slope (px/px), y = per-surface noise offset.
+    pub shape: [f32; 2],
 }
 
 /// Per-vertex GPU data for `highlight.wgsl` (32 bytes, 16-byte aligned).

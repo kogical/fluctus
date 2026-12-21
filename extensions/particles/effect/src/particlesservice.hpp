@@ -43,6 +43,7 @@ struct PlasmoidCollider {
     float height{0.0F};
     float radius{0.0F};
     bool hasBackground{true};
+    bool glass{false};    ///< see-through card that blurs what's behind it
 };
 
 /// Pure parser for Plasma's `plasma-org.kde.plasma.desktop-appletsrc` so desktop widgets collide

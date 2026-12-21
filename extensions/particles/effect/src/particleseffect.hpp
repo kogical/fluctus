@@ -10,6 +10,8 @@
 
 #include <particles.h>
 
+#include "core/rect.h"
+#include "core/region.h"
 #include "effect/effect.h"
 
 #include <QFileSystemWatcher>
@@ -33,10 +35,34 @@ class RenderViewport;
 
 namespace fluctus::particles {
 
-/// Mapping from a Rust 64-bit collider ID back to its persistent ignore key and display label.
-struct ColliderMeta {
+/// What the effect remembers about a window, so nothing string-heavy runs per frame.
+struct WindowInfo {
+    std::uint64_t id{0};
     QString ignoreKey;
-    QString label;
+    /// Screenshot tools, menus, notifications and the like: never touched by snow.
+    bool overlay{false};
+    KWin::RectF geometry;
+    std::chrono::steady_clock::time_point movedAt{};
+    /// Position in this frame's stacking order.
+    std::size_t stackIndex{0};
+};
+
+struct OutputState {
+    KWin::Rect geometry;
+    std::uint64_t bottomId{0};
+    /// A fullscreen app owns this output: nothing is drawn, simulated or repainted here.
+    bool covered{false};
+    /// Snow fades in over this after the output was covered or the effect paused.
+    float fade{0.0F};
+    std::chrono::steady_clock::time_point fadedAt{};
+    /// Logical area snow can currently change.
+    KWin::Region damage;
+};
+
+/// A snowcap waiting for its window's turn in the paint order.
+struct PendingCap {
+    std::size_t stackIndex{0};
+    std::uint64_t id{0};
 };
 
 class ParticlesEffect : public KWin::Effect {
@@ -81,14 +107,23 @@ private:
     void reloadPlasmaConfigPlasmoids();
     void schedulePlasmaConfigReload();
     void setPickModeActive(bool active);
+    WindowInfo &windowInfo(KWin::EffectWindow *w);
+    void updateWindows(std::chrono::steady_clock::time_point now);
+    void updateOutputs();
     void buildFrameColliders();
+    /// Works out what has to be repainted on `out` for the snow to move, and which caps to draw.
+    void updateDamage(OutputState &out, std::chrono::steady_clock::time_point now);
+    [[nodiscard]] KWin::Region opaqueRegion(KWin::EffectWindow *w, const WindowInfo &info,
+        std::chrono::steady_clock::time_point now) const;
+    [[nodiscard]] bool snowVisible() const;
+    void drawDesktopLayer(const FpRenderTarget &target);
+    void drawCapsBelow(std::size_t stackIndex, const FpRenderTarget &target);
     [[nodiscard]] float computeSpawnBaseY() const;
     [[nodiscard]] bool shouldPauseGlobal() const;
-    [[nodiscard]] bool isOutputCoveredByFullscreen(const KWin::LogicalOutput *screen) const;
     [[nodiscard]] static bool isTopEdgePanel(const KWin::EffectWindow *w, const QRectF &geo);
     [[nodiscard]] static QRectF windowColliderRect(const KWin::EffectWindow *w);
-    [[nodiscard]] static FpRenderTarget makeRenderTarget(const KWin::RenderTarget &renderTarget,
-        const KWin::RenderViewport &viewport);
+    [[nodiscard]] FpRenderTarget makeRenderTarget(const KWin::RenderTarget &renderTarget,
+        const KWin::RenderViewport &viewport) const;
     [[nodiscard]] static std::uint64_t windowColliderId(const KWin::EffectWindow *w);
     [[nodiscard]] static QString windowIgnoreKey(const KWin::EffectWindow *w);
     [[nodiscard]] static QString windowDisplayLabel(const KWin::EffectWindow *w);
@@ -99,7 +134,17 @@ private:
     bool m_glInitFailed{false};
 
     std::vector<FpCollider> m_scratchColliders;
-    std::unordered_map<std::uint64_t, ColliderMeta> m_colliderMeta;
+    std::vector<FpRect> m_frozen;
+    std::unordered_map<const KWin::EffectWindow *, WindowInfo> m_windows;
+    std::unordered_map<const KWin::LogicalOutput *, OutputState> m_outputs;
+    /// The output being painted right now; null for screencasts of a free region.
+    const KWin::LogicalOutput *m_paintedScreen{nullptr};
+    OutputState m_regionState;
+    OutputState *m_painted{nullptr};
+    std::vector<FpClipRect> m_clip;
+    bool m_clipped{false};
+    std::vector<PendingCap> m_caps;
+    std::size_t m_nextCap{0};
     QFileSystemWatcher m_plasmaConfigWatcher;
     QTimer m_plasmaReloadDebounce;
     QString m_plasmaConfigPath;
@@ -108,7 +153,7 @@ private:
     QPointF m_cursorPos;
     bool m_cursorValid{false};
     bool m_paused{false};
-    bool m_frameUploaded{false};
+    bool m_inPaintScreen{false};
     bool m_desktopLayerDrawn{false};
     bool m_pickActive{false};
     bool m_keyboardGrabbed{false};

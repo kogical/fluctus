@@ -82,6 +82,8 @@ private:
     QCheckBox *m_accumPanels{nullptr};
     QCheckBox *m_accumPlasmoids{nullptr};
     QCheckBox *m_accumBottom{nullptr};
+    QCheckBox *m_bottomInFront{nullptr};
+    QCheckBox *m_slideOffWidgets{nullptr};
     QCheckBox *m_cursorInteraction{nullptr};
     SliderControl m_cursorRadius;   // 6..48 px
     QWidget *m_cursorRadiusRow{nullptr};

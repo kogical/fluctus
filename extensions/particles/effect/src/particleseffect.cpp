@@ -32,7 +32,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <iterator>
+#include <ranges>
 #include <string_view>
+#include <utility>
 
 Q_LOGGING_CATEGORY(FLUCTUS_PARTICLES, "fluctus.particles", QtWarningMsg)
 
@@ -52,11 +56,16 @@ std::uint64_t hashQString(const QString &s) {
     return protocol::stableColliderId(std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
 }
 
-bool isScreenshotOrOverlayWindow(const EffectWindow *w) {
-    if (!w) {
-        return true;
-    }
-    if (w->isPopupWindow() || w->isOnScreenDisplay() || w->isNotification() || w->isTooltip()) {
+/// How long a window must sit still before the snow behind it is considered hidden. Covers
+/// open, close and maximize animations, which show more of the desktop than the final geometry.
+constexpr auto kSettleTime = std::chrono::milliseconds(450);
+/// Seconds snow takes to come back after a fullscreen app, Overview or the lock screen.
+constexpr float kFadeSeconds = 0.6F;
+
+bool isOverlayWindow(const EffectWindow *w) {
+    if (w->isPopupWindow() || w->isOnScreenDisplay() || w->isNotification() || w->isCriticalNotification()
+        || w->isTooltip() || w->isSplash() || w->isPopupMenu() || w->isDropdownMenu() || w->isMenu()
+        || w->isComboBox() || w->isDNDIcon() || w->isOutline() || w->isInputMethod() || w->isLockScreen()) {
         return true;
     }
     const QString cls = w->windowClass().toLower();
@@ -66,19 +75,34 @@ bool isScreenshotOrOverlayWindow(const EffectWindow *w) {
         || cls.contains(QLatin1String("kscreenshot"));
 }
 
-bool isEligibleWindow(const EffectWindow *w) {
-    if (!w || w->isDeleted() || w->isMinimized() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity()) {
+bool isShown(const EffectWindow *w) {
+    return !w->isDeleted() && !w->isMinimized() && !w->isHidden() && !w->isHiddenByShowDesktop()
+        && w->isOnCurrentDesktop() && w->isOnCurrentActivity() && w->opacity() > 0.05;
+}
+
+bool covers(const RectF &geo, const Rect &output) {
+    return geo.left() <= output.left() + 1.0 && geo.top() <= output.top() + 1.0
+        && geo.right() >= output.right() - 1.0 && geo.bottom() >= output.bottom() - 1.0;
+}
+
+/// Fullscreen in effect, whether or not the app says so: many games just open a borderless
+/// window the size of the monitor instead of asking for fullscreen.
+bool isFullscreenLike(const EffectWindow *w, const Rect &output) {
+    if (w->isDesktop() || w->isDock()) {
         return false;
     }
-    if (w->isDesktop() || w->isFullScreen() || w->isSplash() || w->isTooltip() || w->isPopupMenu()
-        || w->isDropdownMenu() || w->isMenu() || w->isOnScreenDisplay() || isScreenshotOrOverlayWindow(w)) {
-        return false;
+    if (w->isFullScreen()) {
+        return covers(w->frameGeometry(), output) || (w->screen() && w->screen()->geometry() == output);
     }
-    if (w->opacity() <= 0.05) {
-        return false;
-    }
+    const Window *window = w->window();
+    return window && !window->isDecorated() && window->maximizeMode() != MaximizeFull
+        && !window->inherits("KWin::LayerShellV1Window") && covers(w->frameGeometry(), output);
+}
+
+/// Windows snow can land on.
+bool isLedge(const EffectWindow *w) {
     const RectF geo = w->frameGeometry();
-    return geo.width() >= 24.0 && geo.height() >= 16.0;
+    return !w->isDesktop() && !w->isFullScreen() && geo.width() >= 24.0 && geo.height() >= 16.0;
 }
 
 float windowCornerRadius(const EffectWindow *w) {
@@ -135,9 +159,14 @@ ParticlesEffect::ParticlesEffect()
     connect(&m_service, &ParticlesService::ignoredUpdated, this, [this](const QString &key, bool ignored) {
         saveConfig();
         if (ignored && m_engine) {
-            for (const auto &[id, meta] : m_colliderMeta) {
-                if (meta.ignoreKey == key) {
-                    fp_engine_burst_collider(m_engine, id);
+            for (const auto &[window, info] : m_windows) {
+                if (info.ignoreKey == key) {
+                    fp_engine_burst_collider(m_engine, info.id);
+                }
+            }
+            for (const PlasmoidCollider &p : m_service.plasmoids()) {
+                if (p.key == key) {
+                    fp_engine_burst_collider(m_engine, p.id);
                 }
             }
         }
@@ -160,12 +189,17 @@ ParticlesEffect::ParticlesEffect()
         });
 
     // Wake the compositor loop immediately when leaving fullscreen, unlocking, or switching windows.
-    auto wake = [this]() {
+    auto wake = []() {
         effects->addRepaintFull();
     };
     connect(effects, &EffectsHandler::windowActivated, this, wake);
     connect(effects, &EffectsHandler::windowAdded, this, wake);
-    connect(effects, &EffectsHandler::windowDeleted, this, wake);
+    connect(effects, &EffectsHandler::windowClosed, this, wake);
+    connect(effects, &EffectsHandler::windowDeleted, this, [this](EffectWindow *w) {
+        m_windows.erase(w);
+        effects->addRepaintFull();
+    });
+    connect(effects, &EffectsHandler::stackingOrderChanged, this, wake);
     connect(effects, &EffectsHandler::desktopChanged, this, wake);
     connect(effects, &EffectsHandler::activeFullScreenEffectChanged, this, wake);
     connect(effects, &EffectsHandler::screenLockingChanged, this, wake);
@@ -173,7 +207,12 @@ ParticlesEffect::ParticlesEffect()
         schedulePlasmaConfigReload();
         effects->addRepaintFull();
     });
-    connect(effects, &EffectsHandler::screenRemoved, this, [this]() {
+    connect(effects, &EffectsHandler::screenRemoved, this, [this](LogicalOutput *screen) {
+        if (m_painted && m_paintedScreen == screen) {
+            m_painted = nullptr;
+            m_paintedScreen = nullptr;
+        }
+        m_outputs.erase(screen);
         schedulePlasmaConfigReload();
         effects->addRepaintFull();
     });
@@ -272,6 +311,8 @@ void ParticlesEffect::loadConfig() {
     cfg.accumulate_panels = FluctusParticlesConfig::accumulatePanels() ? 1 : 0;
     cfg.accumulate_plasmoids = FluctusParticlesConfig::accumulatePlasmoids() ? 1 : 0;
     cfg.accumulate_screen_bottom = FluctusParticlesConfig::accumulateScreenBottom() ? 1 : 0;
+    cfg.screen_bottom_in_front = FluctusParticlesConfig::screenBottomInFront() ? 1 : 0;
+    cfg.slide_off_widgets = FluctusParticlesConfig::slideOffWidgets() ? 1 : 0;
     cfg.cursor_interaction = FluctusParticlesConfig::cursorInteraction() ? 1 : 0;
     cfg.background_layer = FluctusParticlesConfig::backgroundLayer() ? 1 : 0;
     cfg.foreground_layer = FluctusParticlesConfig::foregroundLayer() ? 1 : 0;
@@ -303,6 +344,8 @@ void ParticlesEffect::saveConfig() {
     FluctusParticlesConfig::setAccumulatePanels(cfg.accumulate_panels != 0);
     FluctusParticlesConfig::setAccumulatePlasmoids(cfg.accumulate_plasmoids != 0);
     FluctusParticlesConfig::setAccumulateScreenBottom(cfg.accumulate_screen_bottom != 0);
+    FluctusParticlesConfig::setScreenBottomInFront(cfg.screen_bottom_in_front != 0);
+    FluctusParticlesConfig::setSlideOffWidgets(cfg.slide_off_widgets != 0);
     FluctusParticlesConfig::setCursorInteraction(cfg.cursor_interaction != 0);
     FluctusParticlesConfig::setBackgroundLayer(cfg.background_layer != 0);
     FluctusParticlesConfig::setForegroundLayer(cfg.foreground_layer != 0);
@@ -354,23 +397,8 @@ bool ParticlesEffect::shouldPauseGlobal() const {
     if (effects->isScreenLocked() || effects->activeFullScreenEffect()) {
         return true;
     }
-    if (m_service.pauseOnFullscreen()) {
-        // Pause simulation globally only if EVERY output has a visible fullscreen window covering it.
-        const auto outs = effects->screens();
-        if (!outs.isEmpty()) {
-            bool allCovered = true;
-            for (const LogicalOutput *out : outs) {
-                if (!isOutputCoveredByFullscreen(out)) {
-                    allCovered = false;
-                    break;
-                }
-            }
-            if (allCovered) {
-                return true;
-            }
-        }
-    }
-    return false;
+    return !m_outputs.empty()
+        && std::ranges::all_of(m_outputs, [](const auto &entry) { return entry.second.covered; });
 }
 
 void ParticlesEffect::schedulePlasmaConfigReload() {
@@ -442,22 +470,6 @@ float ParticlesEffect::computeSpawnBaseY() const {
     return static_cast<float>(baseY);
 }
 
-bool ParticlesEffect::isOutputCoveredByFullscreen(const LogicalOutput *screen) const {
-    if (!screen || !m_service.pauseOnFullscreen() || m_pickActive) {
-        return false;
-    }
-    for (const EffectWindow *w : effects->stackingOrder()) {
-        if (!w || w->isDeleted() || w->isMinimized() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity()) {
-            continue;
-        }
-        if (w->isFullScreen() && !w->isDesktop() && w->screen() == screen
-            && !isScreenshotOrOverlayWindow(w) && w->opacity() >= 0.99) {
-            return true;
-        }
-    }
-    return false;
-}
-
 QRectF ParticlesEffect::windowColliderRect(const EffectWindow *w) {
     const RectF frame = w->frameGeometry();
     // Docks and floating Plasma panels (such as Fluctus Dock) reserve invisible hover headroom
@@ -498,14 +510,76 @@ QString ParticlesEffect::windowDisplayLabel(const EffectWindow *w) {
     return !caption.isEmpty() ? caption : cls;
 }
 
+WindowInfo &ParticlesEffect::windowInfo(EffectWindow *w) {
+    const auto [it, isNew] = m_windows.try_emplace(w);
+    if (isNew) {
+        it->second.id = windowColliderId(w);
+        const auto classify = [this, w]() {
+            if (const auto known = m_windows.find(w); known != m_windows.end()) {
+                known->second.ignoreKey = windowIgnoreKey(w);
+                known->second.overlay = isOverlayWindow(w);
+            }
+        };
+        classify();
+        if (w->window()) {
+            connect(w->window(), &Window::windowClassChanged, this, classify);
+        }
+    }
+    return it->second;
+}
+
+void ParticlesEffect::updateWindows(std::chrono::steady_clock::time_point now) {
+    std::size_t index = 0;
+    for (EffectWindow *w : effects->stackingOrder()) {
+        WindowInfo &info = windowInfo(w);
+        info.stackIndex = index++;
+        if (info.geometry != w->frameGeometry()) {
+            info.geometry = w->frameGeometry();
+            info.movedAt = now;
+        }
+    }
+}
+
+void ParticlesEffect::updateOutputs() {
+    const QList<EffectWindow *> stack = effects->stackingOrder();
+    for (const LogicalOutput *screen : effects->screens()) {
+        if (!screen) {
+            continue;
+        }
+        OutputState &out = m_outputs[screen];
+        out.geometry = screen->geometry();
+        if (out.bottomId == 0) {
+            out.bottomId = hashQString(QStringLiteral("bottom:") + screen->name());
+        }
+        out.covered = false;
+        if (!m_service.pauseOnFullscreen() || m_pickActive) {
+            continue;
+        }
+        // Only the topmost regular window counts: a fullscreen app buried under other windows
+        // must not take their snow away. Small always-on-top helpers don't uncover a game.
+        for (const EffectWindow *w : stack | std::views::reverse) {
+            if (!isShown(w) || w->isDesktop() || w->isDock() || windowInfo(const_cast<EffectWindow *>(w)).overlay // NOLINT(cppcoreguidelines-pro-type-const-cast)
+                || !w->frameGeometry().intersects(RectF(out.geometry))) {
+                continue;
+            }
+            if (isFullscreenLike(w, out.geometry)) {
+                out.covered = w->opacity() >= 0.99;
+                break;
+            }
+            if (!w->keepAbove() && !w->isUtility() && !w->isSkipSwitcher()) {
+                break;
+            }
+        }
+    }
+}
+
 void ParticlesEffect::buildFrameColliders() {
     m_scratchColliders.clear();
-    m_colliderMeta.clear();
+    m_frozen.clear();
 
     // 1. Desktop plasmoids (lowest z-layer, sitting inside DesktopView behind open windows).
     for (const PlasmoidCollider &p : m_service.plasmoids()) {
         const bool ignored = m_service.isIgnored(p.key);
-        m_colliderMeta.insert_or_assign(p.id, ColliderMeta{.ignoreKey = p.key, .label = p.label});
         m_scratchColliders.push_back(FpCollider{
             .id = p.id,
             .x = p.x,
@@ -517,62 +591,134 @@ void ParticlesEffect::buildFrameColliders() {
             .ignored = static_cast<uint8_t>(ignored ? 1 : 0),
             .occludes = static_cast<uint8_t>(p.hasBackground ? 1 : 0),
             .accumulates = static_cast<uint8_t>(p.hasBackground ? 1 : 0),
-            ._pad = 0,
+            .glass = static_cast<uint8_t>(p.glass ? 1 : 0),
         });
     }
 
     // 2. KWin windows & panels in exact bottom-to-top stacking order.
     for (EffectWindow *w : effects->stackingOrder()) {
-        if (!isEligibleWindow(w)) {
+        const WindowInfo &info = windowInfo(w);
+        if (info.overlay || w->isDesktop() || !isShown(w)) {
             continue;
         }
-        const std::uint64_t id = windowColliderId(w);
-        const QString ignoreKey = windowIgnoreKey(w);
-        const bool ignored = m_service.isIgnored(ignoreKey);
-        m_colliderMeta.insert_or_assign(id, ColliderMeta{.ignoreKey = ignoreKey, .label = windowDisplayLabel(w)});
-
         const QRectF geo = windowColliderRect(w);
-        if (isTopEdgePanel(w, geo)) {
+        if (geo.width() < 24.0 || geo.height() < 16.0 || isTopEdgePanel(w, geo)) {
             // A panel glued to the top monitor edge cannot visibly hold snow above it; skipping it
             // prevents snow from piling up off-screen at y=0 and starving the desktop below.
             continue;
         }
+        const bool fullscreen = std::ranges::any_of(m_outputs, [w](const auto &entry) {
+            return isFullscreenLike(w, entry.second.geometry);
+        });
+        // Launcher and tray popups come and go too quickly to be worth snowing on.
+        const bool ledge = isLedge(w) && !fullscreen && !w->isAppletPopup();
         m_scratchColliders.push_back(FpCollider{
-            .id = id,
+            .id = info.id,
             .x = static_cast<float>(geo.x()),
             .y = static_cast<float>(geo.y()),
             .width = static_cast<float>(geo.width()),
             .height = static_cast<float>(geo.height()),
             .corner_radius = windowCornerRadius(w),
             .kind = w->isDock() ? FP_COLLIDER_KIND_PANEL : FP_COLLIDER_KIND_WINDOW,
-            .ignored = static_cast<uint8_t>(ignored ? 1 : 0),
+            .ignored = static_cast<uint8_t>(m_service.isIgnored(info.ignoreKey) ? 1 : 0),
             .occludes = 1,
-            .accumulates = 1,
-            ._pad = 0,
+            .accumulates = static_cast<uint8_t>(ledge ? 1 : 0),
+            .glass = 0,
         });
     }
 
     // 3. Screen bottom edge per active output.
-    for (const LogicalOutput *out : effects->screens()) {
-        if (!out) {
-            continue;
-        }
-        const Rect geo = out->geometry();
-        const std::uint64_t id = hashQString(QStringLiteral("bottom:") + out->name());
+    for (const auto &[screen, out] : m_outputs) {
+        const auto x = static_cast<float>(out.geometry.x());
+        const auto y = static_cast<float>(out.geometry.y());
+        const auto width = static_cast<float>(out.geometry.width());
+        const auto height = static_cast<float>(out.geometry.height());
         m_scratchColliders.push_back(FpCollider{
-            .id = id,
-            .x = static_cast<float>(geo.x()),
-            .y = static_cast<float>(geo.y() + geo.height()),
-            .width = static_cast<float>(geo.width()),
+            .id = out.bottomId,
+            .x = x,
+            .y = y + height,
+            .width = width,
             .height = 4.0F,
             .corner_radius = 0.0F,
             .kind = FP_COLLIDER_KIND_SCREEN_BOTTOM,
             .ignored = 0,
             .occludes = 0,
             .accumulates = 1,
-            ._pad = 0,
+            .glass = 0,
         });
+        if (out.covered) {
+            m_frozen.push_back(FpRect{.x = x, .y = y, .width = width, .height = height});
+        }
     }
+}
+
+Region ParticlesEffect::opaqueRegion(EffectWindow *w, const WindowInfo &info,
+    std::chrono::steady_clock::time_point now) const {
+    const Window *window = w->window();
+    const SurfaceInterface *surface = w->surface();
+    if (!window || !surface || w->isDeleted() || w->opacity() < 1.0 || now - info.movedAt < kSettleTime) {
+        return {};
+    }
+    // Skip surfaces whose buffer isn't shown 1:1 in logical pixels (scaled XWayland windows).
+    const RectF buffer = window->bufferGeometry();
+    if (std::abs(buffer.width() - surface->size().width()) > 1.0
+        || std::abs(buffer.height() - surface->size().height()) > 1.0) {
+        return {};
+    }
+    Region region = surface->opaque().translated(buffer.topLeft()).roundedIn();
+    region &= info.geometry.toAlignedRect();
+    // Leave out rounded corners: the desktop shows through them.
+    const int r = static_cast<int>(std::ceil(windowCornerRadius(w)));
+    const Rect g = info.geometry.toAlignedRect();
+    for (const QPoint corner : {QPoint(g.x(), g.y()), QPoint(g.x() + g.width() - r, g.y()),
+             QPoint(g.x(), g.y() + g.height() - r), QPoint(g.x() + g.width() - r, g.y() + g.height() - r)}) {
+        region -= Rect(corner.x(), corner.y(), r, r);
+    }
+    return region;
+}
+
+void ParticlesEffect::updateDamage(OutputState &out, std::chrono::steady_clock::time_point now) {
+    const FpConfig &cfg = m_service.config();
+    Region damage;
+    Region opaque;
+    const auto addCap = [&](std::uint64_t id) {
+        const FpRect cap = fp_engine_snowcap_rect(m_engine, id);
+        const Rect rect = RectF(cap.x, cap.y, cap.width, cap.height).toAlignedRect() & out.geometry;
+        if (rect.isEmpty()) {
+            return false;
+        }
+        damage += Region(rect) - opaque;
+        return true;
+    };
+
+    m_caps.clear();
+    if (cfg.foreground_layer != 0 || m_pickActive) {
+        damage = out.geometry;
+    } else if (cfg.screen_bottom_in_front != 0) {
+        addCap(out.bottomId);
+    }
+    for (EffectWindow *w : effects->stackingOrder() | std::views::reverse) {
+        const WindowInfo &info = windowInfo(w);
+        if (w->isDesktop() || !isShown(w) || !info.geometry.adjusted(-8, -96, 8, 8).intersects(RectF(out.geometry))) {
+            continue;
+        }
+        if (!info.overlay && addCap(info.id)) {
+            m_caps.push_back(PendingCap{.stackIndex = info.stackIndex, .id = info.id});
+        }
+        opaque += opaqueRegion(w, info, now);
+    }
+    std::ranges::reverse(m_caps);
+    damage += Region(out.geometry) - opaque;
+
+    // Many tiny rects cost more to clip against than they save.
+    if (damage.rects().size() > 24) {
+        damage = damage.boundingRect();
+    }
+    out.damage = std::move(damage);
+}
+
+bool ParticlesEffect::snowVisible() const {
+    return m_engine && m_painted && !m_paused && !m_painted->covered;
 }
 
 void ParticlesEffect::prePaintScreen(ScreenPrePaintData &data) {
@@ -582,39 +728,78 @@ void ParticlesEffect::prePaintScreen(ScreenPrePaintData &data) {
     }
 
     const auto now = std::chrono::steady_clock::now();
-    float dt = 1.0F / 60.0F;
-    if (m_lastFrame != std::chrono::steady_clock::time_point{}) {
-        dt = std::clamp(std::chrono::duration<float>(now - m_lastFrame).count(), 0.0F, 0.05F);
-    }
-    m_lastFrame = now;
-
+    updateWindows(now);
+    updateOutputs();
+    const bool wasPaused = m_paused;
     m_paused = shouldPauseGlobal();
-    m_frameUploaded = false;
-    buildFrameColliders();
+    m_paintedScreen = data.screen;
+    if (const auto known = m_outputs.find(data.screen); known != m_outputs.end()) {
+        m_painted = &known->second;
+    } else {
+        m_painted = &m_regionState;
+        m_regionState.geometry = effects->virtualScreenGeometry();
+        m_regionState.fade = 1.0F;
+    }
+    if (m_paused != wasPaused) {
+        effects->addRepaintFull();
+    }
 
-    const Rect virtualRect = effects->virtualScreenGeometry();
-    const FpFrameInput input{
-        .dt_seconds = dt,
-        .bounds_x = static_cast<float>(virtualRect.x()),
-        .bounds_y = static_cast<float>(virtualRect.y()),
-        .bounds_width = static_cast<float>(virtualRect.width()),
-        .bounds_height = static_cast<float>(virtualRect.height()),
-        .spawn_base_y = computeSpawnBaseY(),
-        .cursor_x = static_cast<float>(m_cursorPos.x()),
-        .cursor_y = static_cast<float>(m_cursorPos.y()),
-        .cursor_valid = static_cast<uint8_t>(m_cursorValid ? 1 : 0),
-        .paused = static_cast<uint8_t>(m_paused ? 1 : 0),
-        .pick_mode = static_cast<uint8_t>(m_pickActive ? 1 : 0),
-        ._pad = 0,
-        .colliders = m_scratchColliders.empty() ? nullptr : m_scratchColliders.data(),
-        .collider_count = static_cast<uint32_t>(m_scratchColliders.size()),
-    };
-    fp_engine_step(m_engine, &input);
+    if (m_paused) {
+        m_lastFrame = {};
+        for (auto &[screen, out] : m_outputs) {
+            out.fade = 0.0F;
+        }
+    } else {
+        float dt = 1.0F / 60.0F;
+        if (m_lastFrame != std::chrono::steady_clock::time_point{}) {
+            dt = std::clamp(std::chrono::duration<float>(now - m_lastFrame).count(), 0.0F, 0.05F);
+        }
+        m_lastFrame = now;
+        buildFrameColliders();
+
+        const Rect virtualRect = effects->virtualScreenGeometry();
+        const FpFrameInput input{
+            .dt_seconds = dt,
+            .bounds_x = static_cast<float>(virtualRect.x()),
+            .bounds_y = static_cast<float>(virtualRect.y()),
+            .bounds_width = static_cast<float>(virtualRect.width()),
+            .bounds_height = static_cast<float>(virtualRect.height()),
+            .spawn_base_y = computeSpawnBaseY(),
+            .cursor_x = static_cast<float>(m_cursorPos.x()),
+            .cursor_y = static_cast<float>(m_cursorPos.y()),
+            .cursor_valid = static_cast<uint8_t>(m_cursorValid ? 1 : 0),
+            .paused = 0,
+            .pick_mode = static_cast<uint8_t>(m_pickActive ? 1 : 0),
+            ._pad = 0,
+            .colliders = m_scratchColliders.empty() ? nullptr : m_scratchColliders.data(),
+            .collider_count = static_cast<uint32_t>(m_scratchColliders.size()),
+            .frozen = m_frozen.empty() ? nullptr : m_frozen.data(),
+            .frozen_count = static_cast<uint32_t>(m_frozen.size()),
+        };
+        fp_engine_step(m_engine, &input);
+
+        if (m_painted->covered) {
+            m_painted->fade = 0.0F;
+        } else {
+            // The first frame after a pause starts the fade; its time stamp is stale.
+            const float elapsed = m_painted->fade > 0.0F
+                ? std::chrono::duration<float>(now - m_painted->fadedAt).count()
+                : 1.0F / 60.0F;
+            m_painted->fade = std::min(1.0F, m_painted->fade + (elapsed / kFadeSeconds));
+            m_painted->fadedAt = now;
+            const Region before = m_painted->damage;
+            updateDamage(*m_painted, now);
+            // `before` was already scheduled after the previous frame.
+            if (const Region fresh = m_painted->damage - before; !fresh.isEmpty()) {
+                effects->addRepaint(fresh);
+            }
+        }
+    }
 
     effects->prePaintScreen(data);
 }
 
-FpRenderTarget ParticlesEffect::makeRenderTarget(const RenderTarget &renderTarget, const RenderViewport &viewport) {
+FpRenderTarget ParticlesEffect::makeRenderTarget(const RenderTarget &renderTarget, const RenderViewport &viewport) const {
     // viewport.projectionMatrix() maps scaled device coords (logical * scale) to clip space.
     // Right-scaling by `scale` lets the Rust engine keep all vertices in pure logical pixels.
     QMatrix4x4 projection = viewport.projectionMatrix();
@@ -635,66 +820,113 @@ FpRenderTarget ParticlesEffect::makeRenderTarget(const RenderTarget &renderTarge
     out.output_y = static_cast<float>(rect.y());
     out.output_width = static_cast<float>(rect.width());
     out.output_height = static_cast<float>(rect.height());
+    out.opacity = m_painted ? m_painted->fade * m_painted->fade * (3.0F - 2.0F * m_painted->fade) : 1.0F;
+    // Drawing outside the repainted region would blend onto pixels that already have snow.
+    out.clip = m_clipped ? m_clip.data() : nullptr;
+    out.clip_count = static_cast<uint32_t>(m_clip.size());
     return out;
 }
 
-bool ParticlesEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport,
-    int mask, const Region &deviceRegion, LogicalOutput *screen) {
-    if (!m_engine || m_paused || isOutputCoveredByFullscreen(screen) || !ensureGlRenderer()) {
-        return effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
-    }
-
-    if (!m_frameUploaded) {
-        fp_gl_upload_frame(m_renderer, m_engine);
-        m_frameUploaded = true;
-    }
-    m_desktopLayerDrawn = false;
-
-    const bool drawn = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
-
-    const FpRenderTarget target = makeRenderTarget(renderTarget, viewport);
+void ParticlesEffect::drawDesktopLayer(const FpRenderTarget &target) {
     if (!m_desktopLayerDrawn) {
         fp_gl_render_desktop(m_renderer, m_engine, &target);
         m_desktopLayerDrawn = true;
     }
+}
+
+void ParticlesEffect::drawCapsBelow(std::size_t stackIndex, const FpRenderTarget &target) {
+    for (; m_nextCap < m_caps.size() && m_caps[m_nextCap].stackIndex < stackIndex; ++m_nextCap) {
+        fp_gl_render_collider(m_renderer, m_engine, m_caps[m_nextCap].id, &target);
+    }
+}
+
+bool ParticlesEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport,
+    int mask, const Region &deviceRegion, LogicalOutput *screen) {
+    if (!snowVisible() || !ensureGlRenderer()) {
+        return effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    }
+
+    fp_gl_upload_frame(m_renderer, m_engine);
+    m_desktopLayerDrawn = false;
+    m_nextCap = 0;
+    m_clip.clear();
+    m_clipped = deviceRegion != Region::infinite();
+    if (m_clipped) {
+        const Rect bounds = renderTarget.transformedRect();
+        const int height = renderTarget.size().height();
+        for (const Rect &r : (deviceRegion & bounds).rects()) {
+            const Rect mapped = viewport.transform().map(r, renderTarget.transformedSize());
+            m_clip.push_back(FpClipRect{
+                .x = mapped.x(),
+                .y = height - (mapped.y() + mapped.height()),
+                .width = mapped.width(),
+                .height = mapped.height(),
+            });
+        }
+        // Rust tells "nothing to draw" from "unclipped" by the pointer.
+        m_clip.reserve(1);
+    }
+
+    m_inPaintScreen = true;
+    const bool drawn = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    m_inPaintScreen = false;
+
+    const FpRenderTarget target = makeRenderTarget(renderTarget, viewport);
+    drawDesktopLayer(target);
+    drawCapsBelow(SIZE_MAX, target);
     fp_gl_render_foreground(m_renderer, m_engine, &target);
     return drawn;
 }
 
 bool ParticlesEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport,
     EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data) {
-    if (m_engine && m_renderer && !m_paused && w && !w->isDesktop() && !m_desktopLayerDrawn
-        && !isOutputCoveredByFullscreen(w->screen())) {
-        // Fallback when no DesktopView exists (e.g. plasmashell restarting or nested KWin):
-        // draw background snow behind the very first non-desktop window.
-        const FpRenderTarget target = makeRenderTarget(renderTarget, viewport);
-        fp_gl_render_desktop(m_renderer, m_engine, &target);
-        m_desktopLayerDrawn = true;
+    const auto known = m_windows.find(w);
+    if (!m_inPaintScreen || !m_renderer || !snowVisible() || known == m_windows.end()) {
+        return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
 
-    const bool drawn = effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
-    if (!m_engine || !m_renderer || m_paused || !w || isOutputCoveredByFullscreen(w->screen())) {
+    const std::size_t index = known->second.stackIndex;
+    if (w->isDesktop()) {
+        const bool drawn = effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+        // Right after DesktopView paints: background snow + desktop-plasmoid snowcaps.
+        // Open windows paint after this and naturally occlude them with zero copies or masks.
+        if (!w->screen() || !m_paintedScreen || w->screen() == m_paintedScreen) {
+            drawDesktopLayer(makeRenderTarget(renderTarget, viewport));
+        }
         return drawn;
     }
 
-    const FpRenderTarget target = makeRenderTarget(renderTarget, viewport);
-    if (w->isDesktop()) {
-        // Right after DesktopView paints: background snow + desktop-plasmoid snowcaps.
-        // Open windows paint after this and naturally occlude them with zero copies or masks.
-        fp_gl_render_desktop(m_renderer, m_engine, &target);
-        m_desktopLayerDrawn = true;
-    } else if (isEligibleWindow(w)) {
-        fp_gl_render_collider(m_renderer, m_engine, windowColliderId(w), &target);
+    // KWin skips windows outside the repainted region, but a snowcap reaches above its window:
+    // catch up on those before anything paints over them. The same goes for the desktop layer
+    // when there's no DesktopView (plasmashell restarting, nested KWin).
+    FpRenderTarget target = makeRenderTarget(renderTarget, viewport);
+    drawDesktopLayer(target);
+    drawCapsBelow(index, target);
+
+    const bool drawn = effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    if (m_nextCap < m_caps.size() && m_caps[m_nextCap].stackIndex == index) {
+        // Follow whatever other effects do to the window (scale, slide, fade).
+        const RectF frame = w->frameGeometry();
+        QMatrix4x4 projection = viewport.projectionMatrix();
+        const auto scale = static_cast<float>(viewport.scale());
+        projection.scale(scale, scale, 1.0F);
+        projection.translate(static_cast<float>(frame.x()), static_cast<float>(frame.y()));
+        projection *= data.toMatrix(1.0);
+        projection.translate(static_cast<float>(-frame.x()), static_cast<float>(-frame.y()));
+        std::copy_n(projection.constData(), 16, std::begin(target.projection));
+        target.opacity *= static_cast<float>(data.opacity());
+        fp_gl_render_collider(m_renderer, m_engine, m_caps[m_nextCap].id, &target);
+        ++m_nextCap;
     }
     return drawn;
 }
 
 void ParticlesEffect::postPaintScreen() {
     effects->postPaintScreen();
-    if (m_engine && !m_paused && (fp_engine_is_active(m_engine) != 0 || m_pickActive)) {
-        effects->addRepaintFull();
-    } else {
-        m_lastFrame = {};
+    // Each output only keeps itself going, and only where snow is visible: a game on the other
+    // monitor is left alone, and so is everything hidden behind a maximized window.
+    if (snowVisible() && m_painted != &m_regionState && isActive()) {
+        effects->addRepaint(m_painted->damage);
     }
 }
 
@@ -722,12 +954,22 @@ void ParticlesEffect::pointerButton(PointerButtonEvent *event) {
         static_cast<float>(event->position.x()),
         static_cast<float>(event->position.y()));
     if (picked.hit != 0) {
-        const auto it = m_colliderMeta.find(picked.collider_id);
-        if (it != m_colliderMeta.end()) {
-            const bool nowIgnored = m_service.toggleIgnored(it->second.ignoreKey, it->second.label);
-            if (nowIgnored) {
-                fp_engine_burst_collider(m_engine, picked.collider_id);
+        QString key;
+        QString label;
+        for (EffectWindow *w : effects->stackingOrder()) {
+            if (const WindowInfo &info = windowInfo(w); info.id == picked.collider_id) {
+                key = info.ignoreKey;
+                label = windowDisplayLabel(w);
             }
+        }
+        for (const PlasmoidCollider &p : m_service.plasmoids()) {
+            if (p.id == picked.collider_id) {
+                key = p.key;
+                label = p.label;
+            }
+        }
+        if (!key.isEmpty()) {
+            m_service.toggleIgnored(key, label);
         }
     }
     setPickModeActive(false);
@@ -740,18 +982,21 @@ void ParticlesEffect::grabbedKeyboardEvent(QKeyEvent *e) {
 }
 
 bool ParticlesEffect::isActive() const {
-    return m_engine != nullptr && !m_paused && (fp_engine_is_active(m_engine) != 0 || m_pickActive);
+    // Never depends on m_paused: KWin drops inactive effects from the paint chain, and then
+    // nothing would notice that the pause is over.
+    return m_engine != nullptr && (fp_engine_is_active(m_engine) != 0 || m_pickActive);
 }
 
 bool ParticlesEffect::blocksDirectScanout() const {
-    return isActive();
+    // Asked per output, right after prePaintScreen. A covered output is all the game's.
+    return snowVisible();
 }
 
 QString ParticlesEffect::debug(const QString &parameter) const {
     const QStringList args = parameter.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     if (args.size() == 1 && args[0] == QLatin1String("stats") && m_engine) {
         const FpStats s = fp_engine_stats(m_engine);
-        return QStringLiteral("flakes=%1 puffs=%2 surfaces=%3 ledges=%4 bg=%5 fg=%6 capVerts=%7 mass=%8 colliders=%9")
+        return QStringLiteral("flakes=%1 clumps=%10 puffs=%2 surfaces=%3 ledges=%4 bg=%5 fg=%6 capVerts=%7 mass=%8 colliders=%9")
             .arg(s.active_flakes)
             .arg(s.active_puffs)
             .arg(s.active_surfaces)
@@ -760,7 +1005,42 @@ QString ParticlesEffect::debug(const QString &parameter) const {
             .arg(s.foreground_instances)
             .arg(s.snowcap_vertices)
             .arg(static_cast<double>(s.total_snow_mass), 0, 'f', 1)
-            .arg(m_scratchColliders.size());
+            .arg(m_scratchColliders.size())
+            .arg(s.active_clumps);
+    }
+    if (args.size() == 1 && args[0] == QLatin1String("outputs")) {
+        QStringList lines;
+        for (const auto &[screen, out] : m_outputs) {
+            qint64 area = 0;
+            for (const Rect &r : out.damage.rects()) {
+                area += static_cast<qint64>(r.width()) * r.height();
+            }
+            lines << QStringLiteral("%1: covered=%2 fade=%3 damage=%4% rects=%5")
+                         .arg(screen->name())
+                         .arg(out.covered)
+                         .arg(static_cast<double>(out.fade), 0, 'f', 2)
+                         .arg(100 * area / std::max<qint64>(1, static_cast<qint64>(out.geometry.width()) * out.geometry.height()))
+                         .arg(out.damage.rects().size());
+        }
+        return lines.join(QLatin1Char('\n'));
+    }
+    if (args.size() == 1 && args[0] == QLatin1String("panels")) {
+        const auto text = [](const QRectF &r) {
+            return QStringLiteral("%1,%2 %3x%4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+        };
+        QStringList lines;
+        for (const EffectWindow *w : effects->stackingOrder()) {
+            if (w->isDock()) {
+                const SurfaceInterface *surface = w->surface();
+                lines << QStringLiteral("%1: frame=%2 blur=%3 ledge=%4 radius=%5")
+                             .arg(windowIgnoreKey(w),
+                                 text(w->frameGeometry()),
+                                 surface ? text(surface->blurRegion().boundingRect()) : QStringLiteral("-"),
+                                 text(windowColliderRect(w)))
+                             .arg(static_cast<double>(windowCornerRadius(w)));
+            }
+        }
+        return lines.join(QLatin1Char('\n'));
     }
     if (args.size() == 3 && args[0] == QLatin1String("pointer")) {
         auto *self = const_cast<ParticlesEffect *>(this); // NOLINT(cppcoreguidelines-pro-type-const-cast)

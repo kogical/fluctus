@@ -22,6 +22,15 @@
 #define MIN_VISIBLE_SNOW 0.08
 
 /**
+ * Loose snow is light: it speeds up gently (px/s²) and soon reaches its `terminal_speed`.
+ */
+#define GRAVITY 420.0
+
+#define MAX_CLUMPS 900
+
+#define MAX_POWDER 512
+
+/**
  * Active particle preset. Snow is implemented in v1; future presets reuse the same surface model.
  */
 typedef enum FpPreset {
@@ -87,6 +96,14 @@ typedef struct FpConfig {
    */
   uint8_t accumulate_screen_bottom;
   /**
+   * Draw the screen-bottom snowbank in front of windows instead of behind them.
+   */
+  uint8_t screen_bottom_in_front;
+  /**
+   * Snow on desktop widgets keeps creeping outward and pours off their sides.
+   */
+  uint8_t slide_off_widgets;
+  /**
    * Enable cursor air-wake and snow-brushing interaction.
    */
   uint8_t cursor_interaction;
@@ -140,7 +157,7 @@ typedef struct FpConfig {
    */
   float turbulence;
   /**
-   * Mouse brush radius on snowcaps in logical px (`6.0..=48.0`, default `14.0`);
+   * Mouse brush radius on snowcaps in logical px (`6.0..=48.0`, default `18.0`);
    * also scales the falling-flake cursor air-wake.
    */
   float cursor_radius;
@@ -201,8 +218,21 @@ typedef struct FpCollider {
    * Non-zero if snow may accumulate on this collider's top edge.
    */
   uint8_t accumulates;
-  uint8_t _pad;
+  /**
+   * Non-zero for a desktop widget with a see-through card: snow behind it shows, frosted.
+   */
+  uint8_t glass;
 } FpCollider;
+
+/**
+ * Axis-aligned rectangle. Logical screen coordinates unless stated otherwise.
+ */
+typedef struct FpRect {
+  float x;
+  float y;
+  float width;
+  float height;
+} FpRect;
 
 /**
  * Per-frame host inputs passed from KWin into `fp_engine_step`.
@@ -246,6 +276,12 @@ typedef struct FpFrameInput {
    */
   const struct FpCollider *colliders;
   uint32_t collider_count;
+  /**
+   * Screen areas nobody can see (an output covered by a fullscreen app). Snow inside them is
+   * kept exactly as it is and costs nothing until the area is visible again.
+   */
+  const struct FpRect *frozen;
+  uint32_t frozen_count;
 } FpFrameInput;
 
 /**
@@ -264,6 +300,7 @@ typedef struct FpPickResult {
  */
 typedef struct FpStats {
   uint32_t active_flakes;
+  uint32_t active_clumps;
   uint32_t active_puffs;
   uint32_t active_surfaces;
   uint32_t exposed_segments;
@@ -284,6 +321,16 @@ typedef const void *(*FpGlProcAddr)(const char *name, void *user_data);
 typedef struct FpGlRenderer {
   uint8_t _private[0];
 } FpGlRenderer;
+
+/**
+ * Integer scissor rectangle in GL window coordinates (origin at the bottom left).
+ */
+typedef struct FpClipRect {
+  int32_t x;
+  int32_t y;
+  int32_t width;
+  int32_t height;
+} FpClipRect;
 
 /**
  * Host render-target description for one output pass (borrowed directly, zero FBO copies).
@@ -308,6 +355,16 @@ typedef struct FpRenderTarget {
   float output_y;
   float output_width;
   float output_height;
+  /**
+   * Extra opacity multiplier for this pass (fades, window animations).
+   */
+  float opacity;
+  /**
+   * Scissor rects limiting drawing to the repainted region. Null draws unclipped; non-null
+   * with a zero count draws nothing.
+   */
+  const struct FpClipRect *clip;
+  uint32_t clip_count;
 } FpRenderTarget;
 
 #ifdef __cplusplus
@@ -348,7 +405,8 @@ enum FpStatus fp_engine_set_config(struct FpEngine *engine, const struct FpConfi
  *
  * # Safety
  * `engine` and `input` must be valid non-null pointers; when `input->collider_count > 0`,
- * `input->colliders` must point to at least `collider_count` valid `FpCollider` structs.
+ * `input->colliders` must point to at least `collider_count` valid `FpCollider` structs, and
+ * likewise for `input->frozen`.
  */
 enum FpStatus fp_engine_step(struct FpEngine *engine, const struct FpFrameInput *input);
 
@@ -359,6 +417,15 @@ enum FpStatus fp_engine_step(struct FpEngine *engine, const struct FpFrameInput 
  * `engine` must be null or a valid pointer.
  */
 uint8_t fp_engine_is_active(const struct FpEngine *engine);
+
+/**
+ * Logical area one collider's snowcap may draw into; empty when it has none to draw.
+ * The host has to repaint this area for changes to the snowcap to show up.
+ *
+ * # Safety
+ * `engine` must be null or a valid pointer.
+ */
+struct FpRect fp_engine_snowcap_rect(const struct FpEngine *engine, uint64_t collider_id);
 
 /**
  * Bursts all accumulated snow into falling flakes.

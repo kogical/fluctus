@@ -163,7 +163,7 @@ mod tests {
                 1
             },
             accumulates: 1,
-            _pad: 0,
+            glass: 0,
         }
     }
 

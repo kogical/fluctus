@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kogical
 // SPDX-License-Identifier: Apache-2.0
 //
-// Procedural 3D-shaded snow accumulation cap shader (WGSL -> SPIR-V / GLSL 330 / GLES 300).
+// Settled snow: powdery crest, drooping lip and soft daylight shading (WGSL -> SPIR-V / GLSL 330 / GLES 300).
 
 struct FrameUniforms {
     projection: mat4x4<f32>,
@@ -18,84 +18,99 @@ struct FrameUniforms {
 var<uniform> u: FrameUniforms;
 
 struct VsIn {
-    // xy = logical screen pos, z = normalized u along ledge, w = v (0 = bottom lip, 1 = snow crest)
-    @location(0) pos_uv: vec4<f32>,
-    // x = local snow thickness (logical px), y = world x (logical px), z = end taper (0..1), w = water fraction (0..1, reserved for melt)
-    @location(1) metrics: vec4<f32>,
+    // x = logical x, y = logical y of the ledge, z = snow height (px), w = x along the ledge
+    @location(0) column: vec4<f32>,
+    // x = crest slope (px/px), y = per-surface noise offset
+    @location(1) shape: vec2<f32>,
+    @builtin(vertex_index) index: u32,
 };
 
 struct VsOut {
     @builtin(position) clip_pos: vec4<f32>,
-    @location(0) world_pos: vec2<f32>,
-    @location(1) uv: vec2<f32>,
-    @location(2) metrics: vec4<f32>,
+    // x = px along the ledge, y = px above the ledge
+    @location(0) pos: vec2<f32>,
+    // x = snow height, y = crest slope, z = per-surface noise offset
+    @location(1) snow: vec3<f32>,
 };
+
+// Room above the crest for its powdery edge, and below the ledge for the drooping lip.
+const CREST_PAD: f32 = 2.5;
+const LIP_PAD: f32 = 4.0;
 
 @vertex
 fn vs_main(in: VsIn) -> VsOut {
+    let height = in.column.z;
+    // Bare ledge collapses to a zero-area strip.
+    let present = step(0.05, height);
+    var above = -LIP_PAD * present;
+    if (in.index & 1u) == 1u {
+        above = (height + CREST_PAD) * present;
+    }
     var out: VsOut;
-    out.clip_pos = u.projection * vec4<f32>(in.pos_uv.xy, 0.0, 1.0);
-    out.world_pos = in.pos_uv.xy;
-    out.uv = in.pos_uv.zw;
-    out.metrics = in.metrics;
+    out.clip_pos = u.projection * vec4<f32>(in.column.x, in.column.y - above, 0.0, 1.0);
+    out.pos = vec2<f32>(in.column.w, above);
+    out.snow = vec3<f32>(height, in.shape.x, in.shape.y);
     return out;
 }
 
 fn hash21(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(123.34, 456.21));
-    let d = dot(q, q + 45.32);
-    return fract(d * (q.x + q.y));
+    var q = fract(vec3<f32>(p.xyx) * 0.1031);
+    q = q + dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let s = f * f * (3.0 - 2.0 * f);
+    let top = mix(hash21(i), hash21(i + vec2<f32>(1.0, 0.0)), s.x);
+    let bottom = mix(hash21(i + vec2<f32>(0.0, 1.0)), hash21(i + vec2<f32>(1.0, 1.0)), s.x);
+    return mix(top, bottom, s.y);
 }
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let v = in.uv.y;
-    let thickness = in.metrics.x;
-    let end_taper = in.metrics.z;
-    let melt = clamp(in.metrics.w, 0.0, 1.0);
+    let height = in.snow.x;
+    let slope = in.snow.y;
+    // Texture is anchored to the ledge, so it travels with the window.
+    let at = vec2<f32>(in.pos.x + in.snow.z, in.pos.y);
+    let edge = 0.6 / u.cursor_scale_opacity.z;
 
-    if thickness < 0.12 || end_taper < 0.01 {
+    // Loose grains break up the crest; the lip droops unevenly over the edge below.
+    let grain = noise(vec2<f32>(at.x * 0.42, in.snow.z)) * 0.65
+        + noise(vec2<f32>(at.x * 1.1, in.snow.z + 9.0)) * 0.35;
+    let crest = height + (grain - 0.5) * min(height * 0.5, 2.6);
+    let droop = noise(vec2<f32>(at.x * 0.085, in.snow.z + 21.0));
+    let lip = min(height * 0.3, 0.6 + 2.8 * droop * droop);
+    let below_crest = crest - in.pos.y;
+    let body = smoothstep(-edge, edge, below_crest)
+        * smoothstep(-edge, edge, in.pos.y + lip)
+        * smoothstep(0.08, 0.9, height);
+    if body < 0.003 {
         discard;
     }
 
-    // Crisp anti-aliased top crest and gentle overhanging lip hugging the window/widget border.
-    let aa = clamp(1.15 / max(thickness + 2.0, 2.0), 0.025, 0.35);
-    let top_mask = 1.0 - smoothstep(1.0 - aa * 1.4, 1.0, v);
-    let bottom_mask = smoothstep(0.0, aa * 1.1, v);
-    let presence = smoothstep(0.12, 1.4, thickness) * end_taper;
-    let silhouette = top_mask * bottom_mask * presence;
+    // Daylight from the upper left: the crest catches it, lee slopes and the base turn blue-grey.
+    let facing = clamp(0.62 + slope * 0.55, 0.0, 1.0);
+    // Shade by the drift itself, not its grainy outline, which would show as vertical streaks.
+    let inside = max(height - in.pos.y, 0.0);
+    let depth = clamp(inside / max(height + 2.0, 3.0), 0.0, 1.0);
+    let rim = 1.0 - smoothstep(0.0, 3.6, inside);
+    let mottle = noise(at * vec2<f32>(0.16, 0.24)) * 0.6 + noise(at * 0.7) * 0.4;
+    let light = 0.80 * (1.0 - depth * 0.62) + 0.20 * facing + rim * 0.34 * (0.35 + 0.65 * facing)
+        + (mottle - 0.5) * 0.16;
+    let shade = vec3<f32>(0.70, 0.775, 0.875);
+    let sunlit = vec3<f32>(0.995, 0.998, 1.0);
+    var rgb = mix(shade, sunlit, clamp(light, 0.0, 1.0));
 
-    // Natural soft powdered-snow shading:
-    // Subtle cool-grey ambient occlusion right at the base lip so it reads crisply on both
-    // light and dark titlebars without looking artificially blue.
-    let contact_col = vec3<f32>(0.78, 0.83, 0.90);
-    let shadow_col = vec3<f32>(0.90, 0.93, 0.97);
-    let body_col = vec3<f32>(0.97, 0.985, 1.0);
-    let crest_col = vec3<f32>(1.0, 1.0, 1.0);
+    // A few ice crystals that glint slowly.
+    let cell = floor(at * 0.5);
+    let pick = hash21(cell);
+    let glint = smoothstep(0.985, 1.0, pick)
+        * pow(0.5 + 0.5 * sin(u.reference_white_time.w * 0.9 + pick * 4000.0), 6.0);
+    rgb = min(rgb + vec3<f32>(0.22) * glint, vec3<f32>(1.0));
 
-    let contact_band = smoothstep(0.0, 0.16, v);
-    let shadow_band = smoothstep(0.14, 0.45, v);
-    let crest_band = smoothstep(0.60, 0.92, v);
-    var rgb = mix(contact_col, shadow_col, contact_band);
-    rgb = mix(rgb, body_col, shadow_band);
-    rgb = mix(rgb, crest_col, crest_band * 0.9);
-
-    // Subtle crystalline sparkle glints across the upper snow crust, boosted near the cursor.
-    let cell = floor(in.world_pos * 0.45);
-    let n = hash21(cell);
-    let cursor_dist = length(in.world_pos - u.cursor_scale_opacity.xy);
-    let cursor_boost = exp(-cursor_dist * cursor_dist / (110.0 * 110.0));
-    let shimmer = 0.5 + 0.5 * sin(u.reference_white_time.w * 2.2 + n * 62.83 + cursor_dist * 0.04);
-    let sparkle = smoothstep(0.955, 0.995, n) * shimmer * smoothstep(0.35, 0.85, v) * (0.25 + 0.75 * cursor_boost);
-    rgb = rgb + vec3<f32>(0.18, 0.20, 0.24) * sparkle;
-
-    // Future melt hint: slightly cooler and more translucent when wet.
-    let wet_alpha = mix(0.96, 0.55, melt);
-    let alpha = clamp(silhouette * wet_alpha * u.cursor_scale_opacity.w, 0.0, 1.0);
-    if alpha < 0.002 {
-        discard;
-    }
-
+    let alpha = clamp(body * 0.985 * u.cursor_scale_opacity.w, 0.0, 1.0);
     let lit = rgb * u.reference_white_time.xyz;
     return vec4<f32>(lit * alpha, alpha);
 }
