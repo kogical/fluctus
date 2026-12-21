@@ -68,6 +68,24 @@ private Q_SLOTS:
         QVERIFY(!controller.currentRegion().isEmpty());
     }
 
+    void testBlurIsSentAgainOncePanelSettles() {
+        // Plasma's PanelView silently clears the blur when its floating animation ends.
+        QQuickWindow window;
+        BlurRegionController controller;
+        QSignalSpy applied(&controller, &BlurRegionController::applied);
+        controller.setWindow(&window);
+        controller.setWindowPillRect(QRectF(0.0, 0.0, 200.0, 50.0));
+        window.show();
+        QTRY_VERIFY(applied.count() > 0);
+        QTest::qWait(100);
+        const auto settled = applied.count();
+        QTRY_COMPARE(applied.count(), settled + 1);
+        // And then it stays quiet.
+        QTest::qWait(600);
+        QCOMPARE(applied.count(), settled + 1);
+        controller.setWindow(nullptr);
+    }
+
     void testDockLayoutBlurMaskAcceptsRegionAndClearsOnUndefined() {
         DockLayoutItem item;
         QVERIFY(item.blurMask().value<QRegion>().isEmpty());
