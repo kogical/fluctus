@@ -1,6 +1,6 @@
 # Living inside a Plasma panel
 
-Verified: 2026-12-19 · Covers: `extensions/dock/src/quick/BlurRegionController.cpp`, `extensions/dock/src/quick/DockLayoutItem.cpp`, `extensions/dock/src/backend/FluctusApplet.cpp`, `extensions/dock/src/backend/ShortcutManager.cpp`, `extensions/dock/package/metadata.json`, `extensions/dock/package/contents/ui/main.qml`, `extensions/dock/package/contents/config/main.xml`, `extensions/dock/layout-templates`
+Verified: 2026-12-21 · Covers: `extensions/dock/src/quick/BlurRegionController.cpp`, `extensions/dock/src/quick/DockLayoutItem.cpp`, `extensions/dock/src/backend/FluctusApplet.cpp`, `extensions/dock/src/backend/ShortcutManager.cpp`, `extensions/dock/package/metadata.json`, `extensions/dock/package/contents/ui/main.qml`, `extensions/dock/package/contents/config/main.xml`, `extensions/dock/layout-templates`
 
 What Plasma 6.8 on Wayland lets a panel applet do, and how the dock works within it.
 
@@ -21,7 +21,7 @@ What Plasma 6.8 on Wayland lets a panel applet do, and how the dock works within
 ## Blur, contrast and the panel background
 
 - `backgroundMode` 0, *Default (Panel)*, is the default: the dock draws no pill and `blurEnabled` stays false, so Plasma's `PanelView` and Panel Colorizer keep full control of the panel window.
-- In the pill modes, `BlurRegionController` sets a rounded blur and contrast region through `KWindowEffects`. `PanelView` resets blur on resize, theme, opacity and edit-mode changes (last call wins), so the controller re-applies on window geometry, screen and visibility changes.
+- In the pill modes, `BlurRegionController` sets a rounded blur and contrast region through `KWindowEffects`. `PanelView` resets blur on resize, theme, opacity and edit-mode changes (last call wins), so the controller re-applies on window geometry, screen, visibility, background hint and theme changes. `PanelView` also resets it when its floating animation ends, at every login and without any signal, so the controller sends the region once more after things settle (`m_confirmTimer`) and requests a frame, because the compositor only takes a region over with the next commit.
 - It records what it enabled (`m_appliedBlur`, `m_appliedContrast`) and only turns blur or contrast off if Fluctus turned it on. Never call `enableBlurBehind(…, false)` or `enableBackgroundContrast(…, false)` otherwise: it would remove Plasma's own panel blur.
 - *Hide the panel behind the dock* (`FluctusApplet::setHidePanelBackground`) removes the panel's frame, blur and shadow, and `restorePanelBackground()` puts them back when the option is turned off or the widget is removed. When Panel Colorizer manages the background, the dock leaves it alone.
 - With Fluctus Glass running, the pill's glass is requested by `DockLayoutItem` through `GlassRequest`; see [glass/effect.md](../glass/effect.md).

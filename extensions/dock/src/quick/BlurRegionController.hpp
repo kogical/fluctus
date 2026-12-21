@@ -57,6 +57,10 @@ public Q_SLOTS:
     /// Schedules a coalesced re-application (next event-loop pass).
     void reapply();
 
+Q_SIGNALS:
+    /// The region was sent to the compositor.
+    void applied();
+
 private:
     /// Region Plasma's own panel background blurs (empty when the panel has no background),
     /// so enabling the pill blur never strips blur from a visible panel background.
@@ -69,6 +73,7 @@ private:
     QPointer<QQuickItem> m_panelRoot;
     QList<QMetaObject::Connection> m_panelConnections;
     QTimer m_applyTimer;
+    QTimer m_confirmTimer;
     bool m_enabled{true};
     bool m_appliedBlur{false};
     bool m_appliedContrast{false};

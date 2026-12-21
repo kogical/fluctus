@@ -272,6 +272,8 @@ void FluctusApplet::init() {
             }
         });
     refreshSystemAnimationSettings();
+    // PanelView rewrites the panel's blur on every theme change; have the dock put its own back.
+    connect(&m_plasmaTheme, &Plasma::Theme::themeChanged, this, &FluctusApplet::panelBackgroundStateChanged);
     refreshDualGpuState();
     refreshStockBlurRedundant();
     // Our effect owns a D-Bus name while loaded: react to it instantly.
