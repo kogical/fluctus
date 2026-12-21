@@ -9,7 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 #[cfg(feature = "gl")]
 use crate::core::FpRenderTarget;
-use crate::core::{FpCollider, FpConfig, FpFrameInput, FpPickResult, FpStats, FpStatus};
+use crate::core::{FpCollider, FpConfig, FpFrameInput, FpPickResult, FpRect, FpStats, FpStatus};
 use crate::sim::ParticleEngine;
 
 #[cfg(feature = "gl")]
@@ -95,7 +95,8 @@ pub unsafe extern "C" fn fp_engine_set_config(
 ///
 /// # Safety
 /// `engine` and `input` must be valid non-null pointers; when `input->collider_count > 0`,
-/// `input->colliders` must point to at least `collider_count` valid `FpCollider` structs.
+/// `input->colliders` must point to at least `collider_count` valid `FpCollider` structs, and
+/// likewise for `input->frozen`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fp_engine_step(
     engine: *mut FpEngine,
@@ -113,7 +114,12 @@ pub unsafe extern "C" fn fp_engine_step(
         } else {
             core::slice::from_raw_parts(inp.colliders, inp.collider_count as usize)
         };
-        (*engine.cast::<ParticleEngine>()).step(&inp, colliders);
+        let frozen: &[FpRect] = if inp.frozen_count == 0 || inp.frozen.is_null() {
+            &[]
+        } else {
+            core::slice::from_raw_parts(inp.frozen, inp.frozen_count as usize)
+        };
+        (*engine.cast::<ParticleEngine>()).step(&inp, colliders, frozen);
         FpStatus::Ok
     })
 }
@@ -131,6 +137,33 @@ pub unsafe extern "C" fn fp_engine_is_active(engine: *const FpEngine) -> u8 {
         u8::from((*engine.cast::<ParticleEngine>()).is_visually_active())
     }))
     .unwrap_or(0)
+}
+
+/// Logical area one collider's snowcap may draw into; empty when it has none to draw.
+/// The host has to repaint this area for changes to the snowcap to show up.
+///
+/// # Safety
+/// `engine` must be null or a valid pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fp_engine_snowcap_rect(
+    engine: *const FpEngine,
+    collider_id: u64,
+) -> FpRect {
+    if engine.is_null() {
+        return FpRect::default();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*engine.cast::<ParticleEngine>())
+            .snowcap_bounds(collider_id)
+            .map(|[x, y, width, height]| FpRect {
+                x,
+                y,
+                width,
+                height,
+            })
+            .unwrap_or_default()
+    }))
+    .unwrap_or_default()
 }
 
 /// Bursts all accumulated snow into falling flakes.

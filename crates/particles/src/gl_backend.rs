@@ -19,7 +19,7 @@ use crate::core::{
     SnowcapVertex,
 };
 use crate::shaders::{gl_reflection, gles300, glsl330};
-use crate::sim::ParticleEngine;
+use crate::sim::{ParticleEngine, SnowcapRange};
 
 /// Unit quad corners for instanced snowflake rendering.
 const UNIT_QUAD: [[f32; 2]; 6] = [
@@ -108,6 +108,8 @@ struct SavedGlState {
     cull_enabled: bool,
     depth_enabled: bool,
     stencil_enabled: bool,
+    scissor_enabled: bool,
+    scissor_box: [i32; 4],
     color_mask: [bool; 4],
     program: i32,
     vao: i32,
@@ -129,6 +131,9 @@ impl SavedGlState {
             let cull_enabled = gl.is_enabled(glow::CULL_FACE);
             let depth_enabled = gl.is_enabled(glow::DEPTH_TEST);
             let stencil_enabled = gl.is_enabled(glow::STENCIL_TEST);
+            let scissor_enabled = gl.is_enabled(glow::SCISSOR_TEST);
+            let mut scissor_box = [0i32; 4];
+            gl.get_parameter_i32_slice(glow::SCISSOR_BOX, &mut scissor_box);
             let mut cm = [1i32; 4];
             gl.get_parameter_i32_slice(glow::COLOR_WRITEMASK, &mut cm);
             let color_mask = [cm[0] != 0, cm[1] != 0, cm[2] != 0, cm[3] != 0];
@@ -149,6 +154,8 @@ impl SavedGlState {
                 cull_enabled,
                 depth_enabled,
                 stencil_enabled,
+                scissor_enabled,
+                scissor_box,
                 color_mask,
                 program,
                 vao,
@@ -172,6 +179,9 @@ impl SavedGlState {
             set_cap(gl, glow::CULL_FACE, self.cull_enabled);
             set_cap(gl, glow::DEPTH_TEST, self.depth_enabled);
             set_cap(gl, glow::STENCIL_TEST, self.stencil_enabled);
+            set_cap(gl, glow::SCISSOR_TEST, self.scissor_enabled);
+            let [x, y, width, height] = self.scissor_box;
+            gl.scissor(x, y, width, height);
             gl.color_mask(
                 self.color_mask[0],
                 self.color_mask[1],
@@ -241,7 +251,7 @@ unsafe fn set_cap(gl: &glow::Context, cap: u32, on: bool) {
     }
 }
 
-/// Persistent streaming vertex/instance buffer that only reallocates when a frame exceeds its high-water mark.
+/// Persistent streaming vertex/instance buffer that only grows when a frame exceeds its high-water mark.
 struct StreamingBuffer {
     handle: glow::Buffer,
     capacity_bytes: usize,
@@ -267,10 +277,14 @@ impl StreamingBuffer {
         unsafe {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.handle));
             if bytes.len() > self.capacity_bytes {
-                let next = bytes.len().next_power_of_two();
-                gl.buffer_data_size(glow::ARRAY_BUFFER, next as i32, glow::STREAM_DRAW);
-                self.capacity_bytes = next;
+                self.capacity_bytes = bytes.len().next_power_of_two();
             }
+            // Orphan the old storage so the driver never waits for a frame still using it.
+            gl.buffer_data_size(
+                glow::ARRAY_BUFFER,
+                self.capacity_bytes as i32,
+                glow::STREAM_DRAW,
+            );
             gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes);
         }
     }
@@ -278,6 +292,68 @@ impl StreamingBuffer {
     unsafe fn delete(self, gl: &glow::Context) {
         unsafe {
             gl.delete_buffer(self.handle);
+        }
+    }
+}
+
+/// Instanced flakes of one layer.
+struct FlakeLayer {
+    vao: glow::VertexArray,
+    instances: StreamingBuffer,
+    count: i32,
+}
+
+impl FlakeLayer {
+    unsafe fn new(gl: &glow::Context, quad_vbo: glow::Buffer) -> Result<Self, FpStatus> {
+        unsafe {
+            let instances = StreamingBuffer::new(gl, 2048 * size_of::<FlakeInstance>())?;
+            let vao = gl.create_vertex_array().map_err(|_| FpStatus::GlError)?;
+            gl.bind_vertex_array(Some(vao));
+            // loc 0 = quad corner (per vertex), loc 1..=3 = FlakeInstance (per instance).
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(quad_vbo));
+            gl.enable_vertex_attrib_array(0);
+            gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, 8, 0);
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(instances.handle));
+            let stride = size_of::<FlakeInstance>() as i32;
+            for location in 1..=3 {
+                let offset = (location as i32 - 1) * 16;
+                gl.enable_vertex_attrib_array(location);
+                gl.vertex_attrib_pointer_f32(location, 4, glow::FLOAT, false, stride, offset);
+                gl.vertex_attrib_divisor(location, 1);
+            }
+            Ok(Self {
+                vao,
+                instances,
+                count: 0,
+            })
+        }
+    }
+
+    unsafe fn upload(&mut self, gl: &glow::Context, instances: &[FlakeInstance]) {
+        self.count = instances.len() as i32;
+        unsafe { self.instances.upload(gl, bytemuck::cast_slice(instances)) };
+    }
+
+    unsafe fn delete(self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_vertex_array(self.vao);
+            self.instances.delete(gl);
+        }
+    }
+}
+
+/// Runs `draw` once per clip rect of `target`, or once unclipped when it has none.
+unsafe fn draw_clipped(gl: &glow::Context, target: &FpRenderTarget, draw: impl Fn()) {
+    unsafe {
+        if target.clip.is_null() {
+            gl.disable(glow::SCISSOR_TEST);
+            draw();
+            return;
+        }
+        gl.enable(glow::SCISSOR_TEST);
+        for r in core::slice::from_raw_parts(target.clip, target.clip_count as usize) {
+            gl.scissor(r.x, r.y, r.width, r.height);
+            draw();
         }
     }
 }
@@ -291,12 +367,13 @@ pub struct GlRenderer {
     ubo: glow::Buffer,
 
     quad_vbo: glow::Buffer,
-    flakes_vao: glow::VertexArray,
-    flakes_inst_vbo: StreamingBuffer,
+    background: FlakeLayer,
+    foreground: FlakeLayer,
+    instances_generation: u64,
 
     snowcap_vao: glow::VertexArray,
     snowcap_vbo: StreamingBuffer,
-    snowcap_uploaded_count: u32,
+    snowcaps_generation: u64,
 
     highlight_vao: glow::VertexArray,
     highlight_vbo: StreamingBuffer,
@@ -371,7 +448,6 @@ impl GlRenderer {
                 glow::STREAM_DRAW,
             );
 
-            // Instanced flakes VAO: loc 0 = quad corner (per vertex), loc 1 & 2 = FlakeInstance (per instance).
             let quad_vbo = gl.create_buffer().map_err(|_| FpStatus::GlError)?;
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(quad_vbo));
             gl.buffer_data_u8_slice(
@@ -380,24 +456,10 @@ impl GlRenderer {
                 glow::STATIC_DRAW,
             );
 
-            let flakes_inst_vbo = StreamingBuffer::new(&gl, 2560 * size_of::<FlakeInstance>())?;
-            let flakes_vao = gl.create_vertex_array().map_err(|_| FpStatus::GlError)?;
-            gl.bind_vertex_array(Some(flakes_vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(quad_vbo));
-            gl.enable_vertex_attrib_array(0);
-            gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, 8, 0);
-            gl.vertex_attrib_divisor(0, 0);
+            let background = FlakeLayer::new(&gl, quad_vbo)?;
+            let foreground = FlakeLayer::new(&gl, quad_vbo)?;
 
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(flakes_inst_vbo.handle));
-            let flake_stride = size_of::<FlakeInstance>() as i32;
-            gl.enable_vertex_attrib_array(1);
-            gl.vertex_attrib_pointer_f32(1, 4, glow::FLOAT, false, flake_stride, 0);
-            gl.vertex_attrib_divisor(1, 1);
-            gl.enable_vertex_attrib_array(2);
-            gl.vertex_attrib_pointer_f32(2, 4, glow::FLOAT, false, flake_stride, 16);
-            gl.vertex_attrib_divisor(2, 1);
-
-            // Snowcap triangle-list VAO: loc 0 = pos_uv, loc 1 = metrics.
+            // Snowcap triangle-strip VAO: loc 0 = column, loc 1 = shape.
             let snowcap_vbo = StreamingBuffer::new(&gl, 8192 * size_of::<SnowcapVertex>())?;
             let snowcap_vao = gl.create_vertex_array().map_err(|_| FpStatus::GlError)?;
             gl.bind_vertex_array(Some(snowcap_vao));
@@ -406,7 +468,7 @@ impl GlRenderer {
             gl.enable_vertex_attrib_array(0);
             gl.vertex_attrib_pointer_f32(0, 4, glow::FLOAT, false, snow_stride, 0);
             gl.enable_vertex_attrib_array(1);
-            gl.vertex_attrib_pointer_f32(1, 4, glow::FLOAT, false, snow_stride, 16);
+            gl.vertex_attrib_pointer_f32(1, 2, glow::FLOAT, false, snow_stride, 16);
 
             // Pick highlight VAO: loc 0 = pos_local, loc 1 = box_params.
             let highlight_vbo = StreamingBuffer::new(&gl, 64 * size_of::<HighlightVertex>())?;
@@ -427,30 +489,44 @@ impl GlRenderer {
                 highlight_prog,
                 ubo,
                 quad_vbo,
-                flakes_vao,
-                flakes_inst_vbo,
+                background,
+                foreground,
+                instances_generation: 0,
                 snowcap_vao,
                 snowcap_vbo,
-                snowcap_uploaded_count: 0,
+                snowcaps_generation: 0,
                 highlight_vao,
                 highlight_vbo,
             })
         }
     }
 
-    /// Uploads the frame's snowcap geometry once (shared across every `render_collider` call in
-    /// the frame so per-window draws do zero CPU->GPU uploads).
+    /// Uploads whatever geometry changed since the last call. Call it before drawing a frame;
+    /// frames without a simulation tick upload nothing.
     ///
     /// # Safety
     /// Must be called on the GL context that created this renderer.
     pub unsafe fn upload_frame(&mut self, engine: &ParticleEngine) {
+        let flakes_changed = self.instances_generation != engine.instances_generation;
+        let snowcaps_changed = self.snowcaps_generation != engine.snowcaps_generation;
+        if !flakes_changed && !snowcaps_changed {
+            return;
+        }
         let _guard = unsafe { StateGuard::new(&self.gl) };
-        let verts = &engine.snowcap_vertices;
-        self.snowcap_uploaded_count = verts.len() as u32;
-        if !verts.is_empty() {
+        if flakes_changed {
+            self.instances_generation = engine.instances_generation;
+            unsafe {
+                self.background
+                    .upload(&self.gl, &engine.background_instances);
+                self.foreground
+                    .upload(&self.gl, &engine.foreground_instances);
+            }
+        }
+        if snowcaps_changed {
+            self.snowcaps_generation = engine.snowcaps_generation;
             unsafe {
                 self.snowcap_vbo
-                    .upload(&self.gl, bytemuck::cast_slice(verts));
+                    .upload(&self.gl, bytemuck::cast_slice(&engine.snowcap_vertices));
             }
         }
     }
@@ -475,8 +551,13 @@ impl GlRenderer {
                 target.reference_white[2],
                 engine.time_seconds(),
             ],
-            cursor_scale_opacity: [cursor[0], cursor[1], target.scale, engine.config().opacity],
-            mask_meta: [mask_count as f32, 0.0, 0.0, 0.0],
+            cursor_scale_opacity: [
+                cursor[0],
+                cursor[1],
+                target.scale,
+                engine.config().opacity * target.opacity,
+            ],
+            mask_meta: [mask_count as f32, engine.lag_seconds(), 0.0, 0.0],
             mask_rects: engine.plasmoid_mask_rects,
             mask_radii: engine.plasmoid_mask_radii,
         };
@@ -492,8 +573,49 @@ impl GlRenderer {
         }
     }
 
+    unsafe fn draw_flakes(&self, layer: &FlakeLayer, target: &FpRenderTarget) {
+        if layer.count == 0 {
+            return;
+        }
+        unsafe {
+            self.gl.use_program(Some(self.flakes_prog.program));
+            self.gl.bind_vertex_array(Some(layer.vao));
+            draw_clipped(&self.gl, target, || {
+                self.gl
+                    .draw_arrays_instanced(glow::TRIANGLES, 0, 6, layer.count);
+            });
+        }
+    }
+
+    /// Draws every uploaded snowcap on this output that matches `wanted`.
+    unsafe fn draw_snowcaps(
+        &self,
+        engine: &ParticleEngine,
+        target: &FpRenderTarget,
+        wanted: impl Fn(&SnowcapRange) -> bool,
+    ) {
+        if self.snowcaps_generation != engine.snowcaps_generation {
+            return;
+        }
+        unsafe {
+            self.gl.use_program(Some(self.snowcap_prog.program));
+            self.gl.bind_vertex_array(Some(self.snowcap_vao));
+            for range in &engine.snowcap_ranges {
+                if wanted(range) {
+                    draw_clipped(&self.gl, target, || {
+                        self.gl.draw_arrays(
+                            glow::TRIANGLE_STRIP,
+                            range.start as i32,
+                            range.count as i32,
+                        );
+                    });
+                }
+            }
+        }
+    }
+
     /// Draws the desktop layer (right after `DesktopView` paints): background snow behind open
-    /// windows + snowcaps sitting on desktop plasmoids.
+    /// windows, snowcaps on desktop plasmoids and normally the screen-bottom snowbank.
     ///
     /// # Safety
     /// Must be called with the host's output FBO bound on the owning GL context.
@@ -502,48 +624,21 @@ impl GlRenderer {
         engine: &ParticleEngine,
         target: &FpRenderTarget,
     ) {
-        let has_bg = !engine.background_instances.is_empty();
-        let has_plasmoid_caps = engine
-            .snowcap_ranges
-            .iter()
-            .any(|r| r.kind == FpColliderKind::Plasmoid && r.count > 0);
-        if !has_bg && !has_plasmoid_caps {
+        let bottom_here = engine.config().screen_bottom_in_front == 0;
+        let wanted = |r: &SnowcapRange| match r.kind {
+            FpColliderKind::Plasmoid => true,
+            FpColliderKind::ScreenBottom => bottom_here,
+            _ => false,
+        };
+        if self.background.count == 0 && !engine.snowcap_ranges.iter().any(wanted) {
             return;
         }
 
         let _guard = unsafe { StateGuard::new(&self.gl) };
         unsafe {
             self.bind_uniforms(engine, target, true);
-
-            if has_bg {
-                self.flakes_inst_vbo
-                    .upload(&self.gl, bytemuck::cast_slice(&engine.background_instances));
-                self.gl.use_program(Some(self.flakes_prog.program));
-                self.gl.bind_vertex_array(Some(self.flakes_vao));
-                self.gl.draw_arrays_instanced(
-                    glow::TRIANGLES,
-                    0,
-                    6,
-                    engine.background_instances.len() as i32,
-                );
-            }
-
-            if has_plasmoid_caps && self.snowcap_uploaded_count > 0 {
-                self.gl.use_program(Some(self.snowcap_prog.program));
-                self.gl.bind_vertex_array(Some(self.snowcap_vao));
-                for range in &engine.snowcap_ranges {
-                    if range.kind == FpColliderKind::Plasmoid
-                        && range.count > 0
-                        && range.start + range.count <= self.snowcap_uploaded_count
-                    {
-                        self.gl.draw_arrays(
-                            glow::TRIANGLES,
-                            range.start as i32,
-                            range.count as i32,
-                        );
-                    }
-                }
-            }
+            self.draw_flakes(&self.background, target);
+            self.draw_snowcaps(engine, target, wanted);
         }
     }
 
@@ -557,29 +652,19 @@ impl GlRenderer {
         collider_id: u64,
         target: &FpRenderTarget,
     ) {
-        let Some(range) = engine
-            .snowcap_ranges
-            .iter()
-            .find(|r| r.collider_id == collider_id && r.count > 0)
-        else {
-            return;
-        };
-        if range.start + range.count > self.snowcap_uploaded_count {
+        let wanted = |r: &SnowcapRange| r.collider_id == collider_id;
+        if !engine.snowcap_ranges.iter().any(wanted) {
             return;
         }
-
         let _guard = unsafe { StateGuard::new(&self.gl) };
         unsafe {
             self.bind_uniforms(engine, target, false);
-            self.gl.use_program(Some(self.snowcap_prog.program));
-            self.gl.bind_vertex_array(Some(self.snowcap_vao));
-            self.gl
-                .draw_arrays(glow::TRIANGLES, range.start as i32, range.count as i32);
+            self.draw_snowcaps(engine, target, wanted);
         }
     }
 
-    /// Draws the foreground layer at the end of the screen pass: screen-bottom snowbank,
-    /// foreground snow flakes, and the click-to-ignore hover outline (when pick mode is active).
+    /// Draws the foreground layer at the end of the screen pass: screen-bottom snowbank (if
+    /// it belongs in front of windows), foreground flakes, and the click-to-ignore outline.
     ///
     /// # Safety
     /// Must be called with the host's output FBO bound on the owning GL context.
@@ -588,57 +673,29 @@ impl GlRenderer {
         engine: &ParticleEngine,
         target: &FpRenderTarget,
     ) {
-        let has_fg = !engine.foreground_instances.is_empty();
-        let has_bottom = engine
-            .snowcap_ranges
-            .iter()
-            .any(|r| r.kind == FpColliderKind::ScreenBottom && r.count > 0);
+        let bottom_here = engine.config().screen_bottom_in_front != 0;
+        let wanted = |r: &SnowcapRange| bottom_here && r.kind == FpColliderKind::ScreenBottom;
         let has_highlight = !engine.highlight_vertices.is_empty();
-        if !has_fg && !has_bottom && !has_highlight {
+        if self.foreground.count == 0 && !engine.snowcap_ranges.iter().any(wanted) && !has_highlight
+        {
             return;
         }
 
         let _guard = unsafe { StateGuard::new(&self.gl) };
         unsafe {
             self.bind_uniforms(engine, target, false);
-
-            if has_bottom && self.snowcap_uploaded_count > 0 {
-                self.gl.use_program(Some(self.snowcap_prog.program));
-                self.gl.bind_vertex_array(Some(self.snowcap_vao));
-                for range in &engine.snowcap_ranges {
-                    if range.kind == FpColliderKind::ScreenBottom
-                        && range.count > 0
-                        && range.start + range.count <= self.snowcap_uploaded_count
-                    {
-                        self.gl.draw_arrays(
-                            glow::TRIANGLES,
-                            range.start as i32,
-                            range.count as i32,
-                        );
-                    }
-                }
-            }
-
-            if has_fg {
-                self.flakes_inst_vbo
-                    .upload(&self.gl, bytemuck::cast_slice(&engine.foreground_instances));
-                self.gl.use_program(Some(self.flakes_prog.program));
-                self.gl.bind_vertex_array(Some(self.flakes_vao));
-                self.gl.draw_arrays_instanced(
-                    glow::TRIANGLES,
-                    0,
-                    6,
-                    engine.foreground_instances.len() as i32,
-                );
-            }
+            self.draw_snowcaps(engine, target, wanted);
+            self.draw_flakes(&self.foreground, target);
 
             if has_highlight {
                 self.highlight_vbo
                     .upload(&self.gl, bytemuck::cast_slice(&engine.highlight_vertices));
                 self.gl.use_program(Some(self.highlight_prog.program));
                 self.gl.bind_vertex_array(Some(self.highlight_vao));
-                self.gl
-                    .draw_arrays(glow::TRIANGLES, 0, engine.highlight_vertices.len() as i32);
+                draw_clipped(&self.gl, target, || {
+                    self.gl
+                        .draw_arrays(glow::TRIANGLES, 0, engine.highlight_vertices.len() as i32);
+                });
             }
         }
     }
@@ -654,8 +711,8 @@ impl GlRenderer {
             self.highlight_prog.delete(&self.gl);
             self.gl.delete_buffer(self.ubo);
             self.gl.delete_buffer(self.quad_vbo);
-            self.gl.delete_vertex_array(self.flakes_vao);
-            self.flakes_inst_vbo.delete(&self.gl);
+            self.background.delete(&self.gl);
+            self.foreground.delete(&self.gl);
             self.gl.delete_vertex_array(self.snowcap_vao);
             self.snowcap_vbo.delete(&self.gl);
             self.gl.delete_vertex_array(self.highlight_vao);

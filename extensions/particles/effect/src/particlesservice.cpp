@@ -6,6 +6,7 @@
 #include "FluctusParticles/ParticlesProtocol.hpp"
 
 #include <QDBusArgument>
+#include <QSet>
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDBusMessage>
@@ -31,6 +32,7 @@ struct ParsedContainment {
     QMap<QString, QString> geometries; // key -> value (ItemGeometries-WxH / ItemGeometriesHorizontal)
     QMap<QString, QString> appletPlugins; // appletId -> plugin id
     QMap<QString, float> appletRadii;     // appletId -> cornerRadius
+    QSet<QString> themedApplets;          // Fluctus cards set to the Plasma theme's surface
 };
 
 QString friendlyAppletLabel(const QString &pluginId, const QString &appletId) {
@@ -141,6 +143,10 @@ std::vector<PlasmoidCollider> parsePlasmaAppletsConfig(
             }
         } else if (!inAppearance && k == QLatin1String("plugin")) {
             c.appletPlugins.insert(currentApplet, v);
+        } else if (inAppearance && k == QLatin1String("surfaceMaterial")) {
+            if (v.toInt() == 2) {
+                c.themedApplets.insert(currentApplet);
+            }
         } else if (inAppearance && k == QLatin1String("cornerRadius")) {
             bool ok = false;
             const float rad = v.toFloat(&ok);
@@ -239,6 +245,7 @@ std::vector<PlasmoidCollider> parsePlasmaAppletsConfig(
                 .height = h,
                 .radius = radius,
                 .hasBackground = true,
+                .glass = isFluctusCard && !c.themedApplets.contains(appletId),
             });
         }
     }
@@ -387,6 +394,7 @@ void ParticlesService::setPlasmoidsDirect(const QVariantList &colliders) {
             .height = h,
             .radius = clampFinite(m.value(QString(protocol::collider::kRadius)), 8.0F, 0.0F, 64.0F),
             .hasBackground = m.value(QString(protocol::collider::kHasBackground), true).toBool(),
+            .glass = m.value(QString(protocol::collider::kGlass), false).toBool(),
         });
     }
 
@@ -431,6 +439,8 @@ QVariantMap ParticlesService::GetState() {
         {QString(protocol::key::kAccumulatePanels), m_config.accumulate_panels != 0},
         {QString(protocol::key::kAccumulatePlasmoids), m_config.accumulate_plasmoids != 0},
         {QString(protocol::key::kAccumulateScreenBottom), m_config.accumulate_screen_bottom != 0},
+        {QString(protocol::key::kScreenBottomInFront), m_config.screen_bottom_in_front != 0},
+        {QString(protocol::key::kSlideOffWidgets), m_config.slide_off_widgets != 0},
         {QString(protocol::key::kCursorInteraction), m_config.cursor_interaction != 0},
         {QString(protocol::key::kBackgroundLayer), m_config.background_layer != 0},
         {QString(protocol::key::kForegroundLayer), m_config.foreground_layer != 0},
@@ -490,6 +500,12 @@ void ParticlesService::SetConfig(const QVariantMap &params) {
     }
     if (params.contains(QString(protocol::key::kAccumulatePlasmoids))) {
         next.accumulate_plasmoids = boolFlag(params.value(QString(protocol::key::kAccumulatePlasmoids)), next.accumulate_plasmoids);
+    }
+    if (params.contains(QString(protocol::key::kSlideOffWidgets))) {
+        next.slide_off_widgets = boolFlag(params.value(QString(protocol::key::kSlideOffWidgets)), next.slide_off_widgets);
+    }
+    if (params.contains(QString(protocol::key::kScreenBottomInFront))) {
+        next.screen_bottom_in_front = boolFlag(params.value(QString(protocol::key::kScreenBottomInFront)), next.screen_bottom_in_front);
     }
     if (params.contains(QString(protocol::key::kAccumulateScreenBottom))) {
         next.accumulate_screen_bottom = boolFlag(params.value(QString(protocol::key::kAccumulateScreenBottom)), next.accumulate_screen_bottom);
