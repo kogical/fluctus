@@ -47,7 +47,6 @@ MouseArea {
 
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-    visible: !hidden
 
     /// Space on each side in a horizontal panel, so the strip doesn't touch its neighbours.
     readonly property real sideMargin: isVertical ? 0 : Kirigami.Units.smallSpacing
@@ -96,6 +95,10 @@ MouseArea {
 
     RowLayout {
         id: strip
+        // Plasma's CompactApplet forces `visible` on this representation back to true, so the
+        // contents hide themselves. Otherwise they are painted over the neighbouring widget.
+        opacity: compact.hidden ? 0 : 1
+        enabled: !compact.hidden
         anchors.fill: parent
         anchors.leftMargin: compact.sideMargin
         anchors.rightMargin: compact.sideMargin
