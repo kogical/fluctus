@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
+import "DragToCreate.mjs" as DragToCreate
 
 // Invariant: NEVER bind x, y, width, height, or scale here.
 // DockLayoutItem owns delegate geometry and drives position + scale directly from C++.
@@ -124,6 +125,44 @@ Item {
     }
     // Drag feedback on the tile (set by the dock while a droppable drag hovers over it).
     property bool stackDropActive: false
+    // Drag-to-create (#42): set by a dragged pin while it is ready to make a stack with this app.
+    property bool appStackDropActive: false
+    // The icons of the stack it would make (this app, then the dragged one), set with it.
+    property var appStackPreviewIcons: []
+    // Stack preview and own icon opacities, following the preview's breath.
+    readonly property var appStackFade: DragToCreate.crossFade(stackTile.breath, stackTile.animate)
+    // The preview's breath, read by the dragged tile so both icons pulse with it.
+    readonly property real appStackBreath: stackTile.breath
+    // Icon pulse: a target follows its own preview's breath, the dragged tile its target's.
+    readonly property real iconPulse: appStackDropActive
+        ? DragToCreate.pulseScale(stackTile.breath)
+        : (mouseArea.isDragging && mouseArea.appDropTarget && mouseArea.appDropTarget.appStackDropActive
+            ? DragToCreate.pulseScale(mouseArea.appDropTarget.appStackBreath) : 1)
+    // Tiles that cannot take the pin drag in progress dim (drag-to-create).
+    readonly property bool dragDimmed: rootRef ? DragToCreate.dimsDuringDrag({
+        enabled: Plasmoid.configuration.stackDragToCreate === true,
+        dragging: rootRef.pinDragSource !== null,
+        draggedIsValidPin: rootRef.pinDragSourceValid,
+        isSelf: rootRef.pinDragSource === delegateRoot,
+        isStack: delegateRoot.isStack,
+        isValidPin: rootRef.validPinUrls.indexOf(delegateRoot.launcherUrl.toString()) >= 0
+    }) : false
+    // A refused drag-to-create: a side-to-side shake of the icon, like a stack's refusal.
+    function playRefuseShake() {
+        if (stackTile.animate) {
+            refuseShake.restart();
+        }
+    }
+    SequentialAnimation {
+        id: refuseShake
+        readonly property int step: Math.max(1, Math.round(stackTile.shortMs / 2))
+        NumberAnimation { target: refuseNudge; property: "x"; to: -7; duration: refuseShake.step }
+        NumberAnimation { target: refuseNudge; property: "x"; to: 7; duration: refuseShake.step }
+        NumberAnimation { target: refuseNudge; property: "x"; to: -5; duration: refuseShake.step }
+        NumberAnimation { target: refuseNudge; property: "x"; to: 5; duration: refuseShake.step }
+        NumberAnimation { target: refuseNudge; property: "x"; to: -2; duration: refuseShake.step }
+        NumberAnimation { target: refuseNudge; property: "x"; to: 0; duration: refuseShake.step }
+    }
     function playStackBounce() {
         stackTile.bounce();
     }
@@ -230,7 +269,9 @@ Item {
         id: iconHolder
         anchors.fill: parent
         anchors.margins: delegateRoot.iconMargin
-        opacity: mouseArea.draggedOutsideToUnpin ? 0.32 : (mouseArea.isDragging ? 0.72 : 1.0)
+        opacity: delegateRoot.dragDimmed ? DragToCreate.DimOpacity
+            : (mouseArea.draggedOutsideToUnpin ? 0.32 : (mouseArea.isDragging ? 0.72 : 1.0))
+        transform: Translate { id: refuseNudge }
 
         Behavior on opacity { enabled: delegateRoot.durationFactor > 0; NumberAnimation { duration: Math.round(110 * delegateRoot.durationFactor) } }
 
@@ -240,6 +281,13 @@ Item {
         DockIconItem {
             id: restingIcon
             visible: !delegateRoot.isMagnifying && !delegateRoot.showStackTile
+            opacity: delegateRoot.appStackDropActive ? delegateRoot.appStackFade.icon : 1
+            transform: Scale {
+                origin.x: restingIcon.width / 2
+                origin.y: restingIcon.height / 2
+                xScale: delegateRoot.iconPulse
+                yScale: delegateRoot.iconPulse
+            }
             width: delegateRoot.restingIconSize
             height: delegateRoot.restingIconSize
             transformOrigin: Item.TopLeft
@@ -259,6 +307,13 @@ Item {
         DockIconItem {
             id: zoomIcon
             visible: delegateRoot.isMagnifying && !delegateRoot.showStackTile
+            opacity: delegateRoot.appStackDropActive ? delegateRoot.appStackFade.icon : 1
+            transform: Scale {
+                origin.x: zoomIcon.width / 2
+                origin.y: zoomIcon.height / 2
+                xScale: delegateRoot.iconPulse
+                yScale: delegateRoot.iconPulse
+            }
             anchors.fill: parent
             source: delegateRoot.tileIcon
             active: mouseArea.containsMouse
@@ -271,14 +326,16 @@ Item {
         // same size as the app icons next to it.
         StackTile {
             id: stackTile
-            visible: delegateRoot.showStackTile
+            // A stack, or the stack a dragged pin would make with this app (drag-to-create).
+            visible: delegateRoot.showStackTile || delegateRoot.appStackDropActive
+            opacity: delegateRoot.appStackDropActive ? delegateRoot.appStackFade.stack : 1
             x: delegateRoot.isMagnifying ? 0 : restingIcon.x
             y: delegateRoot.isMagnifying ? 0 : restingIcon.y
             width: delegateRoot.isMagnifying ? iconHolder.width : restingIcon.width * restingIcon.scale
             height: delegateRoot.isMagnifying ? iconHolder.height : restingIcon.height * restingIcon.scale
-            icons: delegateRoot.stackPreviewIcons
+            icons: delegateRoot.appStackDropActive ? delegateRoot.appStackPreviewIcons : delegateRoot.stackPreviewIcons
             active: mouseArea.containsMouse
-            dropActive: delegateRoot.stackDropActive
+            dropActive: delegateRoot.stackDropActive || delegateRoot.appStackDropActive
             // Corners are stored per mille in a stack's own settings.
             cornerSize: delegateRoot.stackOption("cornerSize", -1) >= 0
                 ? delegateRoot.stackOption("cornerSize", -1) / 1000 : Plasmoid.configuration.stackCornerSize
@@ -341,6 +398,11 @@ Item {
     }
 
     Component.onDestruction: {
+        // A drag can also end by this tile being destroyed: end its drag-to-create state too.
+        if (mouseArea.appDropTarget) {
+            mouseArea.clearAppDrop();
+        }
+        mouseArea.clearPinDrag();
         if (delegateRoot.groupDialogRef) {
             delegateRoot.groupDialogRef.notifyOwnerDestroyed(delegateRoot);
         }
@@ -389,6 +451,59 @@ Item {
             // onto a stack moves the tile back here, so the pins end where they began even though
             // the live "move aside" reordered them while the pointer crossed other tiles.
             property int dragOriginIndex: -1
+
+            // Drag-to-create (#42): the pinned app tile under the pointer, the policy's last answer
+            // for it (0 reorder, 1 wait, 2 arming, 3 ready) and what it was asked with. Only set
+            // while the stackDragToCreate setting is on.
+            property var appDropTarget: null
+            property int appDropIntent: 0
+            property real appDropOffset: 0
+            property bool appDropFromLower: false
+            // The policy only moves on when it is asked, so keep asking while the pointer rests.
+            readonly property Timer appDropTick: Timer {
+                interval: 50
+                repeat: true
+                running: mouseArea.isDragging && mouseArea.appDropTarget !== null
+                    && DragToCreate.needsTick(mouseArea.appDropIntent)
+                onTriggered: mouseArea.askAppDropIntent()
+            }
+
+            function askAppDropIntent() {
+                const target = mouseArea.appDropTarget;
+                if (!target) {
+                    return;
+                }
+                mouseArea.appDropIntent = Plasmoid.dragIntentUpdate(true, 2, target.launcherUrl.toString(),
+                                                                    mouseArea.appDropOffset,
+                                                                    mouseArea.appDropFromLower);
+                const ready = mouseArea.appDropIntent === DragToCreate.Intent.Ready;
+                if (ready && !target.appStackDropActive) {
+                    target.appStackPreviewIcons = [target.tileIcon, delegateRoot.tileIcon];
+                }
+                target.appStackDropActive = ready;
+            }
+
+            // Ends the drag-to-create hover: the target stops showing the plate and the policy
+            // forgets the drag.
+            function clearAppDrop() {
+                if (mouseArea.appDropTarget) {
+                    mouseArea.appDropTarget.appStackDropActive = false;
+                    mouseArea.appDropTarget.appStackPreviewIcons = [];
+                }
+                mouseArea.appDropTarget = null;
+                mouseArea.appDropIntent = 0;
+                Plasmoid.resetDragIntent();
+            }
+
+            // Ends the drag-to-create dimming, if this tile started it.
+            function clearPinDrag() {
+                const dock = delegateRoot.rootRef;
+                if (dock && dock.pinDragSource === delegateRoot) {
+                    dock.pinDragSource = null;
+                    dock.pinDragSourceValid = false;
+                    dock.validPinUrls = [];
+                }
+            }
 
             // Ends the stack-drop hover. With `commit`, adds this tile's app to that stack.
             // Nothing is unpinned or removed: the pin stays exactly where it is.
@@ -504,6 +619,15 @@ Item {
                 if (!isDragging && Math.hypot(dx, dy) >= Qt.styleHints.startDragDistance) {
                     isDragging = true;
                     dragOriginIndex = delegateRoot.taskIndex;
+                    mouseArea.clearAppDrop();
+                    if (delegateRoot.rootRef && Plasmoid.configuration.stackDragToCreate && delegateRoot.tasksModelRef) {
+                        // Which apps can make a stack, matched the way the swap will match them.
+                        const valid = Plasmoid.stackablePinUrls(delegateRoot.tasksModelRef.launcherList);
+                        delegateRoot.rootRef.validPinUrls = valid;
+                        delegateRoot.rootRef.pinDragSourceValid = !delegateRoot.isStack
+                            && valid.indexOf(delegateRoot.launcherUrl.toString()) >= 0;
+                        delegateRoot.rootRef.pinDragSource = delegateRoot;
+                    }
                     if (delegateRoot.tooltipDialogRef) {
                         delegateRoot.tooltipDialogRef.closePopup();
                     }
@@ -517,6 +641,7 @@ Item {
 
                     if (draggedOutsideToUnpin) {
                         finishStackDrop(false);
+                        mouseArea.clearAppDrop();
                         if (delegateRoot.rootRef) {
                             delegateRoot.rootRef.activeDropIndex = -1;
                         }
@@ -552,6 +677,49 @@ Item {
                             stackDwellTimer.stop();
                         }
                     }
+                    // Drag-to-create (#42): resting on the middle of another pinned app can turn both
+                    // into a new stack. Wait, arming and ready hold the tiles still like a stack does;
+                    // reorder falls through to the live move. Setting off: appTarget stays null.
+                    let appTarget = null;
+                    let appSlot = -1;
+                    let appOffset = NaN;
+                    if (Plasmoid.configuration.stackDragToCreate) {
+                        const slot = delegateRoot.dockLayoutRef.restingSlotAt(pt.x, pt.y);
+                        const slotItem = slot >= 0 ? delegateRoot.dockLayoutRef.itemAtIndex(slot) : null;
+                        const offset = delegateRoot.dockLayoutRef.restingSlotOffset(pt.x, pt.y);
+                        if (DragToCreate.isAppTarget({
+                                enabled: Plasmoid.configuration.stackDragToCreate === true,
+                                onStack: onStack,
+                                draggedIsStack: delegateRoot.isStack,
+                                // "Pinned" here means pinned exactly once, as the swap needs.
+                                draggedIsPinned: Boolean(delegateRoot.rootRef && delegateRoot.rootRef.pinDragSourceValid),
+                                hasSlotItem: Boolean(slotItem),
+                                slotIsSelf: slotItem === delegateRoot,
+                                slotIsPinned: Boolean(slotItem && delegateRoot.rootRef
+                                    && delegateRoot.rootRef.validPinUrls.indexOf(slotItem.launcherUrl.toString()) >= 0),
+                                slotIsStack: Boolean(slotItem && slotItem.isStack),
+                                offset: offset
+                            })) {
+                            appTarget = slotItem;
+                            appSlot = slot;
+                            appOffset = offset;
+                        }
+                    }
+                    if (appTarget !== mouseArea.appDropTarget) {
+                        mouseArea.clearAppDrop();
+                        mouseArea.appDropTarget = appTarget;
+                    }
+                    if (appTarget) {
+                        mouseArea.appDropOffset = appOffset;
+                        mouseArea.appDropFromLower = DragToCreate.approachesFromLower(delegateRoot.taskIndex, appSlot);
+                        mouseArea.askAppDropIntent();
+                        if (DragToCreate.holdsTiles(mouseArea.appDropIntent)) {
+                            if (delegateRoot.rootRef) {
+                                delegateRoot.rootRef.activeDropIndex = -1;
+                            }
+                            return;
+                        }
+                    }
                     if (onStack) {
                         if (delegateRoot.rootRef) {
                             delegateRoot.rootRef.activeDropIndex = -1;
@@ -580,21 +748,39 @@ Item {
                     if (delegateRoot.rootRef) {
                         delegateRoot.rootRef.activeDropIndex = -1;
                     }
-                    const droppedOnStack = stackDropCandidate !== null && !draggedOutsideToUnpin;
-                    finishStackDrop(!draggedOutsideToUnpin);
-                    if (droppedOnStack && delegateRoot.tasksModelRef) {
-                        // Added or refused, the pin keeps its original place: undo the live
-                        // reordering and save nothing (the saved order was never changed).
-                        const count = delegateRoot.tasksModelRef.count;
-                        const origin = Math.min(Math.max(dragOriginIndex, 0), count - 1);
-                        if (movedDuringDrag && delegateRoot.taskIndex >= 0 && delegateRoot.taskIndex !== origin) {
-                            delegateRoot.tasksModelRef.move(delegateRoot.taskIndex, origin);
+                    const appTarget = mouseArea.appDropTarget;
+                    const action = DragToCreate.releaseAction({
+                        hasAppTarget: appTarget !== null,
+                        appIntent: mouseArea.appDropIntent,
+                        draggedOutside: draggedOutsideToUnpin,
+                        hasStackCandidate: stackDropCandidate !== null,
+                        draggedIsPinned: delegateRoot.isPinned,
+                        movedDuringDrag: movedDuringDrag
+                    });
+                    const targetUrl = appTarget ? appTarget.launcherUrl.toString() : "";
+                    const draggedUrl = delegateRoot.launcherUrl.toString();
+                    mouseArea.clearAppDrop();
+                    mouseArea.clearPinDrag();
+                    finishStackDrop(action === "stack");
+                    const model = delegateRoot.tasksModelRef;
+                    if (model && (action === "create" || action === "stack")) {
+                        // Added to a stack, refused, or turned into a new stack: the pins keep their
+                        // saved order, so undo the live reordering and save nothing here.
+                        const back = DragToCreate.undoMoveTarget(delegateRoot.taskIndex, dragOriginIndex,
+                                                                 model.count, movedDuringDrag);
+                        if (back >= 0) {
+                            model.move(delegateRoot.taskIndex, back);
                         }
                         movedDuringDrag = false;
-                    } else if (draggedOutsideToUnpin && delegateRoot.isPinned && delegateRoot.tasksModelRef) {
-                        delegateRoot.tasksModelRef.requestRemoveLauncher(delegateRoot.launcherUrl);
-                    } else if (movedDuringDrag && delegateRoot.tasksModelRef) {
-                        delegateRoot.tasksModelRef.syncLaunchers();
+                        // The new stack replaces both pins, which destroys this delegate: build it
+                        // after this handler returns, from plain strings only.
+                        if (action === "create" && delegateRoot.rootRef) {
+                            Qt.callLater(delegateRoot.rootRef.createStackFromDrag, targetUrl, draggedUrl);
+                        }
+                    } else if (model && action === "unpin") {
+                        model.requestRemoveLauncher(delegateRoot.launcherUrl);
+                    } else if (model && action === "sync") {
+                        model.syncLaunchers();
                     }
                     isDragging = false;
                     movedDuringDrag = false;
@@ -604,6 +790,8 @@ Item {
 
             onCanceled: {
                 finishStackDrop(false);
+                mouseArea.clearAppDrop();
+                mouseArea.clearPinDrag();
                 if (delegateRoot.rootRef) {
                     delegateRoot.rootRef.activeDropIndex = -1;
                 }

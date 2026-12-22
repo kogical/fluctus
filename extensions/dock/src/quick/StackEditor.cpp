@@ -55,6 +55,35 @@ QString StackEditor::createStack(const QString &name, const QString &iconName) {
     return id;
 }
 
+QString StackEditor::createStackFromApps(const QString &firstId, const QString &secondId,
+                                         const QString &name, const QString &iconName) {
+    if (!m_stacks || !m_store) {
+        fail(QStringLiteral("No stack storage"));
+        return {};
+    }
+    const QString first = firstId.trimmed();
+    const QString second = secondId.trimmed();
+    if (first.isEmpty() || second.isEmpty()) {
+        fail(QStringLiteral("A stack needs two apps"));
+        return {};
+    }
+    const QString trimmedName = name.trimmed();
+    const QString label = trimmedName.isEmpty() ? QStringLiteral("Stack") : trimmedName;
+    QString id = m_stacks->addStack(label, iconName.trimmed());
+    if (!m_stacks->addApp(id, first) || !m_stacks->addApp(id, second)) {
+        m_stacks->removeStack(id);
+        fail(QStringLiteral("The stack needs two different apps"));
+        return {};
+    }
+    if (!saveAll()) {
+        m_stacks->removeStack(id);
+        fail(QStringLiteral("Could not save the new stack"));
+        return {};
+    }
+    clearError();
+    return id;
+}
+
 bool StackEditor::renameStack(const QString &stackId, const QString &name) {
     const QString trimmed = name.trimmed();
     const auto stack = m_stacks ? m_stacks->stackById(stackId) : std::nullopt;

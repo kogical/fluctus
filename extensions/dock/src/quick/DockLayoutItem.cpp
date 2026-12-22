@@ -624,6 +624,10 @@ int DockLayoutItem::restingSlotAt(qreal x, qreal y, qreal coreFraction) const {
     return m_engine.restingSlotAt(core::Vec2{.x = x, .y = y}, width(), height(), coreFraction);
 }
 
+qreal DockLayoutItem::restingSlotOffset(qreal x, qreal y) const {
+    return m_engine.restingSlotOffset(core::Vec2{.x = x, .y = y}, width(), height());
+}
+
 int DockLayoutItem::restingDragTargetIndex(qreal x, qreal y, int currentIndex) const {
     return static_cast<int>(
         m_engine.restingDragTargetIndex(core::Vec2{.x = x, .y = y}, width(), height(), currentIndex)

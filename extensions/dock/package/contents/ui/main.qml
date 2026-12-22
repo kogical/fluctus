@@ -63,6 +63,11 @@ PlasmoidItem {
     property int mprisRevision: 0
     property var popupGlassParameters: ({})
     property int activeDropIndex: -1
+    // Drag-to-create (#42): the tile being dragged, whether its app can make a stack, and the tile
+    // URLs of the apps pinned exactly once. Set by that tile on drag start, cleared on release.
+    property var pinDragSource: null
+    property bool pinDragSourceValid: false
+    property var validPinUrls: []
     property int externalHoverIndex: -1
     // Safe-triangle grace zone (Linear-style) for interactive preview tooltips:
     // while the pointer traverses the triangle from its exit point on the owner icon
@@ -543,8 +548,9 @@ PlasmoidItem {
             root.smartLauncherRevision += 1;
         }
         // The Stacks settings page creates and deletes stacks in C++ but pins and unpins through
-        // TasksModel, so a live drag cannot race it. (The only direct write of `launchers` is the
-        // one-off path rewrite in FluctusApplet::initStacks, before TasksModel exists.)
+        // TasksModel, so a live drag cannot race it. (The other direct writes of `launchers` are the
+        // one-off path rewrite in FluctusApplet::initStacks, before TasksModel exists, and
+        // createStackFromDrag, after the drag has ended.)
         function onStackPinRequested(anchorUrl) {
             tasksModel.requestAddLauncher(anchorUrl);
         }
@@ -569,6 +575,85 @@ PlasmoidItem {
         // Collected first: removing a pin changes the rows being walked.
         for (const url of anchors) {
             tasksModel.requestRemoveLauncher(url);
+        }
+    }
+
+    // Drag-to-create (#42): makes a stack of `targetUrl` then `draggedUrl` (two pinned launcher
+    // URLs) and puts its anchor in the target's place, in the target's activities. A pin of the
+    // dragged app on other activities goes too. Call it through Qt.callLater, never from inside
+    // the dragged delegate: removing the dragged pin destroys that delegate.
+    function createStackFromDrag(targetUrl, draggedUrl) {
+        const launchers = tasksModel.launcherList;
+        // The tiles report resolved URLs; the list stores pins as they were pinned (for example
+        // preferred://browser). Find the stored pin behind each tile.
+        const targetPin = Plasmoid.pinEntryFor(launchers, targetUrl);
+        const draggedPin = Plasmoid.pinEntryFor(launchers, draggedUrl);
+        // Ask before creating, so a refusal leaves no stack behind.
+        if (targetPin.length === 0 || draggedPin.length === 0
+                || Plasmoid.launchersWithStackPin(launchers, targetPin, draggedPin, "x-probe:").length === 0) {
+            console.warn("Fluctus: drag-to-create refused:", draggedUrl, "onto", targetUrl,
+                         "(each must be pinned exactly once)");
+            root.shakeLauncherTile(draggedUrl);
+            return;
+        }
+        const created = Plasmoid.createStackFromLaunchers(targetUrl, draggedUrl, i18n("New Stack"));
+        if (!created.stackId) {
+            root.shakeLauncherTile(draggedUrl);
+            return; // FluctusApplet logged why; nothing was created.
+        }
+        const swapped = Plasmoid.launchersWithStackPin(launchers, targetPin, draggedPin,
+                                                       created.anchorUrl.toString());
+        if (swapped.length === 0) {
+            Plasmoid.stackEditor.deleteStack(created.stackId);
+            console.warn("Fluctus: drag-to-create refused after creating:", draggedUrl, "onto", targetUrl,
+                         "- the new stack was deleted");
+            root.shakeLauncherTile(draggedUrl);
+            return;
+        }
+        // Through the config, so the TasksModel binding to it stays intact.
+        Plasmoid.configuration.launchers = swapped;
+        // Check the stack's pin once this call has returned and TasksModel has the new list.
+        Qt.callLater(root.finishStackFromDrag, created.stackId, created.anchorUrl.toString(),
+                     launchers, draggedUrl, targetUrl);
+    }
+
+    // Drag-to-create, after the launcher write: if the new stack's pin did not take, put the
+    // old pins back and delete the stack; otherwise bounce the new stack and open the rename window.
+    function finishStackFromDrag(stackId, anchorUrl, oldLaunchers, draggedUrl, targetUrl) {
+        const pinned = tasksModel.launcherList.some(
+            entry => entry === anchorUrl || entry.endsWith("\n" + anchorUrl));
+        if (!pinned) {
+            Plasmoid.configuration.launchers = oldLaunchers;
+            Plasmoid.stackEditor.deleteStack(stackId);
+            console.warn("Fluctus: drag-to-create: the new stack's pin did not take, pins put back:",
+                         draggedUrl, "onto", targetUrl);
+            root.shakeLauncherTile(draggedUrl);
+            return;
+        }
+        console.info("Fluctus: drag-to-create made stack", stackId, "from", draggedUrl, "onto", targetUrl);
+        root.bounceStackTile(anchorUrl);
+        stackRenameWindow.openFor(stackId, i18n("New Stack"));
+    }
+
+    // The dock tile of the pin with this URL, or null.
+    function launcherTile(url) {
+        const row = tasksModel.launcherPosition(url);
+        return row >= 0 && root.dockLayoutItem ? root.dockLayoutItem.itemAtIndex(row) : null;
+    }
+
+    // Drag-to-create: the new stack bounces once its tile exists.
+    function bounceStackTile(anchorUrl) {
+        const tile = root.launcherTile(anchorUrl);
+        if (tile && tile.isStack) {
+            tile.playStackBounce();
+        }
+    }
+
+    // Drag-to-create: a refusal shakes the dragged app's tile.
+    function shakeLauncherTile(url) {
+        const tile = root.launcherTile(url);
+        if (tile) {
+            tile.playRefuseShake();
         }
     }
 

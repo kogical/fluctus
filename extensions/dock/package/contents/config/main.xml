@@ -233,6 +233,10 @@
         <entry name="stackOpenOnHover" type="Bool">
             <default>false</default>
         </entry>
+        <!-- Dragging a pinned app onto another pinned app and resting there makes a new stack of both. -->
+        <entry name="stackDragToCreate" type="Bool">
+            <default>false</default>
+        </entry>
         <!-- How a stack opens: 0 the tooltip grows into the grid, 1 slide in, 2 genie (experimental).
              Each stack can override this and the next three (its "options" in `stacks`). -->
         <!-- Number the first nine apps when Meta+N opens a stack (the 1-9 keys work either way). -->

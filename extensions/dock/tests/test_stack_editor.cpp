@@ -275,6 +275,81 @@ private Q_SLOTS:
         QCOMPARE(store.removes, 0);
         QCOMPARE(unpin.count(), 0);
     }
+
+    // ---- Reviewer-written tests for createStackFromApps (Dan + Claude). The code must make
+    // these pass; do not edit them to match the code. ----
+
+    void createFromAppsMakesOneStackInOrder() {
+        QSignalSpy pin(editor, &StackEditor::pinRequested);
+        const QString id = editor->createStackFromApps(QStringLiteral(" firefox.desktop "), QStringLiteral("kate.desktop"),
+                                                       QStringLiteral("  Web  "), QStringLiteral(" folder "));
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(appsOf(store, id), (QStringList{QStringLiteral("firefox.desktop"), QStringLiteral("kate.desktop")}));
+        const auto stack = model.stackById(id);
+        QVERIFY(stack);
+        QCOMPARE(QString::fromStdString(stack->name()), QStringLiteral("Web"));
+        QCOMPARE(QString::fromStdString(stack->iconName()), QStringLiteral("folder"));
+        QCOMPARE(store.saves, 1);
+        // The caller places the pin where the drop happened, so nothing is requested here.
+        QCOMPARE(pin.count(), 0);
+        QVERIFY(editor->lastError().isEmpty());
+    }
+
+    void createFromAppsDefaultsTheName() {
+        const QString id = editor->createStackFromApps(QStringLiteral("a.desktop"), QStringLiteral("b.desktop"));
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(QString::fromStdString(model.stackById(id)->name()), QStringLiteral("Stack"));
+        const QString blank = editor->createStackFromApps(QStringLiteral("c.desktop"), QStringLiteral("d.desktop"),
+                                                          QStringLiteral("   "));
+        QVERIFY(!blank.isEmpty());
+        QCOMPARE(QString::fromStdString(model.stackById(blank)->name()), QStringLiteral("Stack"));
+    }
+
+    void createFromAppsRejectsTheSameAppTwice() {
+        QSignalSpy pin(editor, &StackEditor::pinRequested);
+        QVERIFY(editor->createStackFromApps(QStringLiteral("firefox.desktop"), QStringLiteral("Firefox")).isEmpty());
+        QCOMPARE(model.rowCount(), 0);
+        QCOMPARE(store.saves, 0);
+        QCOMPARE(pin.count(), 0);
+        QVERIFY(!editor->lastError().isEmpty());
+    }
+
+    void createFromAppsRejectsAnEmptyId() {
+        QVERIFY(editor->createStackFromApps(QStringLiteral("a.desktop"), QStringLiteral("   ")).isEmpty());
+        QVERIFY(editor->createStackFromApps(QString(), QStringLiteral("a.desktop")).isEmpty());
+        QCOMPARE(model.rowCount(), 0);
+        QCOMPARE(store.saves, 0);
+        QVERIFY(!editor->lastError().isEmpty());
+    }
+
+    void createFromAppsRollsBackWhenSaveFails() {
+        store.failSave = true;
+        QSignalSpy pin(editor, &StackEditor::pinRequested);
+        QVERIFY(editor->createStackFromApps(QStringLiteral("a.desktop"), QStringLiteral("b.desktop")).isEmpty());
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(store.data.empty());
+        QCOMPARE(pin.count(), 0);
+        QVERIFY(!editor->lastError().isEmpty());
+    }
+
+    void createFromAppsLeavesOtherStacksAlone() {
+        const QString keep = editor->createStack(QStringLiteral("Keep"));
+        QCOMPARE(editor->addApps(keep, {QStringLiteral("firefox.desktop")}).size(), 1);
+        // Two stacks may both hold the same app; only duplicates inside one stack are refused.
+        const QString id = editor->createStackFromApps(QStringLiteral("firefox.desktop"), QStringLiteral("kate.desktop"));
+        QVERIFY(!id.isEmpty());
+        QVERIFY(id != keep);
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(appsOf(store, keep), (QStringList{QStringLiteral("firefox.desktop")}));
+    }
+
+    void createFromAppsClearsAnOldError() {
+        QVERIFY(editor->createStack(QStringLiteral("   ")).isEmpty());
+        QVERIFY(!editor->lastError().isEmpty());
+        QVERIFY(!editor->createStackFromApps(QStringLiteral("a.desktop"), QStringLiteral("b.desktop")).isEmpty());
+        QVERIFY(editor->lastError().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(StackEditorTest)

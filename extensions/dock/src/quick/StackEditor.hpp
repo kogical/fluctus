@@ -38,6 +38,13 @@ public:
     /// Creates an empty stack and returns its id, or an empty string when the name is blank or
     /// the save failed (nothing is created then). Emits `pinRequested` on success.
     Q_INVOKABLE QString createStack(const QString &name, const QString &iconName = {});
+
+    /// Creates a stack holding `firstId` then `secondId` and returns its id, or an empty string when
+    /// an id is blank, both ids are the same app, or the save failed (nothing is created then).
+    /// Unlike `createStack` it does NOT emit `pinRequested`: the caller places the pin.
+    Q_INVOKABLE QString createStackFromApps(const QString &firstId, const QString &secondId,
+                                            const QString &name = {},
+                                            const QString &iconName = {});
     Q_INVOKABLE bool renameStack(const QString &stackId, const QString &name);
     Q_INVOKABLE bool setStackIcon(const QString &stackId, const QString &iconName);
     /// Sets one per-stack override (`iconSize`, `columns`, `openAnimation`, `openDurationMs`);
