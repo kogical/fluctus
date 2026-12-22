@@ -605,7 +605,8 @@ PlasmoidItem {
         // The stack is pinned first, in the target's activities, so if that is refused no pin has
         // changed yet.
         const anchorUrl = created.anchorUrl.toString();
-        const activities = tasksModel.launcherActivities(targetPin);
+        // The tile's URL: launcherActivities only matches resolved URLs, not preferred:// pins.
+        const activities = tasksModel.launcherActivities(targetUrl);
         let pinned = false;
         if (activities.length === 0) {
             pinned = tasksModel.requestAddLauncher(anchorUrl);
@@ -626,6 +627,8 @@ PlasmoidItem {
         if (anchorRow >= 0 && targetRow >= 0 && anchorRow !== targetRow) {
             tasksModel.move(anchorRow, targetRow);
         }
+        // Save the move now: with separate launchers on, each removal sorts by the saved list.
+        tasksModel.syncLaunchers();
         tasksModel.requestRemoveLauncher(draggedPin);
         tasksModel.requestRemoveLauncher(targetPin);
         tasksModel.syncLaunchers();
