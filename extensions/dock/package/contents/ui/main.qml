@@ -548,9 +548,8 @@ PlasmoidItem {
             root.smartLauncherRevision += 1;
         }
         // The Stacks settings page creates and deletes stacks in C++ but pins and unpins through
-        // TasksModel, so a live drag cannot race it. (The other direct writes of `launchers` are the
-        // one-off path rewrite in FluctusApplet::initStacks, before TasksModel exists, and
-        // createStackFromDrag, after the drag has ended.)
+        // TasksModel, so a live drag cannot race it. (The only direct write of `launchers` is the
+        // one-off path rewrite in FluctusApplet::initStacks, before TasksModel exists.)
         function onStackPinRequested(anchorUrl) {
             tasksModel.requestAddLauncher(anchorUrl);
         }
@@ -583,7 +582,7 @@ PlasmoidItem {
     // dragged app on other activities goes too. Call it through Qt.callLater, never from inside
     // the dragged delegate: removing the dragged pin destroys that delegate.
     function createStackFromDrag(targetUrl, draggedUrl) {
-        const launchers = tasksModel.launcherList;
+        const launchers = Array.from(tasksModel.launcherList); // a copy: launcherList is a live view
         // The tiles report resolved URLs; the list stores pins as they were pinned (for example
         // preferred://browser). Find the stored pin behind each tile.
         const targetPin = Plasmoid.pinEntryFor(launchers, targetUrl);
@@ -601,52 +600,86 @@ PlasmoidItem {
             root.shakeLauncherTile(draggedUrl);
             return; // FluctusApplet logged why; nothing was created.
         }
-        const swapped = Plasmoid.launchersWithStackPin(launchers, targetPin, draggedPin,
-                                                       created.anchorUrl.toString());
-        if (swapped.length === 0) {
-            Plasmoid.stackEditor.deleteStack(created.stackId);
-            console.warn("Fluctus: drag-to-create refused after creating:", draggedUrl, "onto", targetUrl,
-                         "- the new stack was deleted");
-            root.shakeLauncherTile(draggedUrl);
-            return;
+        // One pin at a time through TasksModel, like the rest of the dock: writing the whole list
+        // makes TasksModel insert every launcher again, which reorders the dock around running apps.
+        // The stack is pinned first, in the target's activities, so if that is refused no pin has
+        // changed yet.
+        const anchorUrl = created.anchorUrl.toString();
+        const activities = tasksModel.launcherActivities(targetPin);
+        let pinned = false;
+        if (activities.length === 0) {
+            pinned = tasksModel.requestAddLauncher(anchorUrl);
+        } else {
+            for (const activity of activities) {
+                pinned = tasksModel.requestAddLauncherToActivity(anchorUrl, activity) || pinned;
+            }
         }
-        // Through the config, so the TasksModel binding to it stays intact.
-        Plasmoid.configuration.launchers = swapped;
-        // Check the stack's pin once this call has returned and TasksModel has the new list.
-        Qt.callLater(root.finishStackFromDrag, created.stackId, created.anchorUrl.toString(),
-                     launchers, draggedUrl, targetUrl);
-    }
-
-    // Drag-to-create, after the launcher write: if the new stack's pin did not take, put the
-    // old pins back and delete the stack; otherwise bounce the new stack and open the rename window.
-    function finishStackFromDrag(stackId, anchorUrl, oldLaunchers, draggedUrl, targetUrl) {
-        const pinned = tasksModel.launcherList.some(
-            entry => entry === anchorUrl || entry.endsWith("\n" + anchorUrl));
         if (!pinned) {
-            Plasmoid.configuration.launchers = oldLaunchers;
-            Plasmoid.stackEditor.deleteStack(stackId);
-            console.warn("Fluctus: drag-to-create: the new stack's pin did not take, pins put back:",
+            Plasmoid.stackEditor.deleteStack(created.stackId);
+            console.warn("Fluctus: drag-to-create: the new stack could not be pinned, so it was deleted:",
                          draggedUrl, "onto", targetUrl);
             root.shakeLauncherTile(draggedUrl);
             return;
         }
-        console.info("Fluctus: drag-to-create made stack", stackId, "from", draggedUrl, "onto", targetUrl);
-        root.bounceStackTile(anchorUrl);
-        stackRenameWindow.openFor(stackId, i18n("New Stack"));
-    }
-
-    // The dock tile of the pin with this URL, or null.
-    function launcherTile(url) {
-        const row = tasksModel.launcherPosition(url);
-        return row >= 0 && root.dockLayoutItem ? root.dockLayoutItem.itemAtIndex(row) : null;
-    }
-
-    // Drag-to-create: the new stack bounces once its tile exists.
-    function bounceStackTile(anchorUrl) {
-        const tile = root.launcherTile(anchorUrl);
-        if (tile && tile.isStack) {
-            tile.playStackBounce();
+        const anchorRow = root.launcherRow(anchorUrl);
+        const targetRow = root.launcherRow(targetUrl);
+        if (anchorRow >= 0 && targetRow >= 0 && anchorRow !== targetRow) {
+            tasksModel.move(anchorRow, targetRow);
         }
+        tasksModel.requestRemoveLauncher(draggedPin);
+        tasksModel.requestRemoveLauncher(targetPin);
+        tasksModel.syncLaunchers();
+        console.info("Fluctus: drag-to-create made stack", created.stackId, "from", draggedUrl, "onto", targetUrl);
+        root.bounceStackTile(anchorUrl);
+        stackRenameWindow.openFor(created.stackId, i18n("New Stack"));
+    }
+
+    // The model row whose launcher URL is `url` (as tiles report it), or -1.
+    function launcherRow(url) {
+        for (let row = 0; row < tasksModel.count; ++row) {
+            if (tasksModel.data(tasksModel.makeModelIndex(row),
+                                TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon).toString() === url) {
+                return row;
+            }
+        }
+        return -1;
+    }
+
+    // The dock tile whose launcher URL is `url` (as tiles report it), or null.
+    function launcherTile(url) {
+        const layout = root.dockLayoutItem;
+        for (let row = 0; layout && row < tasksModel.count; ++row) {
+            const tile = layout.itemAtIndex(row);
+            if (tile && tile.launcherUrl.toString() === url) {
+                return tile;
+            }
+        }
+        return null;
+    }
+
+    // Drag-to-create: the new stack's tile only exists once DockLayoutItem has caught up with the
+    // model, after this call has returned, so look for it a few times and bounce it then.
+    Timer {
+        id: stackBounceTimer
+        property string anchorUrl: ""
+        property int tries: 0
+        interval: 50
+        repeat: true
+        onTriggered: {
+            const tile = root.launcherTile(anchorUrl);
+            if (tile && tile.isStack) {
+                tile.playStackBounce();
+                stop();
+            } else if (++tries >= 10) {
+                stop();
+            }
+        }
+    }
+
+    function bounceStackTile(anchorUrl) {
+        stackBounceTimer.anchorUrl = anchorUrl;
+        stackBounceTimer.tries = 0;
+        stackBounceTimer.restart();
     }
 
     // Drag-to-create: a refusal shakes the dragged app's tile.
