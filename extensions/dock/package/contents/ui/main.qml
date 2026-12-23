@@ -63,6 +63,13 @@ PlasmoidItem {
     property int mprisRevision: 0
     property var popupGlassParameters: ({})
     property int activeDropIndex: -1
+    // Drag-to-create (#42): the tile being dragged, whether its app can make a stack, and the tile
+    // URLs of the apps pinned exactly once. Set by that tile on drag start, cleared on release.
+    property var pinDragSource: null
+    property bool pinDragSourceValid: false
+    property var validPinUrls: []
+    // Drag-to-create: the tile still showing its preview after the drop, until the stack exists.
+    property Item stackPreviewTile: null
     property int externalHoverIndex: -1
     // Safe-triangle grace zone (Linear-style) for interactive preview tooltips:
     // while the pointer traverses the triangle from its exit point on the owner icon
@@ -569,6 +576,137 @@ PlasmoidItem {
         // Collected first: removing a pin changes the rows being walked.
         for (const url of anchors) {
             tasksModel.requestRemoveLauncher(url);
+        }
+    }
+
+    // Drag-to-create (#42): makes a stack of `targetUrl` then `draggedUrl` (two pinned launcher
+    // URLs) and puts its anchor in the target's place, in the target's activities. A pin of the
+    // dragged app on other activities goes too. Call it through Qt.callLater, never from inside
+    // the dragged delegate: removing the dragged pin destroys that delegate.
+    function createStackFromDrag(targetUrl, draggedUrl) {
+        makeStackFromDrag(targetUrl, draggedUrl);
+        // The preview tile is now the stack (its own tile hides this), or fades back to its app:
+        // when that was refused, or when the app is running and keeps a tile of its own.
+        if (root.stackPreviewTile) {
+            root.stackPreviewTile.appStackDropActive = false;
+            root.stackPreviewTile = null;
+        }
+    }
+
+    function makeStackFromDrag(targetUrl, draggedUrl) {
+        const launchers = Array.from(tasksModel.launcherList); // a copy: launcherList is a live view
+        // The tiles report resolved URLs; the list stores pins as they were pinned (for example
+        // preferred://browser). Find the stored pin behind each tile.
+        const targetPin = Plasmoid.pinEntryFor(launchers, targetUrl);
+        const draggedPin = Plasmoid.pinEntryFor(launchers, draggedUrl);
+        // Ask before creating, so a refusal leaves no stack behind.
+        if (targetPin.length === 0 || draggedPin.length === 0
+                || Plasmoid.launchersWithStackPin(launchers, targetPin, draggedPin, "x-probe:").length === 0) {
+            console.warn("Fluctus: drag-to-create refused:", draggedUrl, "onto", targetUrl,
+                         "(each must be pinned exactly once)");
+            root.shakeLauncherTile(draggedUrl);
+            return;
+        }
+        const created = Plasmoid.createStackFromLaunchers(targetUrl, draggedUrl, i18n("New Stack"));
+        if (!created.stackId) {
+            root.shakeLauncherTile(draggedUrl);
+            return; // FluctusApplet logged why; nothing was created.
+        }
+        // One pin at a time through TasksModel, like the rest of the dock: writing the whole list
+        // makes TasksModel insert every launcher again, which reorders the dock around running apps.
+        // The stack is pinned first, in the target's activities, so if that is refused no pin has
+        // changed yet.
+        const anchorUrl = created.anchorUrl.toString();
+        // The tile's URL: launcherActivities only matches resolved URLs, not preferred:// pins.
+        const activities = tasksModel.launcherActivities(targetUrl);
+        // The target's tile becomes the stack's, so the preview turns into it without a jump. Asked
+        // for before the first change, so the tiles only catch up once every pin is swapped.
+        if (root.dockLayoutItem) {
+            root.dockLayoutItem.handOverTile(targetUrl, anchorUrl);
+        }
+        let pinned = false;
+        if (activities.length === 0) {
+            pinned = tasksModel.requestAddLauncher(anchorUrl);
+        } else {
+            for (const activity of activities) {
+                pinned = tasksModel.requestAddLauncherToActivity(anchorUrl, activity) || pinned;
+            }
+        }
+        if (!pinned) {
+            Plasmoid.stackEditor.deleteStack(created.stackId);
+            console.warn("Fluctus: drag-to-create: the new stack could not be pinned, so it was deleted:",
+                         draggedUrl, "onto", targetUrl);
+            root.shakeLauncherTile(draggedUrl);
+            return;
+        }
+        const anchorRow = root.launcherRow(anchorUrl);
+        const targetRow = root.launcherRow(targetUrl);
+        if (anchorRow >= 0 && targetRow >= 0 && anchorRow !== targetRow) {
+            tasksModel.move(anchorRow, targetRow);
+        }
+        // Save the move now: with separate launchers on, each removal sorts by the saved list.
+        tasksModel.syncLaunchers();
+        tasksModel.requestRemoveLauncher(draggedPin);
+        tasksModel.requestRemoveLauncher(targetPin);
+        tasksModel.syncLaunchers();
+        console.info("Fluctus: drag-to-create made stack", created.stackId, "from", draggedUrl, "onto", targetUrl);
+        root.settleStackTile(anchorUrl);
+        stackRenameWindow.openFor(created.stackId, i18n("New Stack"));
+    }
+
+    // The model row whose launcher URL is `url` (as tiles report it), or -1.
+    function launcherRow(url) {
+        for (let row = 0; row < tasksModel.count; ++row) {
+            if (tasksModel.data(tasksModel.makeModelIndex(row),
+                                TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon).toString() === url) {
+                return row;
+            }
+        }
+        return -1;
+    }
+
+    // The dock tile whose launcher URL is `url` (as tiles report it), or null.
+    function launcherTile(url) {
+        const layout = root.dockLayoutItem;
+        for (let row = 0; layout && row < tasksModel.count; ++row) {
+            const tile = layout.itemAtIndex(row);
+            if (tile && tile.launcherUrl.toString() === url) {
+                return tile;
+            }
+        }
+        return null;
+    }
+
+    // Drag-to-create: the new stack's tile only exists once DockLayoutItem has caught up with the
+    // model, after this call has returned, so look for it a few times and settle it then.
+    Timer {
+        id: stackSettleTimer
+        property string anchorUrl: ""
+        property int tries: 0
+        interval: 50
+        repeat: true
+        onTriggered: {
+            const tile = root.launcherTile(anchorUrl);
+            if (tile && tile.isStack) {
+                tile.playStackSettle();
+                stop();
+            } else if (++tries >= 10) {
+                stop();
+            }
+        }
+    }
+
+    function settleStackTile(anchorUrl) {
+        stackSettleTimer.anchorUrl = anchorUrl;
+        stackSettleTimer.tries = 0;
+        stackSettleTimer.restart();
+    }
+
+    // Drag-to-create: a refusal shakes the dragged app's tile.
+    function shakeLauncherTile(url) {
+        const tile = root.launcherTile(url);
+        if (tile) {
+            tile.playRefuseShake();
         }
     }
 

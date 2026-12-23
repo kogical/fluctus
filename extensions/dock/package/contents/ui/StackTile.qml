@@ -54,6 +54,13 @@ Item {
         flashColor = Qt.rgba(0.30, 0.85, 0.45, 1);
         bounceAnim.restart();
     }
+    /// The stack was just made: one small, soft swell, with no flash.
+    function settle() {
+        stopFeedback();
+        if (animate) {
+            settleAnim.restart();
+        }
+    }
     /// The drop was refused: a wide side-to-side shake and a red flash. Never scales the tile.
     function shake() {
         stopFeedback();
@@ -68,6 +75,7 @@ Item {
         exhaleAnim.stop();
         breath = 1;
         bounceAnim.stop();
+        settleAnim.stop();
         pop = 1;
         shakeAnim.stop();
         nudge.x = 0;
@@ -194,6 +202,13 @@ Item {
             NumberAnimation { target: tile; property: "flash"; to: 1; duration: tile.shortMs }
             NumberAnimation { target: tile; property: "flash"; to: 0; duration: tile.longMs }
         }
+    }
+
+    // Just made: the preview is already in place, so this only acknowledges the drop.
+    SequentialAnimation {
+        id: settleAnim
+        NumberAnimation { target: tile; property: "pop"; to: 1.06; duration: tile.shortMs; easing.type: Easing.OutSine }
+        NumberAnimation { target: tile; property: "pop"; to: 1; duration: tile.longMs; easing.type: Easing.InOutSine }
     }
 
     // Refused: a wide side-to-side shake with a red flash; the scale never changes.

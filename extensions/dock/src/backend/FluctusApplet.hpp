@@ -7,11 +7,13 @@
 #include <QPointF>
 #include <QPointer>
 #include <KConfigWatcher>
+#include <QElapsedTimer>
 #include <QRect>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
+#include "core/DragIntentPolicy.hpp"
 #include "core/Stack.hpp"
 #include "core/StackStore.hpp"
 #include "quick/StackDropPolicy.hpp"
@@ -232,6 +234,33 @@ public:
         const QStringList &formats,
         const QStringList &taskUrls
     );
+    /// Drag-to-create: one policy update for the drag in progress (only one drag at a time).
+    /// targetKind: 0 none, 1 self, 2 app, 3 stack (anything else counts as none).
+    /// Returns 0 reorder, 1 wait, 2 arming, 3 ready (fluctus::core::DragIntent).
+    /// `enabled` is the stackDragToCreate setting; when false every app target gives 0.
+    Q_INVOKABLE int dragIntentUpdate(bool enabled, int targetKind, const QString &targetId,
+                                     qreal pointerOffset, bool approachesFromLowerIndex);
+    /// Forgets the drag in progress. Call on release, cancel and drag start.
+    Q_INVOKABLE void resetDragIntent();
+    /// Drag-to-create: makes a new stack holding the target app then the dragged app, from their
+    /// pinned launcher URLs (applications:, file:// in an app folder, or a bare id), writes its anchor
+    /// and returns {stackId, anchorUrl}, or an empty map when nothing was created. Pins nothing.
+    Q_INVOKABLE QVariantMap createStackFromLaunchers(const QUrl &targetUrl, const QUrl &draggedUrl,
+                                                     const QString &name);
+    /// Drag-to-create: `launchers` after the dragged pin and the target pin are replaced by the
+    /// stack anchor in the target's place (fluctus::core::swapPinsForStack). An empty list means
+    /// refused: change nothing.
+    Q_INVOKABLE [[nodiscard]] QStringList launchersWithStackPin(const QStringList &launchers,
+                                                                const QString &targetUrl,
+                                                                const QString &draggedUrl,
+                                                                const QString &anchorUrl) const;
+    /// Drag-to-create: the stored URL of the one pin whose tile reports `tileUrl` (a pin stored as
+    /// `preferred://browser` reports the browser's own URL), or an empty string when no pin or
+    /// several do (fluctus::core::findPinEntry, resolved like TasksModel).
+    Q_INVOKABLE [[nodiscard]] QString pinEntryFor(const QStringList &launchers, const QString &tileUrl) const;
+    /// Drag-to-create: the tile URLs of the apps that are pinned exactly once, so a drag can make
+    /// a stack with them (fluctus::core::uniquePinUrls, resolved like TasksModel).
+    Q_INVOKABLE [[nodiscard]] QStringList stackablePinUrls(const QStringList &launchers) const;
     /// Removes one app from a stack and saves. Changes only the stack's `Apps` list: never the
     /// pinned launchers, the anchors or any installed app.
     Q_INVOKABLE bool removeAppFromStack(const QString &stackId, const QString &storageId);
@@ -349,6 +378,8 @@ private:
     fluctus::storage::StackAnchors m_stackAnchors;
     fluctus::storage::AnchorHealQueue *m_healQueue{nullptr};
     fluctus::storage::StackAnchorWatcher *m_anchorWatcher{nullptr};
+    fluctus::core::DragIntentPolicy m_dragIntent;
+    QElapsedTimer m_dragClock;
     int m_appServicesRevision{0};
     int m_stacksRevision{0};
     QString m_stackToEdit;
