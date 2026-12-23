@@ -42,13 +42,18 @@ export function needsTick(intent) {
 
 /// What a release does. `r` holds: hasAppTarget, appIntent, draggedOutside, hasStackCandidate,
 /// draggedIsPinned, movedDuringDrag. Returns "create" (make a stack of the two apps), "stack"
-/// (drop into the stack tile), "unpin", "sync" (save the live reorder) or "none".
+/// (drop into the stack tile), "settle" (released on an app before its stack was ready: finish
+/// the reorder the held tiles skipped, then save it), "unpin", "sync" (save the live reorder) or
+/// "none".
 export function releaseAction(r) {
     if (r.hasAppTarget && !r.draggedOutside && r.appIntent === Intent.Ready) {
         return "create";
     }
     if (!r.draggedOutside && r.hasStackCandidate) {
         return "stack";
+    }
+    if (r.hasAppTarget && !r.draggedOutside && holdsTiles(r.appIntent)) {
+        return "settle";
     }
     if (r.draggedOutside && r.draggedIsPinned) {
         return "unpin";

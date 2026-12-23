@@ -129,12 +129,15 @@ Item {
     property bool appStackDropActive: false
     // The icons of the stack it would make (this app, then the dragged one), set with it.
     property var appStackPreviewIcons: []
+    // Drag-to-create animations play only while animations are on (none with reduced motion).
+    readonly property bool appStackAnimate: stackTile.animate && durationFactor > 0
     // Stack preview and own icon opacities, following the preview's breath.
-    readonly property var appStackFade: DragToCreate.crossFade(stackTile.breath, stackTile.animate)
+    readonly property var appStackFade: DragToCreate.crossFade(stackTile.breath, appStackAnimate)
     // The preview's breath, read by the dragged tile so both icons pulse with it.
     readonly property real appStackBreath: stackTile.breath
     // Icon pulse: a target follows its own preview's breath, the dragged tile its target's.
-    readonly property real iconPulse: appStackDropActive
+    readonly property real iconPulse: !appStackAnimate ? 1
+        : appStackDropActive
         ? DragToCreate.pulseScale(stackTile.breath)
         : (mouseArea.isDragging && mouseArea.appDropTarget && mouseArea.appDropTarget.appStackDropActive
             ? DragToCreate.pulseScale(mouseArea.appDropTarget.appStackBreath) : 1)
@@ -149,7 +152,7 @@ Item {
     }) : false
     // A refused drag-to-create: a side-to-side shake of the icon, like a stack's refusal.
     function playRefuseShake() {
-        if (stackTile.animate) {
+        if (delegateRoot.appStackAnimate) {
             refuseShake.restart();
         }
     }
@@ -300,7 +303,8 @@ Item {
                 : (delegateRoot.iconMargin / delegateRoot.restingScale) - delegateRoot.iconMargin
             source: delegateRoot.tileIcon
             active: mouseArea.containsMouse
-            exactPixelSampling: true
+            // Nearest-texel sampling is only exact at 1:1; the drag-to-create pulse scales this icon.
+            exactPixelSampling: delegateRoot.iconPulse === 1
         }
 
         // Full-resolution magnified icon shown while hovering/zooming (Lanczos-3 at peak zoom).
@@ -777,6 +781,18 @@ Item {
                         if (action === "create" && delegateRoot.rootRef) {
                             Qt.callLater(delegateRoot.rootRef.createStackFromDrag, targetUrl, draggedUrl);
                         }
+                    } else if (model && action === "settle") {
+                        // Released on an app before its stack was ready: the tiles held still, so the
+                        // reorder this drag was making never ran. Do it now, as the drag would have.
+                        const layout = delegateRoot.dockLayoutRef;
+                        if (layout && delegateRoot.taskIndex >= 0) {
+                            const pt = delegateRoot.mapToItem(layout, mouse.x, mouse.y);
+                            const targetIdx = layout.restingDragTargetIndex(pt.x, pt.y, delegateRoot.taskIndex);
+                            if (targetIdx !== delegateRoot.taskIndex) {
+                                model.move(delegateRoot.taskIndex, targetIdx);
+                            }
+                        }
+                        model.syncLaunchers();
                     } else if (model && action === "unpin") {
                         model.requestRemoveLauncher(delegateRoot.launcherUrl);
                     } else if (model && action === "sync") {

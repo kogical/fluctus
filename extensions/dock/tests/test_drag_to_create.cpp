@@ -153,8 +153,13 @@ private Q_SLOTS:
         // release(hasAppTarget, appIntent, draggedOutside, hasStackCandidate, draggedIsPinned, moved)
         QTest::newRow("ready on an app") << release(true, 3, false, false, true, true) << u"create"_s;
         QTest::newRow("ready, not moved") << release(true, 3, false, false, true, false) << u"create"_s;
-        QTest::newRow("arming on an app, moved") << release(true, 2, false, false, true, true) << u"sync"_s;
-        QTest::newRow("waiting on an app, not moved") << release(true, 1, false, false, true, false) << u"none"_s;
+        // Released on an app before ready: the reorder the held tiles skipped is finished, moved or not.
+        QTest::newRow("arming on an app, moved") << release(true, 2, false, false, true, true) << u"settle"_s;
+        QTest::newRow("arming on an app, not moved") << release(true, 2, false, false, true, false) << u"settle"_s;
+        QTest::newRow("waiting on an app, moved") << release(true, 1, false, false, true, true) << u"settle"_s;
+        QTest::newRow("waiting on an app, not moved") << release(true, 1, false, false, true, false) << u"settle"_s;
+        QTest::newRow("waiting, then dragged off") << release(true, 1, true, false, true, true) << u"unpin"_s;
+        QTest::newRow("reorder answer on an app") << release(true, 0, false, false, true, true) << u"sync"_s;
         QTest::newRow("ready but no target") << release(false, 3, false, false, true, false) << u"none"_s;
         QTest::newRow("ready, then dragged off") << release(true, 3, true, false, true, true) << u"unpin"_s;
         QTest::newRow("on a stack") << release(false, 0, false, true, true, true) << u"stack"_s;
