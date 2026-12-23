@@ -204,36 +204,35 @@ private Q_SLOTS:
         QCOMPARE(call(u"undoMoveTarget"_s, {current, origin, count, moved}).toInt(), expected);
     }
 
-    void crossFade_data() {
-        QTest::addColumn<double>("breath");
-        QTest::addColumn<bool>("animate");
+    void previewMotion_data() {
+        QTest::addColumn<double>("reveal");
         QTest::addColumn<double>("stack");
         QTest::addColumn<double>("icon");
-        QTest::newRow("at rest") << 1.0 << true << 0.35 << 0.95;
-        QTest::newRow("top of the breath") << 1.055 << true << 0.95 << 0.30;
-        QTest::newRow("half way") << 1.0275 << true << 0.65 << 0.625;
-        QTest::newRow("below rest clamps") << 0.9 << true << 0.35 << 0.95;
-        QTest::newRow("above the top clamps") << 1.2 << true << 0.95 << 0.30;
-        QTest::newRow("NaN is rest") << std::numeric_limits<double>::quiet_NaN() << true << 0.35 << 0.95;
-        QTest::newRow("no animation, at rest") << 1.0 << false << 0.75 << 0.35;
-        QTest::newRow("no animation, mid breath") << 1.03 << false << 0.75 << 0.35;
+        QTest::addColumn<double>("scale");
+        QTest::newRow("plain icon") << 0.0 << 0.0 << 1.0 << 1.0;
+        QTest::newRow("icon still solid") << 0.6 << 0.6 << 1.0 << 0.6205;
+        QTest::newRow("icon fading") << 0.8 << 0.8 << 0.5 << 0.494;
+        QTest::newRow("full preview") << 1.0 << 1.0 << 0.0 << 0.3675;
+        QTest::newRow("below clamps") << -0.5 << 0.0 << 1.0 << 1.0;
+        QTest::newRow("above clamps") << 1.5 << 1.0 << 0.0 << 0.3675;
+        QTest::newRow("NaN is plain") << std::numeric_limits<double>::quiet_NaN() << 0.0 << 1.0 << 1.0;
     }
-    void crossFade() {
-        QFETCH(double, breath);
-        QFETCH(bool, animate);
+    void previewMotion() {
+        QFETCH(double, reveal);
         QFETCH(double, stack);
         QFETCH(double, icon);
-        const QJSValue result = call(u"crossFade"_s, {breath, animate});
-        const double actualStack = result.property(u"stack"_s).toNumber();
-        const double actualIcon = result.property(u"icon"_s).toNumber();
-        QVERIFY2(std::abs(actualStack - stack) < 1e-9 && std::abs(actualIcon - icon) < 1e-9,
-                 qPrintable(u"breath %1 animate %2 Actual: stack %3 icon %4 Expected: stack %5 icon %6"_s
-                                .arg(breath)
-                                .arg(animate ? u"true"_s : u"false"_s)
-                                .arg(actualStack)
-                                .arg(actualIcon)
-                                .arg(stack)
-                                .arg(icon)));
+        QFETCH(double, scale);
+        const QJSValue result = call(u"previewMotion"_s, {reveal});
+        QVERIFY(std::abs(result.property(u"stackOpacity"_s).toNumber() - stack) < 1e-9);
+        QVERIFY(std::abs(result.property(u"iconOpacity"_s).toNumber() - icon) < 1e-9);
+        QVERIFY(std::abs(result.property(u"iconScale"_s).toNumber() - scale) < 1e-9);
+    }
+
+    void previewIconLandsInTheFirstCell() {
+        // Shrunk about its origin, the icon must cover the first cell of the centred 2 x 2 grid.
+        const double cell = m_module.property(u"PreviewCell"_s).toNumber();
+        const double origin = m_module.property(u"PreviewIconOrigin"_s).toNumber();
+        QVERIFY(std::abs(origin * (1 - cell) - (1 - 2 * cell) / 2) < 1e-9);
     }
 
     void dimOpacity() {
@@ -267,25 +266,6 @@ private Q_SLOTS:
         QVERIFY2(actual == expected, qPrintable(u"input "_s + describe(input) + u" Actual: "_s
                                                 + QVariant(actual).toString() + u" Expected: "_s
                                                 + QVariant(expected).toString()));
-    }
-
-    void pulseScale_data() {
-        QTest::addColumn<double>("breath");
-        QTest::addColumn<double>("expected");
-        QTest::newRow("at rest") << 1.0 << 1.0;
-        QTest::newRow("mid breath") << 1.03 << 1.03;
-        QTest::newRow("top of the breath") << 1.055 << 1.055;
-        QTest::newRow("below rest clamps") << 0.8 << 1.0;
-        QTest::newRow("above the top clamps") << 1.3 << 1.055;
-        QTest::newRow("NaN is rest") << std::numeric_limits<double>::quiet_NaN() << 1.0;
-        QTest::newRow("infinity is rest") << std::numeric_limits<double>::infinity() << 1.0;
-    }
-    void pulseScale() {
-        QFETCH(double, breath);
-        QFETCH(double, expected);
-        const double actual = call(u"pulseScale"_s, {breath}).toNumber();
-        QVERIFY2(std::abs(actual - expected) < 1e-9,
-                 qPrintable(u"breath %1 Actual: %2 Expected: %3"_s.arg(breath).arg(actual).arg(expected)));
     }
 };
 

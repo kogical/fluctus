@@ -8,10 +8,6 @@
 /// FluctusApplet::dragIntentUpdate's answers.
 export const Intent = Object.freeze({ Reorder: 0, Wait: 1, Arming: 2, Ready: 3 });
 
-/// StackTile's breath at rest and at the top of a breath (its breatheAnim swells 1 -> 1.055).
-export const BreathRest = 1;
-export const BreathPeak = 1.055;
-
 /// Whether the tile under the pointer is a drag-to-create target. `t` holds: enabled (the
 /// stackDragToCreate setting), onStack, draggedIsStack, draggedIsPinned, hasSlotItem, slotIsSelf,
 /// slotIsPinned, slotIsStack (booleans) and offset (restingSlotOffset: a number, NaN off a slot).
@@ -70,17 +66,23 @@ export function undoMoveTarget(currentIndex, originIndex, count, moved) {
     return target === currentIndex ? -1 : target;
 }
 
-/// Opacities of the stack preview and of the target's own icon, following the stack's breath:
-/// at the top of a breath the stack is clearest and the icon faintest, at rest the other way
-/// round. Without animations there is no breath, so both hold steady.
-export function crossFade(breath, animate) {
-    if (!animate) {
-        return { stack: 0.75, icon: 0.35 };
-    }
-    const progress = Number.isFinite(breath)
-        ? Math.min(Math.max((breath - BreathRest) / (BreathPeak - BreathRest), 0), 1)
-        : 0;
-    return { stack: 0.35 + 0.6 * progress, icon: 0.95 - 0.65 * progress };
+/// The size of one StackTile cell, as a fraction of the tile.
+export const PreviewCell = 0.875 * 0.42;
+/// The point that stays put when the whole icon shrinks into the first cell: that cell starts at
+/// (1 - 2 * PreviewCell) / 2.
+export const PreviewIconOrigin = (0.5 - PreviewCell) / (1 - PreviewCell);
+
+/// How the target's own icon turns into the first app of the stack preview, for `reveal` from 0
+/// (plain icon) to 1 (full preview). The icon shrinks about `iconOrigin` (a fraction of its size)
+/// into the first cell of StackTile's 2 x 2 grid and is replaced by that cell's icon near the end,
+/// while the stack fades in around it.
+export function previewMotion(reveal) {
+    const progress = Number.isFinite(reveal) ? Math.min(Math.max(reveal, 0), 1) : 0;
+    return {
+        stackOpacity: progress,
+        iconOpacity: 1 - Math.max(0, (progress - 0.6) / 0.4),
+        iconScale: 1 - (1 - PreviewCell) * progress
+    };
 }
 
 /// Opacity of a tile that cannot take the drag in progress (see dimsDuringDrag).
@@ -96,13 +98,4 @@ export function dimsDuringDrag(d) {
         return false;
     }
     return !d.isSelf && !d.isStack && !d.isValidPin;
-}
-
-/// Icon scale that follows a stack's breath: the breath itself, clamped to BreathRest..BreathPeak;
-/// anything that is not a finite number counts as rest.
-export function pulseScale(breath) {
-    if (!Number.isFinite(breath)) {
-        return BreathRest;
-    }
-    return Math.min(Math.max(breath, BreathRest), BreathPeak);
 }

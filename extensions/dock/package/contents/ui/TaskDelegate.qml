@@ -131,16 +131,21 @@ Item {
     property var appStackPreviewIcons: []
     // Drag-to-create animations play only while animations are on (none with reduced motion).
     readonly property bool appStackAnimate: stackTile.animate && durationFactor > 0
-    // Stack preview and own icon opacities, following the preview's breath.
-    readonly property var appStackFade: DragToCreate.crossFade(stackTile.breath, appStackAnimate)
-    // The preview's breath, read by the dragged tile so both icons pulse with it.
-    readonly property real appStackBreath: stackTile.breath
-    // Icon pulse: a target follows its own preview's breath, the dragged tile its target's.
-    readonly property real iconPulse: !appStackAnimate ? 1
-        : appStackDropActive
-        ? DragToCreate.pulseScale(stackTile.breath)
-        : (mouseArea.isDragging && mouseArea.appDropTarget && mouseArea.appDropTarget.appStackDropActive
-            ? DragToCreate.pulseScale(mouseArea.appDropTarget.appStackBreath) : 1)
+    // How far the preview has faded in: 0 the plain icon, 1 the stack. It fades in once, holds
+    // still while the drag rests here, and fades out once when the drag leaves.
+    property real appStackReveal: appStackDropActive ? 1 : 0
+    readonly property var appStackMotion: DragToCreate.previewMotion(appStackReveal)
+    Behavior on appStackReveal {
+        enabled: delegateRoot.appStackAnimate
+        NumberAnimation {
+            duration: delegateRoot.appStackDropActive ? stackTile.longMs : stackTile.shortMs
+            easing.type: Easing.InOutSine
+        }
+    }
+    // The preview's icons stay until it has faded out.
+    onAppStackRevealChanged: if (appStackReveal === 0 && !appStackDropActive) {
+        appStackPreviewIcons = [];
+    }
     // Tiles that cannot take the pin drag in progress dim (drag-to-create).
     readonly property bool dragDimmed: rootRef ? DragToCreate.dimsDuringDrag({
         enabled: Plasmoid.configuration.stackDragToCreate === true,
@@ -168,6 +173,9 @@ Item {
     }
     function playStackBounce() {
         stackTile.bounce();
+    }
+    function playStackSettle() {
+        stackTile.settle();
     }
     function playStackShake() {
         stackTile.shake();
@@ -284,12 +292,12 @@ Item {
         DockIconItem {
             id: restingIcon
             visible: !delegateRoot.isMagnifying && !delegateRoot.showStackTile
-            opacity: delegateRoot.appStackDropActive ? delegateRoot.appStackFade.icon : 1
+            opacity: delegateRoot.appStackMotion.iconOpacity
             transform: Scale {
-                origin.x: restingIcon.width / 2
-                origin.y: restingIcon.height / 2
-                xScale: delegateRoot.iconPulse
-                yScale: delegateRoot.iconPulse
+                origin.x: restingIcon.width * DragToCreate.PreviewIconOrigin
+                origin.y: restingIcon.height * DragToCreate.PreviewIconOrigin
+                xScale: delegateRoot.appStackMotion.iconScale
+                yScale: delegateRoot.appStackMotion.iconScale
             }
             width: delegateRoot.restingIconSize
             height: delegateRoot.restingIconSize
@@ -303,20 +311,20 @@ Item {
                 : (delegateRoot.iconMargin / delegateRoot.restingScale) - delegateRoot.iconMargin
             source: delegateRoot.tileIcon
             active: mouseArea.containsMouse
-            // Nearest-texel sampling is only exact at 1:1; the drag-to-create pulse scales this icon.
-            exactPixelSampling: delegateRoot.iconPulse === 1
+            // Nearest-texel sampling is only exact at 1:1; the drag-to-create preview scales this icon.
+            exactPixelSampling: delegateRoot.appStackReveal === 0
         }
 
         // Full-resolution magnified icon shown while hovering/zooming (Lanczos-3 at peak zoom).
         DockIconItem {
             id: zoomIcon
             visible: delegateRoot.isMagnifying && !delegateRoot.showStackTile
-            opacity: delegateRoot.appStackDropActive ? delegateRoot.appStackFade.icon : 1
+            opacity: delegateRoot.appStackMotion.iconOpacity
             transform: Scale {
-                origin.x: zoomIcon.width / 2
-                origin.y: zoomIcon.height / 2
-                xScale: delegateRoot.iconPulse
-                yScale: delegateRoot.iconPulse
+                origin.x: zoomIcon.width * DragToCreate.PreviewIconOrigin
+                origin.y: zoomIcon.height * DragToCreate.PreviewIconOrigin
+                xScale: delegateRoot.appStackMotion.iconScale
+                yScale: delegateRoot.appStackMotion.iconScale
             }
             anchors.fill: parent
             source: delegateRoot.tileIcon
@@ -331,15 +339,15 @@ Item {
         StackTile {
             id: stackTile
             // A stack, or the stack a dragged pin would make with this app (drag-to-create).
-            visible: delegateRoot.showStackTile || delegateRoot.appStackDropActive
-            opacity: delegateRoot.appStackDropActive ? delegateRoot.appStackFade.stack : 1
+            visible: delegateRoot.showStackTile || delegateRoot.appStackReveal > 0
+            opacity: delegateRoot.showStackTile ? 1 : delegateRoot.appStackMotion.stackOpacity
             x: delegateRoot.isMagnifying ? 0 : restingIcon.x
             y: delegateRoot.isMagnifying ? 0 : restingIcon.y
             width: delegateRoot.isMagnifying ? iconHolder.width : restingIcon.width * restingIcon.scale
             height: delegateRoot.isMagnifying ? iconHolder.height : restingIcon.height * restingIcon.scale
-            icons: delegateRoot.appStackDropActive ? delegateRoot.appStackPreviewIcons : delegateRoot.stackPreviewIcons
+            icons: delegateRoot.showStackTile ? delegateRoot.stackPreviewIcons : delegateRoot.appStackPreviewIcons
             active: mouseArea.containsMouse
-            dropActive: delegateRoot.stackDropActive || delegateRoot.appStackDropActive
+            dropActive: delegateRoot.stackDropActive
             // Corners are stored per mille in a stack's own settings.
             cornerSize: delegateRoot.stackOption("cornerSize", -1) >= 0
                 ? delegateRoot.stackOption("cornerSize", -1) / 1000 : Plasmoid.configuration.stackCornerSize
@@ -487,12 +495,11 @@ Item {
                 target.appStackDropActive = ready;
             }
 
-            // Ends the drag-to-create hover: the target stops showing the plate and the policy
-            // forgets the drag.
-            function clearAppDrop() {
-                if (mouseArea.appDropTarget) {
+            // Ends the drag-to-create hover: the target's preview fades out and the policy forgets
+            // the drag. With `keepPreview` the preview stays, to become the stack itself.
+            function clearAppDrop(keepPreview = false) {
+                if (mouseArea.appDropTarget && !keepPreview) {
                     mouseArea.appDropTarget.appStackDropActive = false;
-                    mouseArea.appDropTarget.appStackPreviewIcons = [];
                 }
                 mouseArea.appDropTarget = null;
                 mouseArea.appDropIntent = 0;
@@ -763,7 +770,8 @@ Item {
                     });
                     const targetUrl = appTarget ? appTarget.launcherUrl.toString() : "";
                     const draggedUrl = delegateRoot.launcherUrl.toString();
-                    mouseArea.clearAppDrop();
+                    const makesStack = action === "create" && Boolean(delegateRoot.tasksModelRef && delegateRoot.rootRef);
+                    mouseArea.clearAppDrop(makesStack);
                     mouseArea.clearPinDrag();
                     finishStackDrop(action === "stack");
                     const model = delegateRoot.tasksModelRef;
@@ -778,7 +786,8 @@ Item {
                         movedDuringDrag = false;
                         // The new stack replaces both pins, which destroys this delegate: build it
                         // after this handler returns, from plain strings only.
-                        if (action === "create" && delegateRoot.rootRef) {
+                        if (makesStack) {
+                            delegateRoot.rootRef.stackPreviewTile = appTarget;
                             Qt.callLater(delegateRoot.rootRef.createStackFromDrag, targetUrl, draggedUrl);
                         }
                     } else if (model && action === "settle") {

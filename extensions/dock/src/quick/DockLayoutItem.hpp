@@ -219,6 +219,11 @@ public:
     Q_INVOKABLE [[nodiscard]] int restingDragTargetIndex(qreal x, qreal y, int currentIndex) const;
     Q_INVOKABLE [[nodiscard]] QRectF insertionIndicatorRect(int insertionIndex) const;
     Q_INVOKABLE [[nodiscard]] QQuickItem *itemAtIndex(int activeIndex) const;
+    /// Call just before replacing launcher `fromUrl` with `toUrl` in the model. The tiles then
+    /// catch up once, after the caller returns to the event loop, and `fromUrl`'s tile is reused
+    /// for `toUrl` instead of one shrinking away while another grows. Nothing special happens when
+    /// `fromUrl` keeps a tile (it is running) or `toUrl` never came. Forgotten after that one time.
+    Q_INVOKABLE void handOverTile(const QString &fromUrl, const QString &toUrl);
     Q_INVOKABLE void reapplyBlur();
     Q_INVOKABLE void publishDelegateGeometries();
 
@@ -323,6 +328,8 @@ private:
     QVariantMap m_glassParameters;
     bool m_glassEnabled{false};
     QTimer m_reconcileTimer;
+    QString m_handOverFrom; ///< see handOverTile(); normalized like TaskIdentity::launcherUrl
+    QString m_handOverTo;
 
     QPointer<QAbstractItemModel> m_model;
     QPointer<QQmlComponent> m_delegate;
