@@ -11,12 +11,19 @@ function(fluctus_dock_test target name)
 endfunction()
 
 fluctus_dock_test(test_dock_physics DockPhysicsTests fluctus_core)
+fluctus_dock_test(test_pin_entry PinEntryTests fluctus_core)
+fluctus_dock_test(test_stack_pin_swap StackPinSwapTests fluctus_core)
 fluctus_dock_test(test_dock_layout_item DockLayoutItemTests fluctus_quick)
+fluctus_dock_test(test_drag_intent_policy DragIntentPolicyTests fluctus_core)
 fluctus_dock_test(test_stacks StacksTests fluctus_quick)
 fluctus_dock_test(test_stack_apps_model StackAppsModelTests fluctus_quick)
 fluctus_dock_test(test_stack_drop_policy StackDropPolicyTests fluctus_quick)
 fluctus_dock_test(test_stack_editor StackEditorTests fluctus_quick)
 fluctus_dock_test(test_app_picker_model AppPickerModelTests fluctus_quick)
+fluctus_dock_test(test_drag_to_create DragToCreateTests Qt6::Qml)
+# The module under test is read from the source tree when the test runs.
+target_compile_definitions(test_drag_to_create PRIVATE
+    FLUCTUS_DRAG_TO_CREATE_MJS="${CMAKE_CURRENT_SOURCE_DIR}/../package/contents/ui/DragToCreate.mjs")
 
 if(TARGET fluctus_stacks_io)
     fluctus_dock_test(test_stack_store StackStoreTests fluctus_stacks_io fluctus_quick)

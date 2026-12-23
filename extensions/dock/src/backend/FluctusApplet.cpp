@@ -5,6 +5,8 @@
 #include "backend/SmartLauncherBackend.hpp"
 #include "backend/TaskBackend.hpp"
 #include "core/BouncePhysics.hpp"
+#include "core/PinEntry.hpp"
+#include "core/StackPinSwap.hpp"
 #include "backend/StackAppResolver.hpp"
 #include "quick/AppPickerModel.hpp"
 #include "quick/StackAppsModel.hpp"
@@ -28,6 +30,7 @@
 #include <KWindowEffects>
 #include <KWindowSystem>
 #include <kconfig_version.h>
+#include <taskmanager/tasktools.h>
 #include <QAction>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -49,6 +52,7 @@
 #include <QPlatformSurfaceEvent>
 #include <QProcess>
 #include <QTimer>
+#include <QUrlQuery>
 #include <QWindow>
 
 #include <algorithm>
@@ -780,6 +784,137 @@ QVariantMap FluctusApplet::addAppsToStack(
     qCDebug(lcFluctusStacks) << "drop on stack" << stackId << "action" << static_cast<int>(decision.action) << "added" << added
                             << "refused" << decision.refused;
     return decisionToMap(decision, added);
+}
+
+int FluctusApplet::dragIntentUpdate(bool enabled, int targetKind, const QString &targetId,
+                                    qreal pointerOffset, bool approachesFromLowerIndex) {
+    if (!m_dragClock.isValid()) {
+        m_dragClock.start();
+    }
+    fluctus::core::DragIntentParams params;
+    params.enabled = enabled;
+    fluctus::core::DragIntentInput input;
+    switch (targetKind) {
+    case 1:
+        input.targetKind = fluctus::core::DragIntentInput::TargetKind::Self;
+        break;
+    case 2:
+        input.targetKind = fluctus::core::DragIntentInput::TargetKind::App;
+        break;
+    case 3:
+        input.targetKind = fluctus::core::DragIntentInput::TargetKind::Stack;
+        break;
+    default:
+        input.targetKind = fluctus::core::DragIntentInput::TargetKind::None;
+        break;
+    }
+    input.targetId = targetId.toStdString();
+    input.pointerOffset = pointerOffset;
+    input.approachesFromLowerIndex = approachesFromLowerIndex;
+    input.nowMs = m_dragClock.elapsed();
+    return static_cast<int>(m_dragIntent.update(params, input));
+}
+
+void FluctusApplet::resetDragIntent() {
+    m_dragIntent.reset();
+}
+
+QVariantMap FluctusApplet::createStackFromLaunchers(const QUrl &targetUrl, const QUrl &draggedUrl,
+                                                    const QString &name) {
+    if (!m_stackAnchors.stackIdForUrl(targetUrl).isEmpty() || !m_stackAnchors.stackIdForUrl(draggedUrl).isEmpty()) {
+        qCWarning(lcFluctusStacks) << "a stack cannot go into a new stack";
+        return {};
+    }
+    const auto policy = fluctus::quick::StackDropPolicy::forThisSystem([](const QString &id) {
+        return !StackAppResolver::desktopFilePath(id).isEmpty();
+    });
+    QString reason;
+    const auto targetId = policy.resolve(targetUrl.toString(), &reason);
+    if (!targetId) {
+        qCWarning(lcFluctusStacks) << "could not resolve the target app:" << reason;
+        return {};
+    }
+    reason.clear();
+    const auto draggedId = policy.resolve(draggedUrl.toString(), &reason);
+    if (!draggedId) {
+        qCWarning(lcFluctusStacks) << "could not resolve the dragged app:" << reason;
+        return {};
+    }
+    const QString id = m_stackEditor->createStackFromApps(*targetId, *draggedId, name);
+    if (id.isEmpty()) {
+        qCWarning(lcFluctusStacks) << "could not create stack from apps:" << m_stackEditor->lastError();
+        return {};
+    }
+    const auto stack = m_stackModel->stackById(id);
+    if (!stack || !m_stackAnchors.writeAnchor(*stack)) {
+        qCWarning(lcFluctusStacks) << "could not write the anchor of the new stack" << id;
+        static_cast<void>(m_stackEditor->deleteStack(id));
+        return {};
+    }
+    return {{QStringLiteral("stackId"), id},
+            {QStringLiteral("anchorUrl"), QUrl::fromLocalFile(m_stackAnchors.anchorPath(id))}};
+}
+
+QStringList FluctusApplet::launchersWithStackPin(const QStringList &launchers,
+                                                 const QString &targetUrl,
+                                                 const QString &draggedUrl,
+                                                 const QString &anchorUrl) const {
+    std::vector<std::string> entries;
+    entries.reserve(static_cast<std::size_t>(launchers.size()));
+    for (const QString &entry : launchers) {
+        entries.push_back(entry.toStdString());
+    }
+    const auto swapped = fluctus::core::swapPinsForStack(entries, targetUrl.toStdString(),
+                                                         draggedUrl.toStdString(),
+                                                         anchorUrl.toStdString());
+    QStringList result;
+    if (!swapped) {
+        return result;
+    }
+    result.reserve(static_cast<qsizetype>(swapped->size()));
+    for (const std::string &entry : *swapped) {
+        result.append(QString::fromStdString(entry));
+    }
+    return result;
+}
+
+namespace {
+
+// What TasksModel's LauncherUrlWithoutIcon role reports for a pin stored as `storedUrl`.
+std::string resolvedLauncherUrl(std::string_view storedUrl) {
+    const QString stored = QString::fromUtf8(storedUrl.data(), static_cast<qsizetype>(storedUrl.size()));
+    QUrl url = TaskManager::appDataFromUrl(QUrl(stored)).url;
+    if (url.hasQuery()) {
+        QUrlQuery query(url);
+        query.removeQueryItem(QStringLiteral("iconData"));
+        url.setQuery(query);
+    }
+    return url.toString().toStdString();
+}
+
+std::vector<std::string> toStdStrings(const QStringList &list) {
+    std::vector<std::string> result;
+    result.reserve(static_cast<std::size_t>(list.size()));
+    for (const QString &item : list) {
+        result.push_back(item.toStdString());
+    }
+    return result;
+}
+
+} // namespace
+
+QString FluctusApplet::pinEntryFor(const QStringList &launchers, const QString &tileUrl) const {
+    const auto entry =
+        fluctus::core::findPinEntry(toStdStrings(launchers), tileUrl.toStdString(), resolvedLauncherUrl);
+    return entry ? QString::fromStdString(*entry) : QString();
+}
+
+QStringList FluctusApplet::stackablePinUrls(const QStringList &launchers) const {
+    QStringList result;
+    for (const std::string &url : fluctus::core::uniquePinUrls(toStdStrings(launchers), resolvedLauncherUrl)) {
+        result.append(QString::fromStdString(url));
+    }
+    return result;
 }
 
 void FluctusApplet::pruneStackModels() {

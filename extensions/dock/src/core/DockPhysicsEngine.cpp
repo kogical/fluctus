@@ -635,6 +635,52 @@ int DockPhysicsEngine::restingSlotAt(
     return within >= margin && within <= metrics.baseIconSize - margin ? static_cast<int>(index) : -1;
 }
 
+double DockPhysicsEngine::restingSlotOffset(
+    Vec2 containerPoint,
+    double containerWidth,
+    double containerHeight
+) const noexcept {
+    const std::size_t count = activeSlotCount();
+    if (count == 0) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+
+    const ResolvedMetrics metrics = resolveMetrics(containerWidth, containerHeight);
+    const double pitch = metrics.baseIconSize + metrics.iconSpacing;
+    if (pitch <= 0.0 || metrics.baseIconSize <= 0.0) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    const double restingLength = static_cast<double>(count) * metrics.baseIconSize
+        + static_cast<double>(count - 1) * metrics.iconSpacing;
+    const double containerPrimary = m_config.axis.primaryExtent(containerWidth, containerHeight);
+    const double originP = dockOriginPrimary(containerPrimary, restingLength);
+    const double pContainer = m_config.axis.primaryCoord(containerPoint);
+    const double pCanonical = m_config.axis.containerToCanonicalPrimary(pContainer, originP, restingLength);
+
+    // Cross axis: the resting icon square, edgePadding in from the screen edge.
+    const double crossExtent = m_config.axis.crossExtent(containerWidth, containerHeight);
+    const double crossPoint = m_config.axis.crossCoord(containerPoint);
+    const bool nearEdgeIsZero = m_config.axis.edge == DockEdge::Top || m_config.axis.edge == DockEdge::Left;
+    const double fromEdge = nearEdgeIsZero ? crossPoint : crossExtent - crossPoint;
+    if (fromEdge < m_config.edgePadding || fromEdge > m_config.edgePadding + metrics.baseIconSize) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+
+    if (pCanonical < 0.0 || pCanonical > restingLength) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    const auto index = static_cast<std::size_t>(std::floor(pCanonical / pitch));
+    if (index >= count) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    // Inside the square only; the spacing after it is a gap.
+    const double within = pCanonical - static_cast<double>(index) * pitch;
+    if (within < 0.0 || within > metrics.baseIconSize) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    return (within - metrics.baseIconSize * 0.5) / metrics.baseIconSize;
+}
+
 std::size_t DockPhysicsEngine::restingDragTargetIndex(
     Vec2 containerPoint,
     double containerWidth,

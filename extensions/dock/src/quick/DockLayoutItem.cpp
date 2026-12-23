@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace fluctus::quick {
 
@@ -624,6 +625,10 @@ int DockLayoutItem::restingSlotAt(qreal x, qreal y, qreal coreFraction) const {
     return m_engine.restingSlotAt(core::Vec2{.x = x, .y = y}, width(), height(), coreFraction);
 }
 
+qreal DockLayoutItem::restingSlotOffset(qreal x, qreal y) const {
+    return m_engine.restingSlotOffset(core::Vec2{.x = x, .y = y}, width(), height());
+}
+
 int DockLayoutItem::restingDragTargetIndex(qreal x, qreal y, int currentIndex) const {
     return static_cast<int>(
         m_engine.restingDragTargetIndex(core::Vec2{.x = x, .y = y}, width(), height(), currentIndex)
@@ -810,6 +815,13 @@ bool DockLayoutItem::matchesTaskIdentity(const TaskIdentity &a, const TaskIdenti
     return false;
 }
 
+void DockLayoutItem::handOverTile(const QString &fromUrl, const QString &toUrl) {
+    m_handOverFrom = fromUrl.trimmed().toLower();
+    m_handOverTo = toUrl.trimmed().toLower();
+    // While this is pending, every model change waits for it, so none is shown half done.
+    scheduleReconcile();
+}
+
 void DockLayoutItem::reconcileModel() {
     m_reconcileTimer.stop();
     if (!m_model || !m_delegate) {
@@ -893,6 +905,26 @@ void DockLayoutItem::reconcileModel() {
                 matchedOldIndex[i] = static_cast<int>(j);
                 break;
             }
+        }
+    }
+
+    // A requested hand-over: the tile of a launcher that left goes to the one that replaced it.
+    const QString handOverFrom = std::exchange(m_handOverFrom, {});
+    const QString handOverTo = std::exchange(m_handOverTo, {});
+    if (!handOverFrom.isEmpty() && !handOverTo.isEmpty()) {
+        for (std::size_t i = 0; i < desiredRows.size(); ++i) {
+            if (matchedOldIndex[i] >= 0 || desiredRows[i].identity.launcherUrl != handOverTo) {
+                continue;
+            }
+            for (std::size_t j = 0; j < m_delegates.size(); ++j) {
+                if (!oldUsed[j] && !m_delegates[j].ghost && m_delegates[j].isLauncher
+                    && m_delegates[j].identity.launcherUrl == handOverFrom) {
+                    oldUsed[j] = true;
+                    matchedOldIndex[i] = static_cast<int>(j);
+                    break;
+                }
+            }
+            break;
         }
     }
 

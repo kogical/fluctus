@@ -20,6 +20,12 @@ add_library(fluctus_core STATIC
     src/core/DockPhysicsEngine.cpp
     src/core/Stack.hpp
     src/core/Stack.cpp
+    src/core/PinEntry.hpp
+    src/core/PinEntry.cpp
+    src/core/StackPinSwap.hpp
+    src/core/StackPinSwap.cpp
+    src/core/DragIntentPolicy.hpp
+    src/core/DragIntentPolicy.cpp
 )
 target_include_directories(fluctus_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(fluctus_core PRIVATE fluctus_warnings)
@@ -97,6 +103,7 @@ set(FLUCTUS_QML_SOURCES
     package/contents/ui/StackShapeEditor.qml
     package/contents/ui/GenieReveal.qml
     package/contents/ui/StackRenameWindow.qml
+    package/contents/ui/DragToCreate.mjs
     package/contents/ui/StackTile.qml
     package/contents/ui/PopupGlassArea.qml
     package/contents/ui/PopupGlassBackdrop.qml

@@ -1,6 +1,6 @@
 # Living inside a Plasma panel
 
-Verified: 2026-12-21 · Covers: `extensions/dock/src/quick/BlurRegionController.cpp`, `extensions/dock/src/quick/DockLayoutItem.cpp`, `extensions/dock/src/backend/FluctusApplet.cpp`, `extensions/dock/src/backend/ShortcutManager.cpp`, `extensions/dock/package/metadata.json`, `extensions/dock/package/contents/ui/main.qml`, `extensions/dock/package/contents/config/main.xml`, `extensions/dock/layout-templates`
+Verified: 2026-12-22 · Covers: `extensions/dock/src/quick/BlurRegionController.cpp`, `extensions/dock/src/quick/DockLayoutItem.cpp`, `extensions/dock/src/backend/FluctusApplet.cpp`, `extensions/dock/src/backend/ShortcutManager.cpp`, `extensions/dock/package/metadata.json`, `extensions/dock/package/contents/ui/main.qml`, `extensions/dock/package/contents/config/main.xml`, `extensions/dock/layout-templates`
 
 What Plasma 6.8 on Wayland lets a panel applet do, and how the dock works within it.
 

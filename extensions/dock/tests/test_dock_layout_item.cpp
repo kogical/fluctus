@@ -534,6 +534,27 @@ private Q_SLOTS:
         model.removeTask(3);
         QCoreApplication::processEvents();
         QCOMPARE(dock.count(), 3);
+
+        // 5. Drag-to-create hands the target pin's tile over to the new stack pin.
+        const auto stackPin = [](const QString &name) {
+            return QUrl(QStringLiteral("file:///stacks/%1.desktop").arg(name));
+        };
+        const auto pinned = [](const QString &name, const QUrl &url) {
+            return MockTasksModel::Row{name, name, name, name + QStringLiteral(".desktop"), url, true, false, false};
+        };
+        dock.handOverTile(QStringLiteral("preferred://filemanager"), stackPin(QStringLiteral("One")).toString());
+        model.insertTask(3, pinned(QStringLiteral("One"), stackPin(QStringLiteral("One"))));
+        model.removeTask(1);
+        QCoreApplication::processEvents();
+        QCOMPARE(dock.count(), 3);
+        QCOMPARE(dock.itemAtIndex(2), dolphinItem);
+
+        // It is forgotten after one use: the next swap gets a tile of its own.
+        model.insertTask(3, pinned(QStringLiteral("Two"), stackPin(QStringLiteral("Two"))));
+        model.removeTask(2);
+        QCoreApplication::processEvents();
+        QCOMPARE(dock.count(), 3);
+        QVERIFY(dock.itemAtIndex(2) != dolphinItem);
     }
 
     void testModelChangesDoNotRewriteUnchangedDelegateIcons() {

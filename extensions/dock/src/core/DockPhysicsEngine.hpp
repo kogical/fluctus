@@ -158,6 +158,16 @@ public:
         double coreFraction = 1.0
     ) const noexcept;
 
+    /// Pointer offset from the centre of the resting slot under it, in icon widths:
+    /// -0.5 at the slot's lower-index edge, 0 at its centre, +0.5 at its higher-index edge.
+    /// Same hit test as `restingSlotAt` with coreFraction 1.0; NaN where that returns -1
+    /// (gaps, outside the row, outside the icon square across the dock).
+    [[nodiscard]] double restingSlotOffset(
+        Vec2 containerPoint,
+        double containerWidth,
+        double containerHeight
+    ) const noexcept;
+
     /// Compute the drag-reorder target slot index with boundary hysteresis so dragging
     /// across slot boundaries never oscillates back and forth.
     [[nodiscard]] std::size_t restingDragTargetIndex(

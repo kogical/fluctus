@@ -35,6 +35,10 @@ export const COMPONENTS: Record<ComponentName, Component> = {
       "test_stack_store",
       "test_stack_config_entry",
       "test_stack_anchors",
+      "test_drag_intent_policy",
+      "test_stack_pin_swap",
+      "test_pin_entry",
+      "test_drag_to_create",
     ],
   },
   battery: {

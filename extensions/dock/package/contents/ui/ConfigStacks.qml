@@ -29,6 +29,7 @@ KCM.AbstractKCM {
     property real cfg_stackCornerSize
     property real cfg_stackCornerCurve
     property bool cfg_stackDigitHints
+    property bool cfg_stackDragToCreate
 
     readonly property var editor: Plasmoid.stackEditor
     readonly property var stackList: Plasmoid.stackListModel
@@ -363,6 +364,20 @@ KCM.AbstractKCM {
                     wideMode: true
                     Layout.rightMargin: Kirigami.Units.gridUnit
                     twinFormLayouts: paneLoader.item ? [paneLoader.item.form] : []
+
+                    Kirigami.Separator {
+                        visible: page.editingDefaults
+                        Kirigami.FormData.isSection: true
+                        Kirigami.FormData.label: i18n("Making Stacks")
+                    }
+
+                    QQC2.CheckBox {
+                        visible: page.editingDefaults
+                        Kirigami.FormData.label: i18n("Drag:")
+                        text: i18n("Rest a pinned app on another to make a stack of both")
+                        checked: page.cfg_stackDragToCreate
+                        onToggled: page.cfg_stackDragToCreate = checked
+                    }
 
                     Kirigami.Separator {
                         Kirigami.FormData.isSection: true

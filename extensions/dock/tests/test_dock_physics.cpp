@@ -301,6 +301,87 @@ private Q_SLOTS:
         QCOMPARE(engine.restingSlotAt(Vec2{origin + 24.0, H - 2.0}, W, H), -1);
     }
 
+    void testRestingSlotOffset() {
+        DockPhysicsEngine engine{};
+        for (std::size_t i = 0; i < 4; ++i) {
+            engine.insertSlot(i, false);
+        }
+        const double W = 800.0;
+        const double H = 160.0;
+        // Same layout as testRestingSlotAtInsideGapAndOutside: icon 48, spacing 6, origin 295.
+        const double yMid = H - 30.0;
+        const double origin = 295.0;
+        const auto approx = [](double actual, double expected) { return std::abs(actual - expected) < 1e-9; };
+        for (int i = 0; i < 4; ++i) {
+            const double left = origin + i * 54.0;
+            QVERIFY(approx(engine.restingSlotOffset(Vec2{left + 24.0, yMid}, W, H), 0.0));   // centre
+            QVERIFY(approx(engine.restingSlotOffset(Vec2{left + 12.0, yMid}, W, H), -0.25)); // lower-index half
+            QVERIFY(approx(engine.restingSlotOffset(Vec2{left + 36.0, yMid}, W, H), 0.25));  // higher-index half
+            QVERIFY(approx(engine.restingSlotOffset(Vec2{left + 0.0, yMid}, W, H), -0.5));   // edges are inclusive,
+            QVERIFY(approx(engine.restingSlotOffset(Vec2{left + 48.0, yMid}, W, H), 0.5));   // like restingSlotAt
+        }
+        // Wherever restingSlotAt says -1, the offset is NaN.
+        QVERIFY(std::isnan(engine.restingSlotOffset(Vec2{origin + 51.0, yMid}, W, H)));        // gap
+        QVERIFY(std::isnan(engine.restingSlotOffset(Vec2{origin - 2.0, yMid}, W, H)));         // before the row
+        QVERIFY(std::isnan(engine.restingSlotOffset(Vec2{origin + 212.0, yMid}, W, H)));       // after the row
+        QVERIFY(std::isnan(engine.restingSlotOffset(Vec2{origin + 24.0, H - 60.0}, W, H)));    // above the icons
+        // Agrees with restingSlotAt's coreFraction: inside the middle half <=> |offset| <= 0.25.
+        for (double x = origin; x <= origin + 48.0; x += 1.0) {
+            const bool inCore = engine.restingSlotAt(Vec2{x, yMid}, W, H, 0.5) == 0;
+            const double offset = engine.restingSlotOffset(Vec2{x, yMid}, W, H);
+            QCOMPARE(inCore, std::abs(offset) <= 0.25 + 1e-9);
+        }
+        // An empty dock has no slots.
+        DockPhysicsEngine empty{};
+        QVERIFY(std::isnan(empty.restingSlotOffset(Vec2{400.0, yMid}, W, H)));
+    }
+
+    void testRestingSlotOffsetAllEdgesAndReversed() {
+        // Negative offset always points toward the LOWER index, on every edge and in reversed
+        // order, because the drag policy reads "negative = lower-index side".
+        for (DockEdge edge : {DockEdge::Bottom, DockEdge::Top, DockEdge::Left, DockEdge::Right}) {
+            for (bool reversed : {false, true}) {
+                DockPhysicsEngine engine{};
+                DockConfig cfg{};
+                cfg.axis.edge = edge;
+                cfg.axis.reversePrimary = reversed;
+                engine.setConfig(cfg);
+                for (std::size_t i = 0; i < 4; ++i) {
+                    engine.insertSlot(i, false);
+                }
+                const bool horizontal = cfg.axis.isHorizontal();
+                const double W = horizontal ? 800.0 : 160.0;
+                const double H = horizontal ? 160.0 : 800.0;
+                const DockFrame frame = engine.computeFrame(W, H);
+                QCOMPARE(frame.items.size(), std::size_t{4});
+                const auto centreOf = [&](std::size_t i) {
+                    const Rect &r = frame.items[i].restingRect;
+                    return Vec2{r.x + r.width * 0.5, r.y + r.height * 0.5};
+                };
+                // A quarter of the resting icon's own length along the dock (48 px by default),
+                // measured from the rect so any auto-scaling of the panel cannot break the test.
+                const Rect &first = frame.items[0].restingRect;
+                const double quarter = 0.25 * (horizontal ? first.width : first.height);
+                const auto toward = [](Vec2 from, Vec2 to, double px) {
+                    const double dx = to.x - from.x;
+                    const double dy = to.y - from.y;
+                    const double len = std::hypot(dx, dy);
+                    return Vec2{from.x + dx / len * px, from.y + dy / len * px};
+                };
+                for (std::size_t i = 1; i < 3; ++i) {
+                    const Vec2 c = centreOf(i);
+                    QVERIFY(std::abs(engine.restingSlotOffset(c, W, H)) < 1e-9);
+                    const double lower = engine.restingSlotOffset(toward(c, centreOf(i - 1), quarter), W, H);
+                    const double higher = engine.restingSlotOffset(toward(c, centreOf(i + 1), quarter), W, H);
+                    QVERIFY2(std::abs(lower + 0.25) < 1e-9, qPrintable(QStringLiteral("edge %1 reversed %2 lower %3")
+                        .arg(static_cast<int>(edge)).arg(reversed).arg(lower)));
+                    QVERIFY2(std::abs(higher - 0.25) < 1e-9, qPrintable(QStringLiteral("edge %1 reversed %2 higher %3")
+                        .arg(static_cast<int>(edge)).arg(reversed).arg(higher)));
+                }
+            }
+        }
+    }
+
     void testRestingSlotAtEmptyDock() {
         DockPhysicsEngine engine{};
         QCOMPARE(engine.restingSlotAt(Vec2{400.0, 130.0}, 800.0, 160.0), -1);
