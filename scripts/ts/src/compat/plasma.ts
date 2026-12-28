@@ -4,13 +4,14 @@
 // compat/plasma.json: the Plasma releases someone ran Fluctus on, and what they found.
 import path from "node:path";
 
-import { ROOT } from "../lib/cli.ts";
+import { $ } from "bun";
+
+import { need, ROOT } from "../lib/cli.ts";
 
 export const COMPAT_FILE = path.join(ROOT, "compat", "plasma.json");
 
-/** plasma-workspace's tags, newest version first. */
-const TAGS_URL =
-  "https://invent.kde.org/api/v4/projects/plasma%2Fplasma-workspace/repository/tags?order_by=version&per_page=50";
+/** KDE's official GitHub mirror of plasma-workspace (invent.kde.org intermittently 403s CI runners). */
+const REPO_URL = "https://github.com/KDE/plasma-workspace.git";
 
 export const STATUSES = ["works", "broken", "untested"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -42,16 +43,30 @@ export function newestStable(tags: readonly string[]): string | undefined {
   return stable.toSorted((a, b) => Bun.semver.order(b, a))[0];
 }
 
+/** Tag names from `git ls-remote --tags --refs` output. */
+export function lsRemoteTags(output: string): string[] {
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.split("\t")[1]?.trim() ?? "")
+    .filter((ref) => ref.startsWith("refs/tags/"))
+    .map((ref) => ref.slice("refs/tags/".length));
+}
+
 export async function latestPlasma(): Promise<string> {
-  const response = await fetch(TAGS_URL);
-  if (!response.ok)
-    throw new Error(`invent.kde.org answered ${response.status}`);
-  const tags: unknown = await response.json();
-  if (!Array.isArray(tags)) throw new Error("unexpected tags response");
-  const names = tags.map((t: unknown) =>
-    typeof t === "object" && t !== null && "name" in t ? String(t.name) : "",
-  );
-  const newest = newestStable(names);
+  need(["git"]);
+  const result = await $`git ls-remote --tags --refs ${REPO_URL}`
+    .env({ ...process.env, GIT_TERMINAL_PROMPT: "0" })
+    .nothrow()
+    .quiet();
+  if (result.exitCode !== 0) {
+    const detail = result.stderr.toString().trim();
+    throw new Error(
+      detail
+        ? `git ls-remote ${REPO_URL} failed: ${detail}`
+        : `git ls-remote ${REPO_URL} exited with ${result.exitCode}`,
+    );
+  }
+  const newest = newestStable(lsRemoteTags(result.text()));
   if (newest === undefined) throw new Error("no stable Plasma tag found");
   return newest;
 }

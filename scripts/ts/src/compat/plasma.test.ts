@@ -2,7 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from "bun:test";
 
-import { newestStable, problems, withUntested } from "./plasma.ts";
+import {
+  lsRemoteTags,
+  newestStable,
+  problems,
+  withUntested,
+} from "./plasma.ts";
+
+test("lsRemoteTags extracts tag names from git ls-remote output", () => {
+  const sample = [
+    "7640bf453643a0c7a78fe1732220719eab6aa6d9\trefs/tags/v6.8.0",
+    "ed2d952a3cedcacf91967aefddbea859e81515ec\trefs/tags/v6.8.4",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/master",
+    "",
+  ].join("\n");
+  expect(lsRemoteTags(sample)).toEqual(["v6.8.0", "v6.8.4"]);
+});
 
 test("newestStable skips betas and release candidates", () => {
   expect(
