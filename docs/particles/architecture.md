@@ -1,6 +1,6 @@
 # Fluctus Particles
 
-Verified: 2026-12-21 · Covers: `crates/particles`, `libs/particlesprotocol`, `extensions/particles`, `scripts/just/particles.just`, `scripts/ts/src/particles`
+Verified: 2026-12-29 · Covers: `crates/particles`, `libs/particlesprotocol`, `extensions/particles`, `scripts/just/particles.just`, `scripts/ts/src/particles`
 
 Interactive desktop particles (starting with Snow) that collide and accumulate on windows, panels, docks and desktop plasmoids.
 
@@ -39,6 +39,7 @@ System Settings (Desktop Effects KCM) / D-Bus clients
 - Each output repaints only what `updateDamage()` returns: the desktop not hidden behind opaque windows, plus visible snowcaps. Everything drawn must be clipped to the region KWin repaints (`FpRenderTarget::clip`), or snow blends twice onto old pixels.
 - KWin skips windows outside the repainted region, but a snowcap reaches above its window. `drawCapsBelow()` draws those in the right order.
 - A panel's snow ledge is its blur region. A panel without one, such as Fluctus Dock when no blur or glass effect runs, falls back to its whole surface, including empty headroom.
+- Plasma's `ItemGeometries` are relative to the desktop containment, so `parsePlasmaAppletsConfig` adds the current work-area origin. A monitor returning maps its panel after the config was first parsed, and that changes the work area without touching the config file; the effect re-parses when an output's work area changes so snow stays on the widgets.
 - A spectacle screenshot re-renders the whole scene, so it can't show partial-repaint bugs. To see them, run the nested KWin windowed inside another one and capture the outer one.
 - `qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.debug fluctusparticles <arg>`: `stats`, `outputs` (coverage and repainted share per monitor), `panels` (frame, blur region and snow ledge of each panel), `pointer X Y`, `clear`, or an empty string for the pause state.
 
