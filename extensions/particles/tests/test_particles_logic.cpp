@@ -175,18 +175,34 @@ cornerRadius=26
 [Containments][43][Applets][56]
 plugin=org.kde.plasma.comic
 )");
-        const std::vector<OutputWorkArea> outputs{
-            OutputWorkArea{.screenIndex = 0, .screenSize = QSize(1920, 1080), .workAreaOrigin = QPointF(0.0, 24.0)},
+        const OutputWorkArea beforePanel{
+            .screenIndex = 0,
+            .screenSize = QSize(1920, 1080),
+            .workAreaOrigin = QPointF(0.0, 0.0),
         };
-        const auto parsed = parsePlasmaAppletsConfig(ini, outputs, QStringLiteral("act-1"));
+        const OutputWorkArea afterPanel{
+            .screenIndex = 0,
+            .screenSize = QSize(1920, 1080),
+            .workAreaOrigin = QPointF(0.0, 24.0),
+        };
+        QVERIFY(beforePanel != afterPanel);
+        QCOMPARE(afterPanel, (OutputWorkArea{.screenIndex = 0, .screenSize = QSize(1920, 1080), .workAreaOrigin = QPointF(0.0, 24.0)}));
+
+        const auto parsedBefore = parsePlasmaAppletsConfig(ini, {beforePanel}, QStringLiteral("act-1"));
+        const auto parsed = parsePlasmaAppletsConfig(ini, {afterPanel}, QStringLiteral("act-1"));
+        QCOMPARE(parsedBefore.size(), std::size_t{2});
         QCOMPARE(parsed.size(), std::size_t{2});
 
+        QCOMPARE(parsed[0].id, parsedBefore[0].id);
+        QCOMPARE(parsedBefore[0].y, 32.0F);
         QCOMPARE(parsed[0].key, QStringLiteral("plasmoid:158"));
         QCOMPARE(parsed[0].label, QStringLiteral("Fluctus Battery"));
         QCOMPARE(parsed[0].radius, 26.0F);
         QCOMPARE(parsed[0].x, 16.0F);
         QCOMPARE(parsed[0].y, 56.0F); // 24 top bar + 32
 
+        QCOMPARE(parsed[1].id, parsedBefore[1].id);
+        QCOMPARE(parsedBefore[1].y, 16.0F);
         QCOMPARE(parsed[1].key, QStringLiteral("plasmoid:56"));
         QCOMPARE(parsed[1].label, QStringLiteral("Comic"));
         QCOMPARE(parsed[1].radius, 0.0F);

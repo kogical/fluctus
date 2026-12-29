@@ -30,6 +30,8 @@ struct OutputWorkArea {
     int screenIndex{0};
     QSize screenSize;
     QPointF workAreaOrigin;
+
+    bool operator==(const OutputWorkArea &) const = default;
 };
 
 /// One desktop plasmoid collider (either live over D-Bus or auto-discovered from Plasma's config).

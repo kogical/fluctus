@@ -221,6 +221,8 @@ ParticlesEffect::ParticlesEffect()
             schedulePlasmaConfigReload();
             effects->addRepaintFull();
         });
+        connect(ws, &Workspace::aboutToRearrange, this, &ParticlesEffect::syncPlasmaOutputWorkAreas,
+            Qt::QueuedConnection);
     }
     connect(effects, &EffectsHandler::currentActivityChanged, this, [this]() {
         schedulePlasmaConfigReload();
@@ -407,16 +409,7 @@ void ParticlesEffect::schedulePlasmaConfigReload() {
     }
 }
 
-void ParticlesEffect::reloadPlasmaConfigPlasmoids() {
-    if (m_plasmaConfigPath.isEmpty()) {
-        return;
-    }
-    QFile file(m_plasmaConfigPath);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return;
-    }
-    const QString content = QString::fromUtf8(file.readAll());
-
+std::vector<OutputWorkArea> ParticlesEffect::plasmaOutputWorkAreas() const {
     std::vector<OutputWorkArea> outputs;
     // Plasma's `lastScreen` index follows KWin's priority-sorted outputOrder (kde_output_order_v1),
     // not the raw DRM connector order returned by `effects->screens()`.
@@ -440,7 +433,30 @@ void ParticlesEffect::reloadPlasmaConfigPlasmoids() {
         });
         ++idx;
     }
+    return outputs;
+}
 
+void ParticlesEffect::syncPlasmaOutputWorkAreas() {
+    if (m_plasmaConfigPath.isEmpty()) {
+        return;
+    }
+    if (plasmaOutputWorkAreas() != m_plasmaOutputAreas) {
+        schedulePlasmaConfigReload();
+    }
+}
+
+void ParticlesEffect::reloadPlasmaConfigPlasmoids() {
+    if (m_plasmaConfigPath.isEmpty()) {
+        return;
+    }
+    QFile file(m_plasmaConfigPath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return;
+    }
+    const QString content = QString::fromUtf8(file.readAll());
+
+    std::vector<OutputWorkArea> outputs = plasmaOutputWorkAreas();
+    m_plasmaOutputAreas = outputs;
     auto parsed = parsePlasmaAppletsConfig(content, outputs, effects->currentActivity());
     m_service.setConfigPlasmoids(std::move(parsed));
 }
