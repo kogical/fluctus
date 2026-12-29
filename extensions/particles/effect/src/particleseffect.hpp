@@ -105,6 +105,8 @@ private:
     void loadConfig();
     void saveConfig();
     void reloadPlasmaConfigPlasmoids();
+    void syncPlasmaOutputWorkAreas();
+    [[nodiscard]] std::vector<OutputWorkArea> plasmaOutputWorkAreas() const;
     void schedulePlasmaConfigReload();
     void setPickModeActive(bool active);
     WindowInfo &windowInfo(KWin::EffectWindow *w);
@@ -148,6 +150,7 @@ private:
     QFileSystemWatcher m_plasmaConfigWatcher;
     QTimer m_plasmaReloadDebounce;
     QString m_plasmaConfigPath;
+    std::vector<OutputWorkArea> m_plasmaOutputAreas;
 
     std::chrono::steady_clock::time_point m_lastFrame{};
     QPointF m_cursorPos;
