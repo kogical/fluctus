@@ -16,7 +16,9 @@ import {
   formatNextSteps,
   formatStatusLines,
   formatVersionHeader,
+  missingExtensions,
   outdatedExtensions,
+  planAfterFollow,
   planManageChanges,
   resolveWizardArgs,
   type WizardVersionInfo,
@@ -43,6 +45,9 @@ function makeStatuses(
     }),
   );
 }
+
+const labels = (...args: Parameters<typeof planAfterFollow>): string[] =>
+  planAfterFollow(...args).map((c) => c.label);
 
 const STABLE_INFO: WizardVersionInfo = {
   checkoutVersion: "0.3.1",
@@ -129,7 +134,7 @@ describe("fluctus wizard helpers", () => {
     expect(noop.kept).toEqual(["dock", "battery", "updater"]);
   });
 
-  test("plans manage commands with channel follow, uninstall before install, and glass enable", () => {
+  test("plans manage commands with uninstall before channel follow and install, and glass enable", () => {
     const statuses = makeStatuses(["dock", "updater"]);
     const commands = buildWizardCommands(
       "manage",
@@ -139,12 +144,12 @@ describe("fluctus wizard helpers", () => {
     );
     expect(commands).toEqual([
       {
-        args: ["bun", "scripts/ts/src/install/channel.ts", "follow", "stable"],
-        label: "follow stable channel",
-      },
-      {
         args: ["bun", "scripts/ts/src/install/cli.ts", "uninstall", "updater"],
         label: "uninstall updater",
+      },
+      {
+        args: ["bun", "scripts/ts/src/install/channel.ts", "follow", "stable"],
+        label: "follow stable channel",
       },
       {
         args: [
@@ -222,6 +227,38 @@ describe("fluctus wizard helpers", () => {
       "install dock, glass",
       "just glass enable",
     ]);
+  });
+
+  test("leaves out extensions the followed release doesn't ship", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "fluctus-wiz-"));
+    try {
+      mkdirSync(path.join(root, "extensions", "dock"), { recursive: true });
+      const missing = missingExtensions(root, ["dock", "particles"]);
+      expect(missing).toEqual(["particles"]);
+
+      const options = {
+        restartPlasmashell: true,
+        channel: "stable",
+        followChannel: true,
+      } as const;
+      expect(labels("update", ["dock", "particles"], options, missing)).toEqual(
+        ["update dock (restart=yes)"],
+      );
+      expect(labels("update", ["particles"], options, missing)).toEqual([]);
+
+      // The uninstall already ran before the checkout moved.
+      const plan = planManageChanges(
+        makeStatuses(["dock", "updater"]),
+        ["dock", "media", "particles"],
+        ["dock"],
+      );
+      expect(labels("manage", plan.desired, options, missing, plan)).toEqual([
+        "install media",
+        "update dock (restart=yes)",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("validates autonomous --json flags, --channel, manage=none, and dry-run", () => {
