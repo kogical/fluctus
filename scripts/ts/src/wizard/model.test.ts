@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 import {
+  buildFailureExcerpt,
   buildManageCommands,
   buildWizardCommands,
   confirmPromptCopy,
@@ -259,6 +260,35 @@ describe("fluctus wizard helpers", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("finds the failed build step above the visible tail", () => {
+    const noise = Array.from({ length: 30 }, (_, i) => `   Compiling c${i}`);
+    const lines = [
+      "[1/3] Building Rust liquidglass staticlib",
+      "FAILED: [code=101] target/release-ffi/libliquidglass.a",
+      "cd /repo && cargo build --very-long",
+      "   Compiling heck v0.5.0",
+      "error[E0514]: found crate `heck` compiled by an incompatible version of rustc",
+      "  = help: please recompile that crate using this compiler",
+      "error: could not compile `cbindgen`",
+      "[2/3] Building Rust scintilla staticlib",
+      ...noise,
+      "ninja: build stopped: subcommand failed.",
+    ];
+    expect(buildFailureExcerpt(lines, 25)).toEqual([
+      "FAILED: [code=101] target/release-ffi/libliquidglass.a",
+      "error[E0514]: found crate `heck` compiled by an incompatible version of rustc",
+      "  = help: please recompile that crate using this compiler",
+      "error: could not compile `cbindgen`",
+    ]);
+    expect(buildFailureExcerpt(lines, 25, 1)).toEqual([
+      "FAILED: [code=101] target/release-ffi/libliquidglass.a",
+      "error[E0514]: found crate `heck` compiled by an incompatible version of rustc",
+    ]);
+    // Already on screen, or not a build failure.
+    expect(buildFailureExcerpt(lines, 100)).toEqual([]);
+    expect(buildFailureExcerpt(noise, 25)).toEqual([]);
   });
 
   test("validates autonomous --json flags, --channel, manage=none, and dry-run", () => {
