@@ -39,6 +39,13 @@ function pluginVersion(text: string, version: string): string {
   );
 }
 
+/** The crates that share the workspace's version; `--locked` builds fail when one is missed. */
+const lockVersions = (text: string, version: string): string =>
+  one(/(name = "particles"\nversion = ")[^"]+/)(
+    one(/(name = "liquidglass"\nversion = ")[^"]+/)(text, version),
+    version,
+  );
+
 export const SPOTS: readonly Spot[] = [
   {
     file: "CMakeLists.txt",
@@ -48,7 +55,7 @@ export const SPOTS: readonly Spot[] = [
     file: "Cargo.toml",
     set: one(/(\[workspace\.package\]\nversion = ")[^"]+/),
   },
-  { file: "Cargo.lock", set: one(/(name = "liquidglass"\nversion = ")[^"]+/) },
+  { file: "Cargo.lock", set: lockVersions },
   { file: "flake.nix", set: one(/(pname = "fluctus";\n\s+version = ")[^"]+/) },
   { file: "packaging/arch/fluctus/PKGBUILD", set: one(/(^pkgver=).*/m) },
   {
@@ -60,6 +67,10 @@ export const SPOTS: readonly Spot[] = [
     set: pluginVersion,
   })),
   { file: "extensions/glass/src/metadata.json", set: pluginVersion },
+  {
+    file: "extensions/particles/effect/src/metadata.json",
+    set: pluginVersion,
+  },
 ];
 
 /** Write `version` into every spot under `root`; returns the files that changed. */

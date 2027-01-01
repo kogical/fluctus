@@ -7,7 +7,7 @@ How Fluctus is versioned, how `just update` picks what to build, how to cut a re
 ## One version
 
 - The whole repository shares one version, `project(fluctus VERSION …)` in the root `CMakeLists.txt`. Releases are tags `vX.Y.Z` on `main`.
-- `scripts/ts/src/release/bump.ts` lists every other place it is written: `Cargo.toml` and `Cargo.lock` (liquidglass), `flake.nix`, both PKGBUILDs, and `KPlugin.Version` in each `metadata.json`, which is what Plasma's About page shows. scintilla keeps its own version as a standalone crate.
+- `scripts/ts/src/release/bump.ts` lists every other place it is written: `Cargo.toml` and `Cargo.lock` (liquidglass, particles), `flake.nix`, both PKGBUILDs, and `KPlugin.Version` in each `metadata.json`, which is what Plasma's About page shows. scintilla keeps its own version as a standalone crate.
 - Between releases the files keep the last released version. `just version` (and `just doctor`) print the checkout's own: `0.3.0` on the tag, `0.3.0+4.gabc1234` four commits later, `.dirty` with local changes.
 
 ## Channels

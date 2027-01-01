@@ -42,3 +42,16 @@ test("bump sets the version in every spot of the real tree, and only there", asy
   );
   expect(await bump(tmp, "9.8.7")).toEqual([]);
 });
+
+test("every crate on the workspace's version is bumped in Cargo.lock", async () => {
+  const lock = await Bun.file(path.join(ROOT, "Cargo.lock")).text();
+  const spot = SPOTS.find((s) => s.file === "Cargo.lock");
+  const bumped = spot?.set(lock, "9.8.7") ?? "";
+  const manifests = new Bun.Glob("crates/*/Cargo.toml");
+  for await (const file of manifests.scan(ROOT)) {
+    const text = await Bun.file(path.join(ROOT, file)).text();
+    if (!/^version\.workspace = true$/m.test(text)) continue;
+    const name = /^name = "([^"]+)"$/m.exec(text)?.[1];
+    expect(bumped).toContain(`name = "${name}"\nversion = "9.8.7"`);
+  }
+});

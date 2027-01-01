@@ -10,7 +10,7 @@
         "EnabledByDefault": false,
         "License": "GPL-3.0-or-later",
         "Name": "Fluctus Particles",
-        "Version": "0.3.1",
+        "Version": "0.4.0",
         "Website": "https://github.com/kogical/fluctus/tree/main/extensions/particles"
     },
     "X-KDE-ConfigModule": "kwin_fluctusparticles_config"
