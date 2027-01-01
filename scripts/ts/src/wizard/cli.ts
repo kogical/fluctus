@@ -5,7 +5,7 @@
 // Interactive extension manager and setup wizard for Fluctus.
 //
 //   cli.ts [--action manage|install|update|uninstall|status|doctor]
-//          [--extensions dock,battery,updater,media,glass|none]
+//          [--extensions dock,battery,updater,media,glass,particles|none]
 //          [--channel stable|main] [--restart|--no-restart]
 //          [--enable-glass] [--dry-run] [--yes] [--json] [--static] [--plain] [--boring] [--help]
 import { existsSync, mkdirSync } from "node:fs";
@@ -48,9 +48,11 @@ import {
   formatVersionHeader,
   type ManagePlan,
   type MenuAction,
+  missingExtensions,
   outdatedExtensions,
   type PlannedCommand,
   type PlanOptions,
+  planAfterFollow,
   type PlanSummaryLine,
   planManageChanges,
   resolveWizardArgs,
@@ -918,6 +920,29 @@ async function runWizard(): Promise<number> {
     }
 
     const needsJust = commands.some((c) => c.args[0] === "just");
+
+    // Following a channel can land on a release that predates some extensions, so what runs
+    // after it is planned only once the checkout has moved.
+    const requested = [...newlyInstalling, ...updatingList];
+    const followEnd = commands.findIndex((c) => c.args.includes("follow")) + 1;
+    const firstCommands =
+      followEnd > 0 ? commands.slice(0, followEnd) : commands;
+    let skipped: ComponentName[] = [];
+    const commandsAfterFollow = (): PlannedCommand[] => {
+      if (followEnd === 0) return [];
+      skipped = missingExtensions(ROOT, requested);
+      return planAfterFollow(
+        action,
+        extensions,
+        planOptions,
+        skipped,
+        managePlan,
+      );
+    };
+    const wasShipped = (id: ComponentName): boolean => !skipped.includes(id);
+    const nothingShipped = (): boolean =>
+      requested.length > 0 && skipped.length === requested.length;
+
     if (flags.json) {
       breath?.stop();
       if (needsJust && !have("just")) {
@@ -930,32 +955,34 @@ async function runWizard(): Promise<number> {
         stdout: string;
         stderr: string;
       }[] = [];
-      let finalCode = 0;
-      for (const cmd of commands) {
-        const res = Bun.spawnSync([...cmd.args], {
-          cwd: ROOT,
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        const exitCode = res.exitCode ?? 1;
-        results.push({
-          command: cmd.label,
-          exitCode,
-          stdout: new TextDecoder().decode(res.stdout),
-          stderr: new TextDecoder().decode(res.stderr),
-        });
-        if (exitCode !== 0) {
-          finalCode = exitCode;
-          break;
+      const runAll = (batch: readonly PlannedCommand[]): number => {
+        for (const cmd of batch) {
+          const res = Bun.spawnSync([...cmd.args], {
+            cwd: ROOT,
+            stdin: "ignore",
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const exitCode = res.exitCode ?? 1;
+          results.push({
+            command: cmd.label,
+            exitCode,
+            stdout: new TextDecoder().decode(res.stdout),
+            stderr: new TextDecoder().decode(res.stderr),
+          });
+          if (exitCode !== 0) return exitCode;
         }
-      }
+        return 0;
+      };
+      let finalCode = runAll(firstCommands);
+      if (finalCode === 0) finalCode = runAll(commandsAfterFollow());
+      if (finalCode === 0 && nothingShipped()) finalCode = 1;
       const installedVersion =
         finalCode === 0
-          ? await recordInstalledVersions(paths.stateDir, [
-              ...newlyInstalling,
-              ...updatingList,
-            ])
+          ? await recordInstalledVersions(
+              paths.stateDir,
+              requested.filter(wasShipped),
+            )
           : undefined;
       writeJson({
         action,
@@ -970,6 +997,7 @@ async function runWizard(): Promise<number> {
               kept: managePlan.kept,
             }
           : {}),
+        skipped,
         dryRun: false,
         exitCode: finalCode,
         results,
@@ -990,14 +1018,25 @@ async function runWizard(): Promise<number> {
       process.stderr.write("error: sudo authentication failed\n");
       return 1;
     }
-    const code = await runCommands(commands, color, action !== "doctor");
+    const collapse = action !== "doctor";
+    let code = await runCommands(firstCommands, color, collapse);
+    if (code === 0) {
+      const rest = commandsAfterFollow();
+      if (skipped.length > 0) {
+        const names = skipped.map((id) => EXTENSION_SHORT_NAMES[id]).join(", ");
+        process.stdout.write(
+          `  Skipping ${names}: not in ${await checkoutVersion()}. Use the main channel to get unreleased extensions.\n`,
+        );
+      }
+      code = nothingShipped() ? 1 : await runCommands(rest, color, collapse);
+    }
 
     if (code === 0) {
       const finalVersion =
-        (await recordInstalledVersions(paths.stateDir, [
-          ...newlyInstalling,
-          ...updatingList,
-        ])) ?? versionInfo.checkoutVersion;
+        (await recordInstalledVersions(
+          paths.stateDir,
+          requested.filter(wasShipped),
+        )) ?? versionInfo.checkoutVersion;
 
       const updatedSet = new Set(updatingList);
       const keptOutdated =
@@ -1013,8 +1052,8 @@ async function runWizard(): Promise<number> {
           : [];
 
       const nextSteps = formatNextSteps(
-        newlyInstalling,
-        updatingList,
+        newlyInstalling.filter(wasShipped),
+        updatingList.filter(wasShipped),
         enableGlass,
         keptOutdated,
         finalVersion,
