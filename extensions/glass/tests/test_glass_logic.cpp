@@ -4,6 +4,7 @@
 // Headless tests for Fluctus Glass's KWin-independent logic: blur-region islands, corner radius
 // estimation, parameter parsing and D-Bus registration ownership.
 
+#include "binding.hpp"
 #include "glassservice.hpp"
 #include "material.hpp"
 #include "shapes.hpp"
@@ -15,6 +16,8 @@
 #include <QRegion>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <array>
 
 using namespace fluctus::glass;
 namespace p = fluctus::glass::protocol::param;
@@ -302,6 +305,60 @@ private Q_SLOTS:
         QCOMPARE(detached.count(), 1);
         QVERIFY(service.find(a)->window.isNull());
         QVERIFY(changes.contains(a));
+    }
+
+    void twinWindowsGetOneRequestEach() {
+        const QUuid a = QUuid::createUuid();
+        const QUuid b = QUuid::createUuid();
+        // Both look right, but another request already draws this glass on the first.
+        const std::array twins{
+            WindowCandidate{.window = a, .score = 17, .contested = true},
+            WindowCandidate{.window = b, .score = 17},
+        };
+        QCOMPARE(pickWindow(twins, {}), b);
+        QCOMPARE(pickWindow(twins, a), b);
+        QCOMPARE(pickWindow(twins, b), b);
+        // The twin has no blur region yet.
+        const std::array fresh{twins[0], WindowCandidate{.window = b, .score = 13}};
+        QCOMPARE(pickWindow(fresh, a), b);
+        // A window of the wrong size is no alternative: better twice on the right one.
+        const std::array wrongSize{twins[0], WindowCandidate{.window = b, .score = 5}};
+        QCOMPARE(pickWindow(wrongSize, a), a);
+    }
+
+    void positionMovesARequestToItsOwnWindow() {
+        const QUuid other = QUuid::createUuid();
+        const QUuid own = QUuid::createUuid();
+        // At login the other monitor's panel can be there first.
+        const std::array early{WindowCandidate{.window = other, .score = 17}};
+        QCOMPARE(pickWindow(early, {}), other);
+        const std::array both{early[0], WindowCandidate{.window = own, .score = 25, .atPosition = true}};
+        QCOMPARE(pickWindow(both, other), own);
+        QCOMPARE(pickWindow(both, own), own);
+    }
+
+    void aLowerScoreAloneKeepsTheWindow() {
+        const QUuid own = QUuid::createUuid();
+        // Mid-resize the announced size can fit another window for a moment.
+        const std::array resizing{
+            WindowCandidate{.window = own, .score = 5},
+            WindowCandidate{.window = QUuid::createUuid(), .score = 17},
+        };
+        QCOMPARE(pickWindow(resizing, own), own);
+        QVERIFY(pickWindow(std::array{WindowCandidate{.window = own, .score = 3}}, {}).isNull());
+    }
+
+    void sameGlassIsOnePieceNotNeighbours() {
+        Material pill;
+        pill.shapes = {{.rect = QRectF(77, 41, 1107, 77), .radius = 18}};
+        Material twin;
+        twin.shapes = {{.rect = QRectF(77.009, 40.95, 1106.98, 77.05), .radius = 18}};
+        Material left;
+        left.shapes = {{.rect = QRectF(77, 41, 550, 77), .radius = 18}};
+        QVERIFY(sameGlass(pill, twin));
+        QVERIFY(!sameGlass(pill, left));
+        QVERIFY(!sameGlass(pill, Material{}));
+        QVERIFY(sameGlass(Material{}, Material{}));
     }
 
     void serviceLimitsRegistrationsPerClient() {

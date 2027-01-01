@@ -9,6 +9,8 @@
 
 #include "glasseffect.hpp"
 
+#include "binding.hpp"
+
 #include "fluctusglassconfig.h"
 
 #include "FluctusGlass/GlassProtocol.hpp"
@@ -214,6 +216,23 @@ bool matchesWindowType(const EffectWindow *w, const QString &type) {
         return w->isDesktop();
     }
     return false;
+}
+
+/// The client says where its window is, and `w` is there with that size.
+bool isAtPosition(const EffectWindow *w, const QVariantMap &match) {
+    namespace m = protocol::match;
+    const auto x = match.value(QString(m::kX));
+    const auto y = match.value(QString(m::kY));
+    if (!x.isValid() || !y.isValid()) {
+        return false;
+    }
+    const QRectF expected(x.toDouble(), y.toDouble(),
+        match.value(QString(m::kWidth)).toDouble(), match.value(QString(m::kHeight)).toDouble());
+    const QRectF actual = toQRectF(w->frameGeometry());
+    constexpr qreal kTolerance = 1.5;
+    return std::abs(actual.x() - expected.x()) <= kTolerance && std::abs(actual.y() - expected.y()) <= kTolerance
+        && std::abs(actual.width() - expected.width()) <= kTolerance
+        && std::abs(actual.height() - expected.height()) <= kTolerance;
 }
 
 bool hasBlurRequest(const EffectWindow *w) {
@@ -495,6 +514,12 @@ void GlassEffect::slotWindowAdded(EffectWindow *w) {
         updateWindow(w);
     }));
     connections.push_back(connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this, w](EffectWindow *, const RectF &old) {
+        // A client can announce a new size or place before its window has it.
+        if (std::ranges::any_of(m_service.registrations(), [w](const auto &entry) {
+                return entry.second.pid && *entry.second.pid == w->pid();
+            })) {
+            resolveRegistrations();
+        }
         if (m_windows.contains(w)) {
             updateWindow(w);
         }
@@ -727,7 +752,17 @@ void GlassEffect::rebuildShapes(EffectWindow *w, WindowState &state) {
         }
         const Material &material = reg.material;
         const qreal inset = std::clamp(material.inset, -kShapeInsetLimit, kShapeInsetLimit);
+        // One piece of glass is drawn once, for the newest request: an older one is a leftover or
+        // belongs to a twin window that hasn't shown up yet.
+        auto superseded = [&](auto &&draws) {
+            return std::ranges::any_of(m_service.registrations(), [&](const auto &entry) {
+                return entry.second.window == id && entry.second.serial > reg.serial && draws(entry.second.material);
+            });
+        };
         if (material.shapes.empty()) {
+            if (superseded([](const Material &newer) { return newer.shapes.empty(); })) {
+                continue;
+            }
             for (std::size_t i = 0; i < islands.size(); ++i) {
                 if (!claimed[i]) {
                     claimed[i] = true;
@@ -737,6 +772,13 @@ void GlassEffect::rebuildShapes(EffectWindow *w, WindowState &state) {
             continue;
         }
         for (const GlassShape &requested : material.shapes) {
+            if (superseded([&requested](const Material &newer) {
+                    return std::ranges::any_of(newer.shapes, [&requested](const GlassShape &shape) {
+                        return sameGlass(requested, shape);
+                    });
+                })) {
+                continue;
+            }
             const QRectF wanted = requested.rect.translated(clientOffset);
             const int index = matchIsland(islands, wanted.adjusted(inset, inset, -inset, -inset));
             if (index >= 0 && !claimed[static_cast<std::size_t>(index)]) {
@@ -907,6 +949,9 @@ int GlassEffect::scoreCandidate(const EffectWindow *w, const Registration &reg) 
         };
         score += (close(frameSize) || close(clientSize)) ? 8 : -4;
     }
+    if (isAtPosition(w, reg.match)) {
+        score += 8;
+    }
     const QString type = reg.match.value(QString(m::kWindowType)).toString();
     if (!type.isEmpty()) {
         score += matchesWindowType(w, type) ? 3 : -3;
@@ -926,11 +971,18 @@ int GlassEffect::scoreCandidate(const EffectWindow *w, const Registration &reg) 
     return score;
 }
 
+bool GlassEffect::contested(const QUuid &id, const Registration &reg) const {
+    return std::ranges::any_of(m_service.registrations(), [&](const auto &entry) {
+        const Registration &other = entry.second;
+        return other.serial != reg.serial && other.window == id && sameGlass(other.material, reg.material);
+    });
+}
+
 void GlassEffect::resolveRegistrations() {
-    constexpr int kMinimumScore = 4;
     QStringList handles;
     for (const auto &[handle, reg] : m_service.registrations()) {
-        if (reg.window.isNull() && reg.pid) {
+        // Bound requests are looked at again only when they may be on the wrong window.
+        if (reg.pid && (reg.window.isNull() || reg.match.contains(QString(protocol::match::kX)) || contested(reg.window, reg))) {
             handles.append(handle);
         }
     }
@@ -943,18 +995,27 @@ void GlassEffect::resolveRegistrations() {
         if (!reg) {
             continue;
         }
-        EffectWindow *best = nullptr;
-        int bestScore = kMinimumScore - 1;
-        for (EffectWindow *w : windows) {
-            const int score = scoreCandidate(w, *reg);
-            if (score > bestScore) {
-                bestScore = score;
-                best = w;
+        std::vector<WindowCandidate> candidates;
+        for (const EffectWindow *w : windows) {
+            if (const int score = scoreCandidate(w, *reg); score >= 0) {
+                candidates.push_back(WindowCandidate{
+                    .window = w->internalId(),
+                    .score = score,
+                    .contested = contested(w->internalId(), *reg),
+                    .atPosition = isAtPosition(w, reg->match),
+                });
             }
         }
-        if (best) {
-            m_service.bind(handle, best->internalId());
-            updateWindow(best);
+        const QUuid previous = reg->window;
+        const QUuid picked = pickWindow(candidates, previous);
+        if (picked.isNull() || picked == previous) {
+            continue;
+        }
+        m_service.bind(handle, picked);
+        for (const QUuid &id : {previous, picked}) {
+            if (EffectWindow *w = id.isNull() ? nullptr : effects->findWindow(id)) {
+                updateWindow(w);
+            }
         }
     }
 }
@@ -964,6 +1025,7 @@ void GlassEffect::onRegistrationChanged(const QString &handle) {
     if (reg && !reg->window.isNull()) {
         if (EffectWindow *w = effects->findWindow(reg->window)) {
             updateWindow(w);
+            resolveRegistrations();
             return;
         }
         m_service.unbind(handle);
