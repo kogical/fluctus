@@ -395,6 +395,36 @@ export function planAfterFollow(
   );
 }
 
+/**
+ * The output of the first build step that failed, when it is above the last `tail` lines. Ninja
+ * lets the steps already running finish, so their output can push the real error out of view.
+ */
+export function buildFailureExcerpt(
+  lines: readonly string[],
+  tail: number,
+  maxLines = 30,
+): string[] {
+  const start = lines.findIndex((line) => line.startsWith("FAILED: "));
+  const failed = lines[start];
+  if (failed === undefined || start >= lines.length - tail) return [];
+  // The line after FAILED: is the whole command, often thousands of characters.
+  const rest = lines.slice(start + 2);
+  const end = rest.findIndex((line) =>
+    /^(\[\d+\/\d+\] |FAILED: |ninja: )/.test(line),
+  );
+  const output = end === -1 ? rest : rest.slice(0, end);
+  // One mistake can cause many errors, and the first is the one to read.
+  const firstError = output.findIndex((line) =>
+    /\berror(\[\w+\])?: /.test(line),
+  );
+  return [
+    failed,
+    ...(firstError === -1
+      ? output.slice(-maxLines)
+      : output.slice(firstError, firstError + maxLines)),
+  ];
+}
+
 export interface RawWizardFlags {
   action?: string | undefined;
   extensions?: string | undefined;

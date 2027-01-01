@@ -35,6 +35,7 @@ import { prefix } from "../lib/paths.ts";
 import { checkoutVersion } from "../release/version.ts";
 import { buildInstallDepsCommand, checkWizardDependencies } from "./deps.ts";
 import {
+  buildFailureExcerpt,
   buildWizardCommands,
   confirmPromptCopy,
   detectExtensionStatus,
@@ -81,6 +82,8 @@ function ensureSudoCached(stopHero: () => void): boolean {
   return prompt.exitCode === 0;
 }
 
+const ERROR_TAIL_LINES = 25;
+
 async function runCommands(
   commands: readonly PlannedCommand[],
   color: ColorMode | "auto",
@@ -92,12 +95,19 @@ async function runCommands(
       label: cmd.label,
       cwd: ROOT,
       maxLines: 6,
-      errorTailLines: 25,
+      maxHistory: 2000,
+      errorTailLines: ERROR_TAIL_LINES,
       collapseOnSuccess,
       indent: "  ",
       color,
     });
     if (result.exitCode !== 0) {
+      const excerpt = buildFailureExcerpt(result.lines, ERROR_TAIL_LINES);
+      if (excerpt.length > 0) {
+        process.stdout.write(
+          `\n  The step that failed:\n${excerpt.map((line) => `    ${line}\n`).join("")}\n`,
+        );
+      }
       return result.exitCode;
     }
   }
