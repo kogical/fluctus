@@ -14,7 +14,7 @@
       packages = forAllSystems (pkgs: {
         default = pkgs.stdenv.mkDerivation {
           pname = "fluctus";
-          version = "0.3.1";
+          version = "0.4.0";
           src = self;
 
           # Vendored Rust dependencies for the liquidglass engine (offline, from Cargo.lock).
