@@ -15,6 +15,7 @@ How Fluctus is versioned, how `just update` picks what to build, how to cut a re
 - `just update` follows `stable` by default: the newest `vX.Y.Z` tag, or `main` before the first release. `just update channel=main` follows `main`. The choice is saved in `$XDG_STATE_HOME/com.kogical.fluctus/channel`.
 - It fetches `origin` and moves only a checkout it could have put there itself: on `main`, or detached at a release tag, with no changes to tracked files. Anything else (a feature branch, a worktree, local edits) is rebuilt as it is, with a notice.
 - After moving, it re-runs itself so the new version's scripts do the install.
+- `just wizard` moves the checkout the same way, then skips any extension that version doesn't ship (one only on `main`, when following `stable`) and leaves its installed copy alone. It uninstalls before moving, since an older release can't remove an extension it doesn't know.
 - `just <component> update` never moves the checkout: one component on a different version than the rest is not a state anyone tests.
 - So `main` can take half-finished work behind the stable channel; anyone who wants it opts in.
 

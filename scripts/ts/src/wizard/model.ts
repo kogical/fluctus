@@ -246,16 +246,17 @@ export function buildManageCommands(
   const commands: PlannedCommand[] = [];
   const installCli = "scripts/ts/src/install/cli.ts";
 
-  if (plan.toInstall.length > 0 || plan.toUpdate.length > 0) {
-    const followCmd = channelFollowCommand(options);
-    if (followCmd) commands.push(followCmd);
-  }
-
+  // Before following: an older release can't uninstall an extension it doesn't know.
   if (plan.toUninstall.length > 0) {
     commands.push({
       args: ["bun", installCli, "uninstall", ...plan.toUninstall],
       label: `uninstall ${plan.toUninstall.join(", ")}`,
     });
+  }
+
+  if (plan.toInstall.length > 0 || plan.toUpdate.length > 0) {
+    const followCmd = channelFollowCommand(options);
+    if (followCmd) commands.push(followCmd);
   }
 
   if (plan.toInstall.length > 0) {
@@ -294,8 +295,8 @@ export function buildManageCommands(
  * used by `just install` / `just update` / `just uninstall`) so old mapped
  * plugins are always unlinked first, targets build in one CMake pass, and
  * `plasmashell` restarts at most once. When `followChannel` is set, runs
- * `channel.ts follow <channel>` first so the build/install uses the newly
- * checked-out version.
+ * `channel.ts follow <channel>` before building so the build/install uses the
+ * newly checked-out version; replan what comes after it with `planAfterFollow`.
  */
 export function buildWizardCommands(
   action: WizardAction,
@@ -356,6 +357,42 @@ export function buildWizardCommands(
     label: `update ${extensions.join(", ")} (restart=${restart})`,
   });
   return commands;
+}
+
+/** Extensions the checkout at `root` doesn't ship, such as ones newer than the release it is on. */
+export function missingExtensions(
+  root: string,
+  ids: readonly ComponentName[],
+): ComponentName[] {
+  return ids.filter((id) => !existsSync(path.join(root, "extensions", id)));
+}
+
+/**
+ * Plans what is left to run once `channel.ts follow` has moved the checkout,
+ * leaving out the `missing` extensions: the checked-out `install/cli.ts`
+ * rejects names it doesn't know.
+ */
+export function planAfterFollow(
+  action: WizardAction,
+  extensions: readonly ComponentName[],
+  options: PlanOptions,
+  missing: readonly ComponentName[],
+  managePlan?: ManagePlan,
+): PlannedCommand[] {
+  const shipped = (ids: readonly ComponentName[]): ComponentName[] =>
+    ids.filter((id) => !missing.includes(id));
+  return buildWizardCommands(
+    action,
+    shipped(extensions),
+    { ...options, followChannel: false },
+    [],
+    managePlan && {
+      ...managePlan,
+      toInstall: shipped(managePlan.toInstall),
+      toUninstall: [],
+      toUpdate: shipped(managePlan.toUpdate),
+    },
+  );
 }
 
 export interface RawWizardFlags {
