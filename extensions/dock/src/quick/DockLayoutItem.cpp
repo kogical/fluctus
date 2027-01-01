@@ -76,6 +76,9 @@ DockLayoutItem::DockLayoutItem(QQuickItem *parent)
     m_glass->setManageBlurRegion(false);
     m_glass->setEnabled(false);
     m_glass->setMatchHints({{QStringLiteral("windowType"), QStringLiteral("dock")}});
+    // Plasma places its panels itself, so their position is real. It is all that tells the same
+    // dock on two monitors apart.
+    m_glass->setMatchPosition(true);
     fluctus::glass::GlassParameters params;
     params.inset = 1.0;
     m_glass->setParameters(params);

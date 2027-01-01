@@ -70,7 +70,7 @@ export const COMPONENTS: Record<ComponentName, Component> = {
       "kwin_fluctusglass_config",
       "fluctus_glass_qmlplugin",
     ],
-    tests: ["test_glass_logic"],
+    tests: ["test_glass_logic", "test_glassclient", "test_glassrequest"],
   },
   particles: {
     name: "particles",

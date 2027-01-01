@@ -10,6 +10,7 @@ How the KWin effect decides what gets glass, how clients talk to it, and how to 
 | --- | --- |
 | `extensions/glass/src/glasseffect.*` | The KWin adapter: global mode, per-window state, backdrop capture, the Dual Kawase blur chain (after KWin's own Blur), repaint tracking and the call into `crates/liquidglass`. |
 | `extensions/glass/src/glassservice.*` | The D-Bus service `com.kogical.Fluctus.Glass`, interface `com.kogical.Fluctus.Glass1`, owned by KWin while the effect is loaded. |
+| `extensions/glass/src/binding.*` | Picks the window a request belongs to, and tells a duplicate request from a separate piece of glass. Pure Qt, unit-tested. |
 | `extensions/glass/src/shapes.*` | Turns a window's blur region into rounded glass shapes. Pure Qt, unit-tested. |
 | `extensions/glass/src/material.*` | Parses a material (glass, plain blur or none) from the D-Bus parameters or the global settings. Pure Qt, unit-tested. |
 | `extensions/glass/src/fluctusglass.kcfg` | The effect's settings; `extensions/glass/kcm/` is its page in Desktop Effects. |
@@ -19,6 +20,7 @@ How the KWin effect decides what gets glass, how clients talk to it, and how to 
 ## Two ways to get glass
 
 - **On request.** A client registers, attaches to one of its own windows and sends shapes and parameters. The effect accepts a request only for windows whose process id matches the caller's. `GlassRequest::setRegion` also sets the matching KWin blur region, which gives the glass its shape and is what users without the effect see.
+- **Which window.** A client can't name its window to KWin, so the effect scores the process's windows by size, type and title (`scoreCandidate`). Identical windows, like the same dock on two monitors, tie: clients that know their position send it (`GlassRequest::setMatchPosition`), and a request moves off a window where another one already draws the same glass. If two still share a window, only the newest is drawn.
 - **Global mode.** Glass replaces blur for chosen categories (windows, decorations, menus and popups, panels, notifications), with window-class lists to force or exclude apps. In global mode the effect advertises Wayland blur support itself, so the stock Blur effect can be turned off; windows global mode skips then get no blur.
 - A client can opt out even in global mode: mode `plain` asks for frosted blur, `none` for no backdrop effect.
 
@@ -35,7 +37,7 @@ How the KWin effect decides what gets glass, how clients talk to it, and how to 
 - `just glass nested` runs the fresh build in an isolated nested KWin with its own D-Bus session and config (`scripts/ts/src/glass/nested.ts`; `just glass nested --help` lists its options). This is the only way to see a new build without logging out.
 - `just glass parity` scores renders against Apple reference images with `scripts/ts/src/glass/parity/`. The images aren't redistributable: put them in `$FLUCTUS_PARITY_REFS` (default `~/.cache/fluctus/parity-refs`).
 - `just glass bench` A/B-measures the effect loaded in your session against stock blur (`scripts/ts/src/glass/bench/`).
-- Demos for clients are in `libs/glassclient/examples/`.
+- Demos for clients are in `libs/glassclient/examples/`; `DEMO_QML=libs/glassclient/examples/TwinPills.qml just glass nested` checks that two identical windows each get their own glass.
 
 ## Gotchas
 
