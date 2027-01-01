@@ -8,6 +8,7 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -18,6 +19,7 @@
 #include <QPolygon>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace fluctus::glass {
@@ -71,6 +73,9 @@ QDBusMessage glassCall(const QString &method) {
         method
     );
 }
+
+// How long to wait before asking again after the effect refused or didn't answer.
+constexpr std::chrono::seconds kRetryDelay{5};
 
 } // namespace
 
@@ -257,8 +262,8 @@ GlassRequest::GlassRequest(QObject *parent)
     connect(m_watcher.get(), &QDBusServiceWatcher::serviceOwnerChanged, this,
         [this](const QString &, const QString &, const QString &newOwner) {
             // The effect was (re)loaded or unloaded; any handle we held is gone either way.
-            m_handle.clear();
-            m_registering = false;
+            ++m_effectGeneration;
+            forgetRegistration();
             setActive(false);
             setAvailable(!newOwner.isEmpty());
             scheduleSync();
@@ -299,8 +304,10 @@ void GlassRequest::setWindow(QWindow *window) {
     if (m_window == window) {
         return;
     }
-    disconnect(m_sizeConnection);
-    disconnect(m_visibleConnection);
+    for (const auto &connection : std::as_const(m_windowConnections)) {
+        disconnect(connection);
+    }
+    m_windowConnections.clear();
     unregisterNow();
     if (m_window) {
         blurOwners()[m_window.data()].removeAll(this);
@@ -317,9 +324,18 @@ void GlassRequest::setWindow(QWindow *window) {
         blurOwners()[m_window.data()].append(this);
         // While unattached the effect matches by size, so keep it current. Once attached the
         // binding is stable and a resize is only a cheap no-op Set().
-        m_sizeConnection = connect(m_window, &QWindow::widthChanged, this, &GlassRequest::scheduleSync);
-        connect(m_window, &QWindow::heightChanged, this, &GlassRequest::scheduleSync);
-        m_visibleConnection = connect(m_window, &QWindow::visibleChanged, this, &GlassRequest::scheduleSync);
+        auto syncIfPositioned = [this] {
+            if (m_matchPosition) {
+                scheduleSync();
+            }
+        };
+        m_windowConnections = {
+            connect(m_window, &QWindow::widthChanged, this, &GlassRequest::scheduleSync),
+            connect(m_window, &QWindow::heightChanged, this, &GlassRequest::scheduleSync),
+            connect(m_window, &QWindow::visibleChanged, this, &GlassRequest::scheduleSync),
+            connect(m_window, &QWindow::xChanged, this, syncIfPositioned),
+            connect(m_window, &QWindow::yChanged, this, syncIfPositioned),
+        };
     }
     scheduleSync();
 }
@@ -366,6 +382,14 @@ void GlassRequest::setMatchHints(const QVariantMap &hints) {
         return;
     }
     m_matchHints = hints;
+    scheduleSync();
+}
+
+void GlassRequest::setMatchPosition(bool match) {
+    if (m_matchPosition == match) {
+        return;
+    }
+    m_matchPosition = match;
     scheduleSync();
 }
 
@@ -485,6 +509,10 @@ QVariantMap GlassRequest::matchMap() const {
     if (m_window) {
         map.insert(QString(m::kWidth), m_window->width());
         map.insert(QString(m::kHeight), m_window->height());
+        if (m_matchPosition) {
+            map.insert(QString(m::kX), m_window->x());
+            map.insert(QString(m::kY), m_window->y());
+        }
         if (!m_window->title().isEmpty()) {
             map.insert(QString(m::kTitle), m_window->title());
         }
@@ -553,6 +581,11 @@ void GlassRequest::sync() {
             return;
         }
         if (reply.isError()) {
+            if (reply.error().type() != QDBusError::InvalidArgs) {
+                // KWin was too busy to answer: the handle is still good, and registering again
+                // would leave it behind, drawing a second piece of glass.
+                return;
+            }
             // Unknown handle (e.g. effect reloaded between calls): register afresh.
             m_handle.clear();
             setActive(false);
@@ -567,19 +600,37 @@ void GlassRequest::registerNow() {
     QDBusMessage message = glassCall(QStringLiteral("Register"));
     message << matchMap() << paramMap();
     m_registering = true;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
-        const QDBusPendingReply<QString> reply = *call;
-        call->deleteLater();
-        if (!m_registering) {
-            return; // service owner changed meanwhile; the new owner knows nothing of us
-        }
-        m_registering = false;
-        if (reply.isValid()) {
-            m_handle = reply.value();
-        }
-        sync(); // apply anything that changed in flight, or unregister if no longer wanted
-    });
+    // The watcher has no parent, so it outlives this object: a registration nobody waits for any
+    // more must still be taken back, or the effect keeps drawing it.
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message));
+    connect(watcher, &QDBusPendingCallWatcher::finished, watcher,
+        [self = QPointer<GlassRequest>(this), generation = m_generation, effectGeneration = m_effectGeneration](QDBusPendingCallWatcher *call) {
+            const QDBusPendingReply<QString> reply = *call;
+            call->deleteLater();
+            if (!self || self->m_generation != generation) {
+                // A reloaded effect reuses handle names, so never send it one from before.
+                const bool sameEffect = !self || self->m_effectGeneration == effectGeneration;
+                if (reply.isValid() && sameEffect) {
+                    QDBusMessage unregister = glassCall(QStringLiteral("Unregister"));
+                    unregister << reply.value();
+                    QDBusConnection::sessionBus().send(unregister);
+                }
+                return;
+            }
+            self->m_registering = false;
+            if (!reply.isValid()) {
+                QTimer::singleShot(kRetryDelay, self, &GlassRequest::scheduleSync);
+                return;
+            }
+            self->m_handle = reply.value();
+            self->sync(); // apply anything that changed in flight, or unregister if no longer wanted
+        });
+}
+
+void GlassRequest::forgetRegistration() {
+    ++m_generation;
+    m_registering = false;
+    m_handle.clear();
 }
 
 void GlassRequest::unregisterNow() {
@@ -587,8 +638,8 @@ void GlassRequest::unregisterNow() {
         QDBusMessage message = glassCall(QStringLiteral("Unregister"));
         message << m_handle;
         QDBusConnection::sessionBus().asyncCall(message);
-        m_handle.clear();
     }
+    forgetRegistration();
     setActive(false);
 }
 

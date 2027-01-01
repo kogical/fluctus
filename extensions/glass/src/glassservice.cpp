@@ -188,8 +188,10 @@ QString GlassService::registerFor(const QString &owner, const QVariantMap &match
     if (count >= protocol::kMaxRegistrationsPerClient) {
         return {};
     }
-    const QString handle = QStringLiteral("g%1").arg(m_nextHandle++);
+    const quint64 serial = m_nextHandle++;
+    const QString handle = QStringLiteral("g%1").arg(serial);
     Registration reg;
+    reg.serial = serial;
     reg.handle = handle;
     reg.owner = owner;
     reg.match = match;

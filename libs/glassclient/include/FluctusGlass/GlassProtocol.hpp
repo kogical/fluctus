@@ -44,6 +44,11 @@ namespace match {
 /// int, logical px: the window's size. Strongly recommended when a process has many windows.
 inline constexpr QLatin1StringView kWidth{"width"};
 inline constexpr QLatin1StringView kHeight{"height"};
+/// int, logical px: the window's global position, together with its size. Tells apart windows that
+/// are otherwise the same. Only for clients that know it (layer-shell panels); most Wayland
+/// clients don't.
+inline constexpr QLatin1StringView kX{"x"};
+inline constexpr QLatin1StringView kY{"y"};
 /// string: "dock", "normal", "dialog", "popup", "tooltip", "notification", "osd", "desktop".
 inline constexpr QLatin1StringView kWindowType{"windowType"};
 /// string: Wayland app id / X11 resource class (QGuiApplication::desktopFileName()).

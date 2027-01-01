@@ -25,6 +25,7 @@ namespace fluctus::glass {
 
 struct Registration {
     QString handle;
+    quint64 serial{0};          ///< grows with every registration: higher is newer
     QString owner;              ///< unique bus name of the client
     std::optional<qint64> pid;  ///< known once the bus daemon answered
     QVariantMap match;

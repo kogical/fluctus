@@ -96,6 +96,8 @@ add_dependencies(Fluctus::LiquidGlassRust fluctus_liquidglass_rust)
 
 # Pure helpers: no KWin dependency, unit-tested.
 add_library(fluctus_glass_logic STATIC
+    src/binding.hpp
+    src/binding.cpp
     src/shapes.hpp
     src/shapes.cpp
     src/material.hpp

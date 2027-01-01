@@ -171,6 +171,8 @@ private:
     [[nodiscard]] qreal globalRadius(const KWin::EffectWindow *w, const Island &island) const;
     [[nodiscard]] bool shouldRender(const KWin::EffectWindow *w, int mask, const KWin::WindowPaintData &data) const;
     [[nodiscard]] int scoreCandidate(const KWin::EffectWindow *w, const Registration &reg) const;
+    /// Another request on window `id` draws the same piece of glass as `reg`.
+    [[nodiscard]] bool contested(const QUuid &id, const Registration &reg) const;
 
     bool render(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
         KWin::EffectWindow *w, WindowState &state, const KWin::Region &deviceRegion, KWin::WindowPaintData &data);

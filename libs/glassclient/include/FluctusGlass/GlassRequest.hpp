@@ -105,6 +105,10 @@ public:
     /// Window match hints merged over the automatic ones (size, app id, title).
     void setMatchHints(const QVariantMap &hints);
 
+    /// Also match by the window's global position, to tell identical windows apart. Turn it on only
+    /// when QWindow::position() is real: a layer-shell panel's is, an ordinary Wayland window's isn't.
+    void setMatchPosition(bool match);
+
     /// Rounded glass region in window coordinates. When manageBlurRegion() is true (default)
     /// the helper also sets the matching KWin blur region, which doubles as the glass shape and
     /// as the frosted fallback when the effect is unavailable.
@@ -149,6 +153,7 @@ private:
     void sync();
     void registerNow();
     void unregisterNow();
+    void forgetRegistration();
     void applyBlurRegion();
     void setAvailable(bool available);
     void setActive(bool active, const QString &uuid = {});
@@ -165,8 +170,10 @@ private:
     qreal m_regionRadius{0.0};
     QString m_handle;
     QString m_windowUuid;
-    QMetaObject::Connection m_sizeConnection;
-    QMetaObject::Connection m_visibleConnection;
+    QList<QMetaObject::Connection> m_windowConnections;
+    quint64 m_generation{0}; ///< a Register() reply from an older generation is no longer ours
+    quint64 m_effectGeneration{0}; ///< grows when the effect is loaded, reloaded or unloaded
+    bool m_matchPosition{false};
     bool m_enabled{true};
     bool m_available{false};
     bool m_active{false};
