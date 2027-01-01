@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { $ } from "bun";
 
-import { ROOT } from "./cli.ts";
+import { have, ROOT } from "./cli.ts";
 import { buildDir, prefix } from "./paths.ts";
 
 /** Configure a preset once; later builds re-run CMake by themselves when needed. */
@@ -20,12 +20,22 @@ export async function configure(p: string, force = false): Promise<void> {
   await $`cmake --preset ${p} -DCMAKE_INSTALL_PREFIX=${prefix()}`.cwd(ROOT);
 }
 
+/**
+ * Let rustup install the pinned toolchain before Ninja starts several cargos at once: each would
+ * try to install it, and they break each other's half-finished install. Costs nothing once it is
+ * there. Not every component needs cargo, so a failure is left to the build to report.
+ */
+async function prepareCargo(): Promise<void> {
+  if (have("cargo")) await $`cargo --version`.cwd(ROOT).nothrow();
+}
+
 /** Build `targets` (everything when empty). */
 export async function compile(
   p: string,
   targets: readonly string[] = [],
 ): Promise<void> {
   await configure(p);
+  await prepareCargo();
   const only = targets.length > 0 ? ["--target", ...targets] : [];
   await $`cmake --build --preset ${p} ${only}`.cwd(ROOT);
 }
